@@ -25,6 +25,7 @@ _sig: u16                           # la siguiente libre
 _base: u16 = 1                      # la primera que no es de un plano
 _antes: u16                         # hasta donde llego el cuadro anterior
 _total: u16
+_tope: u16 = 381                    # SOMA_1438_NEOGEO_CAPAS: la primera que no se puede usar. Con un plano delante de todo, las suyas son las ultimas
 _pinta_tabla: ptr[u8]               # para un dibujo de varias paletas: una por casilla, desde la casilla _pinta_base. Se pone antes de pinta() y se quita despues
 _pinta_base: u32
 
@@ -82,7 +83,7 @@ asm:
         move.w  58(sp),d3                       ; cols
         move.w  _sig,d4
         add.w   d3,d4
-        cmp.w   #381,d4
+        cmp.w   _tope,d4
         bhi     .sale
         move.w  _sig,a6
         move.w  62(sp),d4                       ; filas
@@ -269,7 +270,7 @@ def pinta_a(casilla: u32, cx: i16, pies: i16, cols: u16, filas: u16, paleta: u8,
 
 # Cuantas tiras se pueden pintar aun en este cuadro
 def tiras_libres() -> u16:
-    return 381 - _sig
+    return _tope - _sig
 
 # ---------------------------------------------------------------- el volcado: en el fin de cuadro, cuando la pantalla esta en negro
 extern def _vuelca()
@@ -359,6 +360,28 @@ asm:
         bsr     .tabla
         lea     _columnas+2,a0
         move    #$8401,d0
+        bsr     .tabla
+        move    _tope,d1                        ; SOMA_1438_NEOGEO_CAPAS: las del plano de delante, que estan al final
+        cmp.w   #381,d1
+        beq     .colores
+        move    #22,d7
+        move    d1,d3
+        move    d1,d4
+        add.w   d4,d4
+        move    #$8000,d0
+        add.w   d3,d0
+        lea     _encoge,a0
+        add.w   d4,a0
+        bsr     .tabla
+        move    #$8200,d0
+        add.w   d3,d0
+        lea     _alturas,a0
+        add.w   d4,a0
+        bsr     .tabla
+        move    #$8400,d0
+        add.w   d3,d0
+        lea     _columnas,a0
+        add.w   d4,a0
         bsr     .tabla
     .colores:
         jmp     _vuelca_paletas

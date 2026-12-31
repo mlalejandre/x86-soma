@@ -35,6 +35,7 @@ Abajo está la hoja con las casillas del suelo. Elige una, o arrastra para coger
 
 | Tecla | Herramienta |
 |---|---|
+| D | pintar delante de los personajes, o volver al suelo |
 | B | pincel |
 | E | goma |
 | G | rellenar |
@@ -45,7 +46,15 @@ Abajo está la hoja con las casillas del suelo. Elige una, o arrastra para coger
 | Z | zonas: sitios en los que pasa algo |
 
 El botón derecho coge la casilla que hay debajo. La rueda mueve el mapa, con Mayús de arriba abajo y con Ctrl lo acerca. A la derecha de la hoja se
-dice qué es cada casilla: aire, sólida, tablón (solo se pisa desde arriba) o pincho.
+dice qué es cada casilla: aire, sólida, tablón (solo se pisa desde arriba), pincho o una rampa.
+
+<!-- SOMA_1438_NEOGEO_CAPAS -->
+**Rampas**: son los seis triángulos naranjas. Los dos primeros suben o bajan una casilla entera; los otros cuatro son para las suaves, que ocupan dos casillas.
+Si coges las dos mitades a la vez, basta con pulsar la primera. Se dibuja la casilla con la misma forma, se rellena por debajo con casillas sólidas y detrás de lo
+más alto va suelo sólido. Los personajes suben y bajan solos, se puede saltar desde ellas, y las balas se paran. El ojo de arriba las enseña.
+
+**Delante** (D) es otra capa de casillas que tapa a los personajes: hierba alta, columnas, ramas. No se chocan con ella. Mientras se pinta, lo demás se apaga.
+Gasta 21 tiras, pero solo en las filas en las que hay algo: la raya de abajo ya lo cuenta.
 
 **Zonas**: con Z, arrastra en el mapa para marcar un sitio y elige qué pasa cuando el jugador entra en él: se cuenta una escena, cambia la música,
 suena algo, aparece alguien (un jefe, un premio), la cámara se queda quieta, se va a otro nivel o a otro sitio, hay un punto de control, le hace daño

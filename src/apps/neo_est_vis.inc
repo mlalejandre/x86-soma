@@ -254,7 +254,7 @@ static void pinta_der(int x, int y, int w, int h)
 static int g_cx, g_cy, g_zoom = 8, g_txt_desp;                            /* el nivel: donde se mira y a que tamano (en cuartos) */
 #include "neo_est_map.inc"
 static void ed_cambia_dib(void); static void ed_cambia_son(void);
-static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; ed_cambia_dib(); ed_cambia_son(); }
+static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; g_capa = 0; ed_cambia_dib(); ed_cambia_son(); }
 static void pinta_texto_largo(int x, int y, int w, int h, const char *t)
 {
     corta(x, y, w, h); int l = 0, yy = y - g_txt_desp; for (const char *p = t; *p; ) { const char *e = p; while (*e && *e != '\n') e++; if (yy > y - 22 && yy < y + h) txn(x, yy, 20, p, (uint32_t)(e - p), 13, *p == ' ' ? 0x00B9C3D4u : K_TXT, 0); yy += 20; l++; p = *e ? e + 1 : e; }

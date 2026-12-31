@@ -66,6 +66,8 @@ UN NIVEL
   escena: abuela                   la que se cuenta antes de empezarlo
   casillas: graficos/suelo.png     los trozos de 16x16 con los que se hace. El 1 es el primero
   tipos: 1-5=solido 6=tablon 7=pincho     un tablon solo se pisa desde arriba
+                                   Rampas, segun se va a la derecha: 11=sube 12=baja, en una casilla; 13=sube1 14=sube2 y 15=baja1 16=baja2, en dos.
+                                   Debajo de una rampa, y detras de lo mas alto, va suelo solido.
   fondo: graficos/campo.png        una imagen de 336x224 por lo menos; se repite al acabar
   fondo_velocidad: 0.25            lo que se mueve respecto a lo de delante
   color: 6 10 18                   el color de detras: rojo verde azul, de 0 a 31
@@ -78,6 +80,7 @@ UN NIVEL
   musica: campo
   camara: sigue                    o "avanza 60": sola, a 60 puntos por segundo
   mapa: 112x14                     y debajo, una fila en cada linea: el numero de cada casilla, o . si no hay nada
+  delante: 112x14                  detras del mapa y con lo mismo: las casillas que tapan a los personajes. Gasta 21 tiras en las filas que usa
   objeto heroe 32 160              quien, y donde (en puntos). El jugador es el primero que pueda serlo
   zona 640 96 32 96: escena aviso  un sitio (x, y, ancho, alto): cuando el jugador entra, pasa lo que dice. Varias cosas, con punto y coma:
   zona 800 0 16 224: aparece jefe 900 120; musica jefe; camara quieta

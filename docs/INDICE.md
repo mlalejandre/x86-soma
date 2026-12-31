@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1106 documentos.
+1107 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1438 | [rampas y una capa por delante](PARCHE_1438_NEOGEO_CAPAS.md) |
 | 1437 | [el editor de golpes](PARCHE_1437_NEOGEO_GOLPES.md) |
 | 1436 | [encoger sprites](PARCHE_1436_NEOGEO_ENCOGE.md) |
 | 1435 | [las teclas de función del estudio no se pierden](PARCHE_1435_NEOGEO_TECLAS.md) |

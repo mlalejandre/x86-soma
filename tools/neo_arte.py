@@ -142,7 +142,40 @@ def suelo():
             elif x in (1, 14) or y in (1, 14): bl[y][x] = (255, 214, 140) if x == 1 or y == 1 else (150, 100, 50)
             elif (x, y) in ((3, 3), (12, 3), (3, 12), (12, 12)): bl[y][x] = (92, 58, 42)
     t.append(bl)
-    return junta(*(t + [lienzo(16, 16)] * (16 - len(t))))
+    # SOMA_1438_NEOGEO_CAPAS: las rampas (11 a 16): de una casilla, y de dos en dos; sube y baja
+    for alto in (lambda x: 15 - x, lambda x: x, lambda x: 15 - x // 2, lambda x: 7 - x // 2, lambda x: x // 2, lambda x: 8 + x // 2):
+        q = tierra()
+        for x in range(16):
+            h = alto(x); k = h + 4 + (x * 7 % 3)
+            for y in range(16):
+                if y < h: q[y][x] = None
+                elif y < k: q[y][x] = (150, 220, 110) if y == h or (x * 5 + y * 3) % 7 == 0 else (92, 184, 82)
+                elif y == k: q[y][x] = (52, 120, 66)
+        t.append(q)
+    # y la fila de abajo: lo que va por delante (17 y 18 hierba alta, 19 y 20 una mata grande, 21 y 22 una enredadera que cuelga)
+    for s in (3, 9):
+        q = lienzo(16, 16); r2 = random.Random(s)
+        for x in range(16):
+            h = 5 + r2.randrange(8)
+            for y in range(h, 16): q[y][x] = (28, 78, 52) if (x + s) % 3 == 0 or y > 13 else (46, 116, 66) if y > h + 1 else (104, 176, 90)
+        t.append(q)
+    q = lienzo(32, 16)
+    for cx, cy, z in ((6, 12, 6.4), (14, 8, 7.6), (24, 10, 7.2), (19, 13, 6)):
+        for y in range(16):
+            for x in range(32):
+                d = (x - cx) ** 2 + (y - cy) ** 2
+                if d < z * z: q[y][x] = (28, 78, 52) if d > (z - 1.3) ** 2 or y > 13 else (104, 176, 90) if y < cy - 2 and x < cx and (x + y) % 3 else (46, 116, 66)
+    t += [[f[:16] for f in q], [f[16:] for f in q]]
+    for k in (0, 1):
+        q = lienzo(16, 16)
+        for x, n in ((3, 16), (8, 16 if not k else 11), (12, 16 if not k else 7)):
+            for y in range(n):
+                q[y][x] = (28, 78, 52)
+                if y % 4 == (x + k) % 4: q[y][x - 1] = q[y][x + 1] = (104, 176, 90)
+                elif y % 4 == (x + k + 1) % 4: q[y][x - 1] = q[y][x + 1] = (46, 116, 66)
+        t.append(q)
+    t += [lienzo(16, 16)] * (32 - len(t))
+    return junta(*t[:16]) + junta(*t[16:])
 png('plataformas/graficos/suelo.png', suelo())
 def fondo(w, cielo, capas, s):
     a = lienzo(w, 224); r = random.Random(s)
@@ -386,7 +419,7 @@ premio: fm campana vol 15 c5*5 e5*5 g5*5 c6*20
     open(os.path.join(D, T, 'sonido/instrumentos.txt'), 'w').write(INS); open(os.path.join(D, T, 'sonido/efectos.txt'), 'w').write(EFE % E)
 # ---------------------------------------------------------------- los niveles
 class Nivel:
-    def __init__(s, w, h, cab): s.w, s.h, s.cab, s.m, s.o = w, h, cab, [[0] * w for _ in range(h)], []
+    def __init__(s, w, h, cab): s.w, s.h, s.cab, s.m, s.o, s.d = w, h, cab, [[0] * w for _ in range(h)], [], [[0] * w for _ in range(h)]
     def caja(s, x, y, w, h, n):
         for j in range(y, min(y + h, s.h)):
             for i in range(x, min(x + w, s.w)): s.m[j][i] = n
@@ -397,15 +430,20 @@ class Nivel:
     def suelo(s, x, w, y=12): s.caja(x, y, w, 1, 1); s.caja(x, y + 1, w, s.h - y - 1, 2)
     def pon(s, n, x, y): s.o.append((n, x, y))
     def guarda(s, ruta):
-        os.makedirs(os.path.dirname(os.path.join(D, ruta)), exist_ok=True); open(os.path.join(D, ruta), 'w').write(s.cab + 'mapa: %dx%d\n' % (s.w, s.h) + '\n'.join(' '.join('%2s' % (v or '.') for v in f) for f in s.m) + '\n\n' + ''.join('objeto %s %d %d\n' % o for o in s.o))
-TIP = 'tipos: 1-5=solido 6=tablon 7=pincho 10=solido\n'
+        os.makedirs(os.path.dirname(os.path.join(D, ruta)), exist_ok=True); open(os.path.join(D, ruta), 'w').write(s.cab + 'mapa: %dx%d\n' % (s.w, s.h) + '\n'.join(' '.join('%2s' % (v or '.') for v in f) for f in s.m) + ('\n' + 'delante: %dx%d\n' % (s.w, s.h) + '\n'.join(' '.join('%2s' % (v or '.') for v in f) for f in s.d) if any(map(any, s.d)) else '') + '\n\n' + ''.join('objeto %s %d %d\n' % o for o in s.o))
+TIP = 'tipos: 1-5=solido 6=tablon 7=pincho 10=solido 11=sube 12=baja 13=sube1 14=sube2 15=baja1 16=baja2\n'
 n = Nivel(112, 14, 'titulo: El campo\ncasillas: graficos/suelo.png\nfondo: graficos/campo.png\nfondo_velocidad: 0.25\nmusica: campo\n' + TIP)
 for x, w in ((0, 22), (25, 20), (48, 18), (69, 43)): n.suelo(x, w)
 for x, y, w in ((9, 9, 4), (15, 7, 4), (27, 9, 3), (32, 7, 5), (50, 9, 4), (56, 7, 3), (61, 5, 4), (72, 9, 5), (80, 7, 4)): n.isla(x, y, w)
 for x, y, w in ((22, 10, 3), (45, 9, 3), (66, 10, 3)): n.caja(x, y, w, 1, 6)
 n.caja(38, 11, 3, 1, 7); n.caja(88, 10, 2, 2, 5); n.caja(90, 9, 2, 3, 5)
-for x in (3, 14, 29, 53, 75, 97): n.m[11][x] = 8
-for x in (6, 18, 43, 58, 84, 100): n.m[11][x] = 9
+for x in (3, 14, 29, 53, 75): n.m[11][x] = 8
+for x in (6, 18, 43, 58, 84, 105): n.m[11][x] = 9
+# SOMA_1438_NEOGEO_CAPAS: una loma antes de la meta, y la hierba de delante
+n.m[11][95:103] = [13, 14, 1, 1, 1, 15, 16, 0]; n.m[12][95:102] = [2] * 7
+n.m[11][93] = 0
+for x in (12, 30, 36, 54, 74, 82, 103): n.d[11][x:x + 2] = [17, 18]
+for x in (19, 51, 85, 107): n.d[11][x:x + 2] = [19, 20]
 n.pon('heroe', 32, 160)
 for x, y in ((9, 8), (10, 8), (11, 8), (16, 6), (17, 6), (33, 6), (34, 6), (35, 6), (45, 7), (46, 7), (47, 7), (62, 4), (63, 4), (73, 8), (74, 8), (75, 8), (81, 6), (82, 6)): n.pon('moneda', x * 16, y * 16)
 for x in (270, 430, 650, 830, 980, 1220, 1500): n.pon('baboso', x, 160)
@@ -421,6 +459,7 @@ for x, y in ((9, 17), (10, 17), (11, 17), (3, 13), (4, 13), (10, 9), (12, 9), (1
 for x, y in ((160, 384), (300, 288), (600, 240), (700, 240), (1050, 224), (1150, 320), (1300, 384)): n.pon('baboso', x, y)
 for x, y in ((420, 230), (700, 180), (930, 240), (1180, 160)): n.pon('murcielago', x, y)
 for x, y in ((640, 240), (1040, 224), (1200, 320)): n.pon('planta', x, y)
+for x, y in ((4, 1), (22, 1), (46, 1), (60, 1), (70, 1), (38, 8), (50, 8)): n.d[y][x:x + 2] = [21, 22]     # SOMA_1438_NEOGEO_CAPAS
 n.pon('corazon', 352, 112); n.pon('vida', 1328, 128); n.pon('meta', 1376, 352); n.guarda('plataformas/niveles/cueva.txt')
 n = Nivel(26, 14, 'titulo: El rey baboso\ncasillas: graficos/suelo.png\nfondo: graficos/cueva.png\nfondo_velocidad: 0.5\nmusica: jefe\ncolor: 6 2 4\n' + TIP)
 n.caja(0, 12, 26, 2, 5); n.caja(0, 0, 1, 14, 5); n.caja(25, 0, 1, 14, 5); n.caja(3, 9, 4, 1, 6); n.caja(19, 9, 4, 1, 6); n.caja(11, 7, 4, 1, 6)

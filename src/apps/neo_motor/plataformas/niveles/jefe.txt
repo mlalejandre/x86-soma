@@ -4,7 +4,7 @@ fondo: graficos/cueva.png
 fondo_velocidad: 0.5
 musica: jefe
 color: 6 2 4
-tipos: 1-5=solido 6=tablon 7=pincho 10=solido
+tipos: 1-5=solido 6=tablon 7=pincho 10=solido 11=sube 12=baja 13=sube1 14=sube2 15=baja1 16=baja2
 mapa: 26x14
  5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
  5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5

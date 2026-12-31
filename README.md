@@ -917,6 +917,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Teclas de función del estudio** (1435): una pulsación corta de F9 ya no se pierde.  <!-- SOMA_1435_NEOGEO_TECLAS -->
 - **Encoger sprites** (1436): los personajes de un juego de Neo Geo pueden ir encogidos, crecer, latir y encogerse al morir.  <!-- SOMA_1436_NEOGEO_ENCOGE -->
 - **Editor de golpes** (1437): los golpes de un juego de lucha de Neo Geo se hacen y se prueban en el estudio, sin programar.  <!-- SOMA_1437_NEOGEO_GOLPES -->
+- **Rampas y capa de delante** (1438): los niveles de Neo Geo tienen cuestas y casillas que tapan a los personajes.  <!-- SOMA_1438_NEOGEO_CAPAS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

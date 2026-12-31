@@ -6,28 +6,36 @@ static struct rc g_rpal, g_rmini; static int g_pt = 28;                    /* la
 static int g_traz, g_tx0, g_ty0, g_tx1, g_ty1, g_trazo_n;                  /* lo que se hace con el boton pulsado: 1 pinta, 2 rectangulo, 3 mueve una cosa, 4 arrastra el mapa, 5 elige sello, 6 el mapa pequeno */
 static int g_mdx, g_mdy, g_cur, g_curx, g_cury;                            /* g_cur: con el mando o el teclado, casilla a casilla */
 static uint8_t g_car[1024]; static uint32_t g_car_ver; static char g_car_n[32];   /* los sprites por linea que habria con la camara en cada columna */
-static const char *const TIPOS[] = { "Aire", "S\303\263lido", "Tabl\303\263n", "Pincho" };
-static const char *const TIPOS_C[] = { "aire", "solido", "tablon", "pincho" };
-static const uint32_t TIPOS_K[] = { 0x00364257u, 0x003B82F6u, 0x0034D399u, 0x00F43F5Eu };
+static const char *const TIPOS[] = { "Aire", "S\303\263lido", "Tabl\303\263n", "Pincho" };   /* y las rampas, de 4 a 9: SOMA_1438_NEOGEO_CAPAS */
+static const char *const TIPOS_C[] = { "aire", "solido", "tablon", "pincho", "sube", "baja", "sube1", "sube2", "baja1", "baja2" };
+static const uint32_t TIPOS_K[] = { 0x00364257u, 0x003B82F6u, 0x0034D399u, 0x00F43F5Eu, 0x00FB923Cu, 0x00FB923Cu, 0x00FB923Cu, 0x00FB923Cu, 0x00FB923Cu, 0x00FB923Cu };
+static int cuesta(int t, int x) { return t == 4 ? 15 - x : t == 5 ? x : t == 6 ? 15 - x / 2 : t == 7 ? 7 - x / 2 : t == 8 ? x / 2 : 8 + x / 2; }    /* a que altura se pisa, de 16: como _cuesta() de motor/juego.ns */
+static uint16_t *capa(void) { if (!g_capa) return g_n.m; if (!g_n.d && g_n.m) { uint32_t n = (uint32_t)(g_n.w * g_n.h) * 2; g_n.d = (uint16_t *)kmalloc(n); if (g_n.d) memset(g_n.d, 0, n); } return g_n.d ? g_n.d : g_n.m; }
+static int hay_delante(int *f0, int *f1) { *f0 = 999; *f1 = -1; if (g_n.d) for (int i = 0; i < g_n.w * g_n.h; i++) if (g_n.d[i]) { if (*f1 < 0) *f0 = i / g_n.w; *f1 = i / g_n.w; } return *f1 >= 0; }
 
 /* ---------------------------------------------------------------- escribir */
 static void t_mas(char *o, uint32_t *k, uint32_t cap, const char *s, uint32_t n) { for (uint32_t i = 0; i < n && *k + 1 < cap; i++) o[(*k)++] = s[i]; }
 static void t_num(char *o, uint32_t *k, uint32_t cap, int v) { char b[16]; b[0] = 0; num(b, sizeof b, v); t_mas(o, k, cap, b, sl(b)); }
+static void t_mapa(char *o, uint32_t *k, uint32_t cap, const char *clave, const uint16_t *m, int an)
+{
+    t_mas(o, k, cap, clave, sl(clave)); t_num(o, k, cap, g_n.w); t_mas(o, k, cap, "x", 1); t_num(o, k, cap, g_n.h); t_mas(o, k, cap, "\n", 1);
+    for (int y = 0; y < g_n.h; y++) { for (int x = 0; x < g_n.w; x++) { int v = m[y * g_n.w + x], c = v > 999 ? 4 : v > 99 ? 3 : v > 9 ? 2 : 1; for (int i = c; i < an + 1; i++) t_mas(o, k, cap, " ", 1); if (v) t_num(o, k, cap, v); else t_mas(o, k, cap, ".", 1); } t_mas(o, k, cap, "\n", 1); }
+}
 static void niv_escribe(uint32_t etq)
 {
     char r[96]; ruta_de(r, sizeof r, "niveles", g_n.n); struct fich *f = fi(r); if (!f || !g_n.m) return;
-    int an = 1; for (int i = 0; i < g_n.w * g_n.h; i++) { int v = g_n.m[i], c = v > 999 ? 4 : v > 99 ? 3 : v > 9 ? 2 : 1; if (c > an) an = c; }
-    uint32_t cap = f->n + (uint32_t)(g_n.w * g_n.h) * (uint32_t)(an + 1) + (uint32_t)g_n.no * 60u + (uint32_t)g_n.nz * 260u + 400u, k = 0; char *o = (char *)kmalloc(cap); if (!o) return;
+    int an = 1; for (int i = 0; i < g_n.w * g_n.h; i++) { int v = g_n.m[i], c; if (g_n.d && g_n.d[i] > v) v = g_n.d[i]; c = v > 999 ? 4 : v > 99 ? 3 : v > 9 ? 2 : 1; if (c > an) an = c; } int f0, f1, del = hay_delante(&f0, &f1);
+    uint32_t cap = f->n + (uint32_t)(g_n.w * g_n.h) * (uint32_t)(an + 1) * (del ? 2u : 1u) + (uint32_t)g_n.h * 2u + (uint32_t)g_n.no * 60u + (uint32_t)g_n.nz * 260u + 400u, k = 0; char *o = (char *)kmalloc(cap); if (!o) return;
     int puesto = 0;
     for (const char *p = (const char *)f->d; *p; ) {
         const char *s = salta(p), *e = p; while (*e && *e != '\n') e++;
         if (*e) e++;
-        if (empieza(s, "mapa") && *salta(s + 4) == ':') {
-            const char *z = salta(salta(s + 4) + 1); int w = 0, h = 0; if (entero(&z, &w) && *z == 'x') { z++; (void)entero(&z, &h); }
+        int sd = empieza(s, "delante") && *salta(s + 7) == ':';
+        if (sd || (empieza(s, "mapa") && *salta(s + 4) == ':')) {
+            const char *z = salta(salta(s + (sd ? 7 : 4)) + 1); int w = 0, h = 0; if (entero(&z, &w) && *z == 'x') { z++; (void)entero(&z, &h); }
             for (int y = 0; y < h && *e; y++) { while (*e && *e != '\n') e++; if (*e) e++; }
-            if (!puesto) {
-                puesto = 1; t_mas(o, &k, cap, "mapa: ", 6); t_num(o, &k, cap, g_n.w); t_mas(o, &k, cap, "x", 1); t_num(o, &k, cap, g_n.h); t_mas(o, &k, cap, "\n", 1);
-                for (int y = 0; y < g_n.h; y++) { for (int x = 0; x < g_n.w; x++) { int v = g_n.m[y * g_n.w + x], c = v > 999 ? 4 : v > 99 ? 3 : v > 9 ? 2 : 1; for (int i = c; i < an + 1; i++) t_mas(o, &k, cap, " ", 1); if (v) t_num(o, &k, cap, v); else t_mas(o, &k, cap, ".", 1); } t_mas(o, &k, cap, "\n", 1); }
+            if (!puesto && !sd) {
+                puesto = 1; t_mapa(o, &k, cap, "mapa: ", g_n.m, an); if (del) t_mapa(o, &k, cap, "delante: ", g_n.d, an);
             }
         } else if (empieza(s, "zona ")) { struct zonan q; if (!zona_lee(s + 5, &q)) t_mas(o, &k, cap, p, (uint32_t)(e - p)); }   /* SOMA_1427_NEOGEO_ZONAS: las que se entienden se escriben abajo; las demas se dejan */
         else if (!empieza(s, "objeto ")) t_mas(o, &k, cap, p, (uint32_t)(e - p));
@@ -55,22 +63,23 @@ static void niv_tam(int w, int h)
     /* lo nuevo por la derecha repite la ultima columna; por arriba, vacio: el suelo se queda abajo */
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int q = y - (h - g_n.h), u = x < g_n.w ? x : g_n.w - 1; m[y * w + x] = q >= 0 && q < g_n.h ? g_n.m[q * g_n.w + u] : 0; }
     int dy = (h - g_n.h) * 16; for (int i = 0; i < g_n.no; i++) { g_n.o[i].y += dy; if (g_n.o[i].x > w * 16 - 16) g_n.o[i].x = w * 16 - 16; if (g_n.o[i].y < 0) g_n.o[i].y = 0; }
+    if (g_n.d) { uint16_t *q2 = (uint16_t *)kmalloc((uint32_t)(w * h) * 2); if (q2) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int q = y - (h - g_n.h); q2[y * w + x] = q >= 0 && q < g_n.h && x < g_n.w ? g_n.d[q * g_n.w + x] : 0; } kfree(g_n.d); g_n.d = q2; }
     kfree(g_n.m); g_n.m = m; g_n.w = w; g_n.h = h; niv_escribe(0);
 }
 
 /* ---------------------------------------------------------------- pintar casillas */
 static int g_hojaw(void) { struct img *m = im(g_n.cas); return m ? m->w / 16 : 0; }
 static int g_hojan(void) { struct img *m = im(g_n.cas); return m ? m->w / 16 * (m->h / 16) : 0; }
-static void pon_cas(int x, int y, int v) { if (x >= 0 && y >= 0 && x < g_n.w && y < g_n.h && g_n.m[y * g_n.w + x] != v) { g_n.m[y * g_n.w + x] = (uint16_t)v; g_trazo_n++; } }
+static void pon_cas(int x, int y, int v) { uint16_t *m = capa(); if (x >= 0 && y >= 0 && x < g_n.w && y < g_n.h && m[y * g_n.w + x] != v) { m[y * g_n.w + x] = (uint16_t)v; g_trazo_n++; } }
 static int sello(int i, int j) { int nx = g_hojaw(); return nx ? (g_sy + j) * nx + g_sx + i + 1 : 0; }
 static void estampa(int x, int y) { if (g_hm == HM_GOMA) { pon_cas(x, y, 0); return; } for (int j = 0; j < g_sh; j++) for (int i = 0; i < g_sw; i++) pon_cas(x + i, y + j, sello(i, j)); }
 static void rellena(int x, int y)
 {
     if (x < 0 || y < 0 || x >= g_n.w || y >= g_n.h) return;
-    int de = g_n.m[y * g_n.w + x], a = sello(0, 0); uint32_t tot = (uint32_t)(g_n.w * g_n.h); int32_t *p = (int32_t *)kmalloc(tot * 4u); uint8_t *ya = (uint8_t *)kmalloc(tot); if (!p || !ya) { if (p) kfree(p); if (ya) kfree(ya); return; }
+    uint16_t *m = capa(); int de = m[y * g_n.w + x], a = sello(0, 0); uint32_t tot = (uint32_t)(g_n.w * g_n.h); int32_t *p = (int32_t *)kmalloc(tot * 4u); uint8_t *ya = (uint8_t *)kmalloc(tot); if (!p || !ya) { if (p) kfree(p); if (ya) kfree(ya); return; }
     memset(ya, 0, tot); uint32_t n = 0; p[n++] = y * g_n.w + x; ya[y * g_n.w + x] = 1; (void)a;
     while (n) { int c = p[--n], cx = c % g_n.w, cy = c / g_n.w; pon_cas(cx, cy, sello(((cx - x) % g_sw + g_sw) % g_sw, ((cy - y) % g_sh + g_sh) % g_sh)); static const int8_t D[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-        for (int i = 0; i < 4; i++) { int qx = cx + D[i][0], qy = cy + D[i][1]; if (qx < 0 || qy < 0 || qx >= g_n.w || qy >= g_n.h) continue; int q = qy * g_n.w + qx; if (!ya[q] && g_n.m[q] == de) { ya[q] = 1; p[n++] = q; } } }
+        for (int i = 0; i < 4; i++) { int qx = cx + D[i][0], qy = cy + D[i][1]; if (qx < 0 || qy < 0 || qx >= g_n.w || qy >= g_n.h) continue; int q = qy * g_n.w + qx; if (!ya[q] && m[q] == de) { ya[q] = 1; p[n++] = q; } } }
     kfree(p); kfree(ya);
 }
 static int cosa_en(int px, int py) { for (int i = g_n.no - 1; i >= 0; i--) { struct persj *p = pers_lee(g_n.o[i].q); int w = p ? p->fw : 16, h = p ? p->fh : 16; if (px >= g_n.o[i].x && py >= g_n.o[i].y && px < g_n.o[i].x + w && py < g_n.o[i].y + h) return i; } return -1; }
@@ -88,9 +97,10 @@ static void carga_mide(void)
     if (g_car_ver == g_n.ver && igual(g_car_n, g_n.n)) return;
     g_car_ver = g_n.ver; cpy(g_car_n, g_n.n, sizeof g_car_n); int base = g_n.fon[0] ? 42 : 21, f = (g_n.h * 16 + 15) / 16; static uint8_t s[256];
     int sf = 256, st = 0; { char r[96], b[96]; ruta_de(r, sizeof r, "niveles", g_n.n); if (dt(r, "suelo", b, sizeof b) && b[0] && !igual(b, "no")) { struct img *q = im(b); if (q && q->w >= 16) { int l = 160; if (dt(r, "suelo_linea", b, sizeof b)) { const char *p = b; (void)entero(&p, &l); } sf = l / 16; st = 20 + q->w / 16; } } }   /* SOMA_1432_NEOGEO_SUELO: lo que gasta el suelo, de su linea para abajo */
+    int d0, d1; (void)hay_delante(&d0, &d1);                             /* SOMA_1438_NEOGEO_CAPAS: la capa de delante, en las filas en las que hay algo */
     for (int c = 0; c < g_n.w; c++) {
         memset(s, 0, sizeof s); for (int i = 0; i < g_n.no; i++) { struct persj *p = pers_lee(g_n.o[i].q); if (!p) continue; int x = g_n.o[i].x - c * 16; if (x > 320 || x + p->fw < 0) continue; for (int y = g_n.o[i].y / 16; y <= (g_n.o[i].y + p->fh - 1) / 16; y++) if (y >= 0 && y < f && y < 256 && s[y] < 200) s[y] = (uint8_t)(s[y] + p->fw / 16); }
-        int m = 0; for (int y = 0; y < f && y < 256; y++) { int k = s[y] + (y >= sf ? st : 0); if (k > m) m = k; }
+        int m = 0; for (int y = 0; y < f && y < 256; y++) { int k = s[y] + (y >= sf ? st : 0) + (y >= d0 && y <= d1 ? 21 : 0); if (k > m) m = k; }
         m += base; g_car[c] = (uint8_t)(m > 255 ? 255 : m);
     }
 }
@@ -192,9 +202,9 @@ static void pinta_mapa(int x, int y, int w, int h)
     if (g_cx < 0) g_cx = 0;
     if (g_cy > my) g_cy = my;
     if (g_cy < 0) g_cy = 0;
-    corta(x, cy, w, ch); pinta_nivel(n, g_cx, g_cy, g_zoom, x, cy, w, ch, g_mfon, 1, 1); int z = g_zoom * 4;   /* z: lo que mide una casilla */
+    corta(x, cy, w, ch); if (g_hm > HM_RECT && g_capa) { g_capa = 0; pinta_nivel(n, g_cx, g_cy, g_zoom, x, cy, w, ch, g_mfon, 1, 1); g_capa = 1; } else pinta_nivel(n, g_cx, g_cy, g_zoom, x, cy, w, ch, g_mfon, 1, 1); int z = g_zoom * 4;   /* z: lo que mide una casilla */
     int c0 = g_cx / 16, f0 = g_cy / 16, ox = x - (g_cx * g_zoom / 4 - c0 * z), oy = cy - (g_cy * g_zoom / 4 - f0 * z);
-    if (g_mtip) for (int j = f0; j < n->h && oy + (j - f0) * z < cy + ch; j++) for (int i = c0; i < n->w && ox + (i - c0) * z < x + w; i++) { int k = n->tipo[n->m[j * n->w + i] & 4095]; if (k) fb_fill_rect_alpha(ox + (i - c0) * z, oy + (j - f0) * z, z, k == 2 ? (z / 4 > 2 ? z / 4 : 2) : z, 0x70000000u | TIPOS_K[k]); }
+    if (g_mtip) for (int j = f0; j < n->h && oy + (j - f0) * z < cy + ch; j++) for (int i = c0; i < n->w && ox + (i - c0) * z < x + w; i++) { int k = n->tipo[n->m[j * n->w + i] & 4095]; if (k > 3) { for (int u = 0; u < z; u++) { int v = cuesta(k, u * 16 / z) * z / 16; fb_fill_rect_alpha(ox + (i - c0) * z + u, oy + (j - f0) * z + v, 1, z - v, 0x90000000u | TIPOS_K[k]); } } else if (k) fb_fill_rect_alpha(ox + (i - c0) * z, oy + (j - f0) * z, z, k == 2 ? (z / 4 > 2 ? z / 4 : 2) : z, 0x70000000u | TIPOS_K[k]); }
     if (g_mrej && z >= 12) { int yb = oy + (n->h - f0) * z; if (yb < cy + ch) ch = yb - cy; for (int i = c0; i <= n->w && ox + (i - c0) * z <= x + w; i++) fb_fill_rect_alpha(ox + (i - c0) * z, cy, 1, ch, i % 20 ? 0x28FFFFFFu : 0x70FFFFFFu); for (int j = f0; j <= n->h && oy + (j - f0) * z <= cy + ch; j++) fb_fill_rect_alpha(x, oy + (j - f0) * z, w, 1, j % 14 ? 0x28FFFFFFu : 0x70FFFFFFu); ch = g_red.h; }
     zonas_pinta(x, cy);                                                  /* SOMA_1427_NEOGEO_ZONAS */
     if (g_traz == 7) { int x0 = g_tx0 < g_tx1 ? g_tx0 : g_tx1, x1 = g_tx0 < g_tx1 ? g_tx1 : g_tx0, y0 = g_ty0 < g_ty1 ? g_ty0 : g_ty1, y1 = g_ty0 < g_ty1 ? g_ty1 : g_ty0; fb_fill_rect_alpha(ox + (x0 - c0) * z, oy + (y0 - f0) * z, (x1 - x0 + 1) * z, (y1 - y0 + 1) * z, 0x50A78BFAu); borde(ox + (x0 - c0) * z, oy + (y0 - f0) * z, (x1 - x0 + 1) * z, (y1 - y0 + 1) * z, 0, K_ACC); }
@@ -209,6 +219,7 @@ static void pinta_mapa(int x, int y, int w, int h)
         else { if (g_hm == HM_PINCEL && g_traz != 1) { struct img *m = im(n->cas); if (m) pinta_im(m, g_sx * 16, g_sy * 16, sw * 16, sh * 16, a, b, sw * z, sh * z, 0); } if (g_hm != HM_MANO) borde(a, b, sw * z, sh * z, 0, g_hm == HM_GOMA ? K_ERR : g_hm == HM_DESDE ? K_OK : K_ACC); }
         char o[60]; o[0] = 0; cat(o, "columna ", sizeof o); num(o, sizeof o, hx + 1); cat(o, ", fila ", sizeof o); num(o, sizeof o, hy + 1); int l = tw(o, 11, 0) + 14; fb_fill_rrect_aa(x + 8, cy + ch - 26, l, 18, 5, 0xB0101624u); tx(x + 15, cy + ch - 26, 18, o, 11, K_TXT, 0);
     }
+    if (g_capa && g_hm <= HM_RECT) { int l = tw("Pintas delante de los personajes", 11, 0) + 14; fb_fill_rrect_aa(x + 8, cy + 8, l, 18, 5, 0xD0101624u); tx(x + 15, cy + 8, 18, "Pintas delante de los personajes", 11, K_ACC, 0); }
     if (n->no && !g_lpe.k) g_osel = -1;
     corta_no(); if (!alp) { g_rmini.w = g_rpal.w = 0; return; }
     /* el nivel entero, con lo que pide cada sitio */
@@ -219,8 +230,8 @@ static void pinta_mapa(int x, int y, int w, int h)
     for (int i = 0; i < n->no; i++) { int a = x + 12 + (int)((int64_t)n->o[i].x * mw / (n->w * 16)), b = my0 + 7 + n->o[i].y * 10 / (n->h * 16); if (b < my0 + 7) b = my0 + 7; rect(a, b, 2, 2, K_ACC); }
     { int a = (int)((int64_t)g_cx * mw / (n->w * 16)), b = (int)((int64_t)w * 4 / g_zoom * mw / (n->w * 16)); if (b > mw - a) b = mw - a; borde(x + 12 + a, my0 + 5, b, 20, 3, K_TXT); }
     /* abajo: las casillas o las cosas */
-    int py = my0 + 30; rect(x, py, w, alp, K_PANEL); int cosas = g_hm == HM_COSAS, zonas = g_hm == HM_ZONA, lw = 150, bh = alp > 100 ? 28 : 24; xx = x + 12;
-    (void)boton(xx, py + 6, lw - 24, bh, 0, "Casillas", !cosas && !zonas ? 1 : 0, A_HMAPA, HM_PINCEL, "Lo que se pinta con el pincel"); (void)boton(xx, py + 8 + bh, lw - 24, bh, 0, "Cosas", cosas ? 1 : 0, A_HMAPA, HM_COSAS, "Los personajes que se colocan"); (void)boton(xx, py + 10 + bh * 2, lw - 24, bh, 0, "Zonas", zonas ? 1 : 0, A_HMAPA, HM_ZONA, "Sitios en los que, al entrar, pasa algo");
+    int py = my0 + 30; rect(x, py, w, alp, K_PANEL); int cosas = g_hm == HM_COSAS, zonas = g_hm == HM_ZONA, lw = 184, bh = alp > 100 ? 28 : 24, mb = (lw - 28) / 2; xx = x + 12;
+    (void)boton(xx, py + 6, mb, bh, 0, "Casillas", !cosas && !zonas && !g_capa ? 1 : 0, A_HMAPA, 50, "Lo que se pinta con el pincel: el suelo, las paredes"); (void)boton(xx + mb + 4, py + 6, mb, bh, 0, "Delante", !cosas && !zonas && g_capa ? 1 : 0, A_HMAPA, 51, "Casillas que van por delante de los personajes: hierba alta, columnas, ramas. No se chocan con ellas (D)"); (void)boton(xx, py + 8 + bh, lw - 24, bh, 0, "Cosas", cosas ? 1 : 0, A_HMAPA, HM_COSAS, "Los personajes que se colocan"); (void)boton(xx, py + 10 + bh * 2, lw - 24, bh, 0, "Zonas", zonas ? 1 : 0, A_HMAPA, HM_ZONA, "Sitios en los que, al entrar, pasa algo");
     int px0 = x + lw, pw = w - lw - 12; g_rpal.x = px0; g_rpal.y = py + 6; g_rpal.w = pw; g_rpal.h = alp - 12;
     if (zonas) { g_rpal.w = 0; zonas_panel(px0, py + 6, pw, alp - 12); return; }
     if (cosas) {
@@ -243,7 +254,11 @@ static void pinta_mapa(int x, int y, int w, int h)
         for (int i = 0; i < nx * ny; i++) if (n->tipo[i + 1]) rect(px0 + i % nx * g_pt + 1, py + 6 - g_pdesp + (i / nx + 1) * g_pt - 4, g_pt - 2, 3, TIPOS_K[n->tipo[i + 1]]);
         for (int i = 1; i < nx; i++) fb_fill_rect_alpha(px0 + i * g_pt, py + 6, 1, alp - 12, 0x30000000u);
         borde(px0 + g_sx * g_pt, py + 6 - g_pdesp + g_sy * g_pt, g_sw * g_pt, g_sh * g_pt, 2, K_ACC); borde(px0 + g_sx * g_pt - 1, py + 5 - g_pdesp + g_sy * g_pt, g_sw * g_pt + 2, g_sh * g_pt + 2, 2, K_ACC); corta_no();
-        int tx1 = x + w - 126, k = n->tipo[sello(0, 0) & 4095]; for (int i = 0; i < 4; i++) { int b = py + 8 + i * ((alp - 16) / 4), on = k == i; rr(tx1, b, 114, (alp - 16) / 4 - 4, 6, on || bajo(A_MTIPO, i) ? K_CAJA2 : K_CAJA); if (on) borde(tx1, b, 114, (alp - 16) / 4 - 4, 6, K_ACC); rr(tx1 + 8, b + ((alp - 16) / 4 - 4 - 10) / 2, 10, 10, 3, TIPOS_K[i]); tx(tx1 + 26, b, (alp - 16) / 4 - 4, TIPOS[i], 12, on ? K_TXT : K_DIM, 0); zona(tx1, b, 114, (alp - 16) / 4 - 4, A_MTIPO, i); if (bajo(A_MTIPO, i)) g_ayuda = i == 1 ? "No se atraviesa" : i == 2 ? "Solo se pisa desde arriba" : i == 3 ? "Hace da\303\261o al tocarlo" : "Se atraviesa: solo se ve"; }
+        int tx1 = x + w - 126, k = n->tipo[sello(0, 0) & 4095], th = (alp - 14) / 5, bt = th - (th > 18 ? 4 : 2);
+        for (int i = 0; i < 4; i++) { int b = py + 7 + i * th, on = k == i; rr(tx1, b, 114, bt, 5, on || bajo(A_MTIPO, i) ? K_CAJA2 : K_CAJA); if (on) borde(tx1, b, 114, bt, 5, K_ACC); rr(tx1 + 8, b + (bt - 10) / 2, 10, 10, 3, TIPOS_K[i]); tx(tx1 + 26, b, bt, TIPOS[i], 12, on ? K_TXT : K_DIM, 0); zona(tx1, b, 114, bt, A_MTIPO, i); if (bajo(A_MTIPO, i)) g_ayuda = i == 1 ? "No se atraviesa" : i == 2 ? "Solo se pisa desde arriba" : i == 3 ? "Hace da\303\261o al tocarlo" : "Se atraviesa: solo se ve"; }
+        for (int i = 0; i < 6; i++) {                                     /* SOMA_1438_NEOGEO_CAPAS: las rampas */
+            static const char *const Q[] = { "Rampa: sube hacia la derecha", "Rampa: baja hacia la derecha", "Rampa suave que sube, en dos casillas: la primera. Con las dos elegidas, pone las dos", "Rampa suave que sube: la segunda", "Rampa suave que baja, en dos casillas: la primera. Con las dos elegidas, pone las dos", "Rampa suave que baja: la segunda" };
+            int b = py + 7 + 4 * th, a = tx1 + i * 19, on = k == i + 4, hh = bt - 6; rr(a, b, 18, bt, 4, on || bajo(A_MTIPO, i + 4) ? K_CAJA2 : K_CAJA); if (on) borde(a, b, 18, bt, 4, K_ACC); for (int u = 0; u < 12; u++) { int v = cuesta(i + 4, u * 16 / 12) * hh / 16; rect(a + 3 + u, b + 3 + v, 1, hh - v, on ? K_ACC : TIPOS_K[4]); } zona(a, b, 18, bt, A_MTIPO, i + 4); if (bajo(A_MTIPO, i + 4)) g_ayuda = Q[i]; }
         if (alp > 120) txc(x + 12, py + 104, lw - 24, 18, "Arrastra: varias", 11, K_DIM, 0);
     }
 }
@@ -294,7 +309,7 @@ static void mapa_raton(int mx, int my, int held, int rclick)
         int px = map_x(mx), py = map_y(my); if (px < 0 || py < 0 || px >= g_n.w * 16 || py >= g_n.h * 16) return;
         if (g_hm == HM_COSAS) { cosa_quita(cosa_en(px, py)); g_ver++; return; }
         if (g_hm == HM_ZONA) { zona_quita(zona_en(px, py)); g_ver++; return; }
-        int v = g_n.m[py / 16 * g_n.w + px / 16], nx = g_hojaw(); if (!v) g_hm = HM_GOMA; else if (nx) { g_sx = (v - 1) % nx; g_sy = (v - 1) / nx; g_sw = g_sh = 1; if (g_hm == HM_GOMA) g_hm = HM_PINCEL; } g_ver++; return;
+        int v = capa()[py / 16 * g_n.w + px / 16], nx = g_hojaw(); if (!v) g_hm = HM_GOMA; else if (nx) { g_sx = (v - 1) % nx; g_sy = (v - 1) / nx; g_sw = g_sh = 1; if (g_hm == HM_GOMA) g_hm = HM_PINCEL; } g_ver++; return;
     }
     if (!held || !g_traz) return;
     g_ver++; int px = map_x(mx), py = map_y(my), x = px < 0 ? -1 : px / 16, y = py < 0 ? -1 : py / 16;
@@ -338,6 +353,7 @@ static int mapa_tecla(int c, int ctrl, int shift)
     if ((c == 4 || c == 8 || c == 127) && g_zsel >= 0 && g_hm == HM_ZONA) { zona_quita(g_zsel); return 1; }
     if (c == 27 && g_hm == HM_ZONA && (g_zdest || g_zsel >= 0)) { if (g_zdest) g_zdest = 0; else g_zsel = -1; return 1; }
     if (c == 27 && g_osel >= 0) { g_osel = -1; return 1; }
+    if ((c | 32) == 'd') { g_capa = !g_capa; if (g_hm > HM_RECT) g_hm = HM_PINCEL; return 1; }   /* SOMA_1438_NEOGEO_CAPAS */
     static const char K[HM_N] = { 'b', 'e', 'g', 'r', 'v', 'h', 'p', 'z' }; for (int i = 0; i < HM_N; i++) if ((c | 32) == K[i]) { g_hm = i; return 1; }
     if (c == '+') { mapa_zoom(1, g_red.x + g_red.w / 2, g_red.y + g_red.h / 2); return 1; }
     if (c == '-') { mapa_zoom(-1, g_red.x + g_red.w / 2, g_red.y + g_red.h / 2); return 1; }
@@ -347,11 +363,11 @@ static int mapa_tecla(int c, int ctrl, int shift)
 static int mapa_accion(int a, int v)
 {
     switch (a) {
-    case A_HMAPA: g_hm = v; if (g_foco_z >= 0 && v != HM_DESDE) { g_cur = 1; g_foco_z = -1; g_curx = (g_cx + g_red.w * 2 / g_zoom) / 16; g_cury = (g_cy + g_red.h * 2 / g_zoom) / 16; cur_ve(); avisa("Mu\303\251vete con las flechas, A pinta y B sale."); } return 1;
+    case A_HMAPA: if (v >= 50) { g_capa = v - 50; v = g_hm <= HM_RECT ? g_hm : HM_PINCEL; } g_hm = v; if (g_foco_z >= 0 && v != HM_DESDE) { g_cur = 1; g_foco_z = -1; g_curx = (g_cx + g_red.w * 2 / g_zoom) / 16; g_cury = (g_cy + g_red.h * 2 / g_zoom) / 16; cur_ve(); avisa("Mu\303\251vete con las flechas, A pinta y B sale."); } return 1;
     case A_MVER: if (v == 0) g_mfon = !g_mfon; else if (v == 1) g_mrej = !g_mrej; else g_mtip = !g_mtip; return 1;
     case A_MZOOM: mapa_zoom(v, g_red.x + g_red.w / 2, g_red.y + g_red.h / 2); return 1;
     case A_MCOSA: g_cosa = v; g_hm = HM_COSAS; g_osel = -1; return 1;
-    case A_MTIPO: { int nx = g_hojaw(); for (int j = 0; j < g_sh; j++) for (int i = 0; i < g_sw; i++) if (nx) g_n.tipo[sello(i, j) & 4095] = (uint8_t)v; g_n.tipo[0] = 0; tipos_escribe(); return 1; }
+    case A_MTIPO: { int nx = g_hojaw(); for (int j = 0; j < g_sh; j++) for (int i = 0; i < g_sw; i++) if (nx) g_n.tipo[sello(i, j) & 4095] = (uint8_t)((v == 6 || v == 8) && g_sw == 2 ? v + i : v); g_n.tipo[0] = 0; tipos_escribe(); return 1; }
     case A_MTAM: { char t[24]; t[0] = 0; num(t, sizeof t, g_n.w); cat(t, "x", sizeof t); num(t, sizeof t, g_n.h); dlg_abre(D_TAM, "Lo que mide el nivel", "Ancho por alto, en casillas. La pantalla son 20x14. Crece por la derecha y por arriba.", "Cambiarlo", t, 0); return 1; }
     case A_ZONA: return zona_accion(v);                                 /* SOMA_1427_NEOGEO_ZONAS */
     case A_MEDITA: if (g_osel >= 0 && g_osel < g_n.no) { char r[96]; ruta_de(r, sizeof r, "personajes", g_n.o[g_osel].q); (void)elige_ruta(r, PE_ANIM, 0); } return 1;

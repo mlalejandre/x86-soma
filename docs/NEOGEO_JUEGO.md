@@ -31,6 +31,14 @@ el suelo y las paredes choca siempre la de `cuerpo:`.
 
 Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.518 muestras por segundo.
 
+### Rampas y casillas por delante
+
+<!-- SOMA_1438_NEOGEO_CAPAS -->
+
+En `tipos:` de un nivel, además de `solido`, `tablon` y `pincho`, hay `sube` y `baja` (rampas de una casilla) y `sube1` `sube2` `baja1` `baja2` (suaves, en dos).
+`delante: 112x14`, detrás del mapa y con sus mismas medidas, son las casillas que tapan a los personajes. En código, `pon_plano(DELANTE, ...)` pone
+cualquier plano por delante de los sprites, y `quita_delante()` lo quita. Mientras está, quedan 359 tiras para lo demás en vez de 380.
+
 ### Una lucha
 
 <!-- SOMA_1437_NEOGEO_GOLPES -->

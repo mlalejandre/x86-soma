@@ -23,8 +23,8 @@ static void ia_nivel(const char *n)                                       /* un 
 {
     struct niv *v = niv_lee(n); if (!v) return; char r[96]; ruta_de(r, sizeof r, "niveles", n); struct fich *f = fi(r); ia_t("\nNIVEL "); ia_t(n); ia_t("\n");
     for (const char *p = f ? (const char *)f->d : ""; *p; ) { const char *e = p; while (*e && *e != '\n') e++; if (empieza(salta(p), "mapa") || empieza(salta(p), "objeto")) break; char b[200]; uint32_t k = (uint32_t)(e - p); if (k > 198) k = 198; memcpy(b, p, k); b[k] = '\n'; b[k + 1] = 0; ia_t(b); p = *e ? e + 1 : e; }
-    ia_t("mide "); ia_n(v->w); ia_t(" columnas y "); ia_n(v->h); ia_t(" filas. El mapa (. aire, # suelo, = tablon, ^ pincho), una linea por fila, desde la fila 0:\n"); char *b = (char *)kmalloc((uint32_t)v->w + 2); if (!b) return;
-    int w = v->w > 240 ? 240 : v->w; for (int y = 0; y < v->h; y++) { for (int x = 0; x < w; x++) { int m = v->m[y * v->w + x]; b[x] = !m ? '.' : ".#=^"[v->tipo[m & 4095] & 3]; } b[w] = '\n'; b[w + 1] = 0; ia_t(b); }
+    ia_t("mide "); ia_n(v->w); ia_t(" columnas y "); ia_n(v->h); ia_t(" filas. El mapa (. aire, # suelo, = tablon, ^ pincho, / y \\ rampas), una linea por fila, desde la fila 0:\n"); char *b = (char *)kmalloc((uint32_t)v->w + 2); if (!b) return;
+    int w = v->w > 240 ? 240 : v->w; for (int y = 0; y < v->h; y++) { for (int x = 0; x < w; x++) { int m = v->m[y * v->w + x]; b[x] = !m ? '.' : ".#=^/\\//\\\\"[v->tipo[m & 4095] % 10]; } b[w] = '\n'; b[w + 1] = 0; ia_t(b); }
     kfree(b); ia_t("cosas, con la columna y la fila donde pisan:\n"); for (int i = 0; i < v->no; i++) { struct persj *p = pers_lee(v->o[i].q); ia_t(v->o[i].q); ia_t(" "); ia_n((v->o[i].x + (p ? p->fw : 16) / 2) / 16); ia_t(" "); ia_n((v->o[i].y + (p ? p->fh : 16)) / 16 - 1); ia_t(i + 1 < v->no ? ", " : "\n"); }
 }
 static void ia_archivo(const char *ruta)

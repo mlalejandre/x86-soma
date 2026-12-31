@@ -497,6 +497,9 @@ def pon_escena(i: u16):
     if _mapa_l:
         pon_plano(k, n.mapa, n.ancho, n.alto, n.casillas, PAL_CASILLAS)
         pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
+    if n.delante:                                                           # SOMA_1438_NEOGEO_CAPAS
+        pon_plano(DELANTE, n.delante, n.ancho, n.dfilas, n.casillas, PAL_CASILLAS)
+        pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
     COLOR_FONDO = n.color
     pon_lineas(n.cielo, n.ondas, n.ondas_y)
     camara_max = n.ancho * 16 - 320
@@ -506,6 +509,7 @@ def mueve_escena(x: i16):
     if n.fondo: mueve_plano(0, i32(x) * n.fvelocidad >> 8, 0)
     if n.suelo: mueve_suelo(x)
     if _mapa_l: mueve_plano(1 if n.fondo else 0, x, 0)
+    if n.delante: mueve_plano(DELANTE, x, -i16(n.dfila) * 16)
 
 def pon_colores():
     pon_paletas_personajes()

@@ -2,7 +2,8 @@
 # En una linea caben 96 tiras: un plano deja 75 para lo demas; dos, 54; tres, 33.
 # Un mapa es una tabla de casillas, por filas. En cada una: los 12 bits de abajo, que casilla; los 4 de arriba, que paleta (desde la primera
 # del plano).
-PLANOS = 3
+PLANOS = 4
+DELANTE = 3                         # SOMA_1438_NEOGEO_CAPAS: este plano va delante de todos los sprites
 TIRAS_PLANO = 21
 
 struct Plano:
@@ -27,12 +28,12 @@ struct Columna:                     # una columna o una fila que hay que volver 
     otra: i16
 
 planos: Plano[PLANOS]
-_ccol: Columna[72]
+_ccol: Columna[96]
 _nccol: u16
 _hueco: u16                         # SOMA_1432_NEOGEO_SUELO: las tiras del suelo en perspectiva (motor/lineas.ns), que van entre dos planos...
 _hueco_n: u16                       # ...delante de los planos anteriores a este
 
-# Pone un plano. n: 0 es el de detras. Los tres se ponen en orden, antes de pintar nada
+# Pone un plano. n: 0 es el de detras. Los tres primeros se ponen en orden, antes de pintar nada; DELANTE, cuando se quiera: usa las ultimas tiras
 def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, paleta: u8, repite: u8 = 0):
     p = planos[n]
     p.mapa = mapa
@@ -46,10 +47,16 @@ def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, palet
     p.x = 0
     p.y = 0
     p.s = 1 + n * TIRAS_PLANO
-    if n >= _hueco_n: p.s += _hueco
-    _base = max(_base, p.s + TIRAS_PLANO)
-    _sig = max(_sig, _base)
-    _antes = max(_antes, _base)
+    if n == DELANTE:
+        p.s = 381 - TIRAS_PLANO
+        _tope = p.s
+        _antes = min(_antes, _tope)
+        _total = min(_total, _tope)
+    else:
+        if n >= _hueco_n: p.s += _hueco
+        _base = max(_base, p.s + TIRAS_PLANO)
+        _sig = max(_sig, _base)
+        _antes = max(_antes, _base)
     p.col = -1000                   # lo de antes no vale: se escribe entero
     q = &_encoge[p.s]
     for i in range(TIRAS_PLANO):
@@ -57,7 +64,19 @@ def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, palet
         q += 1
     mueve_plano(n, 0, 0)
 
+def quita_delante():                # SOMA_1438_NEOGEO_CAPAS
+    if _tope == 381: return
+    planos[DELANTE].puesto = 0
+    _olvida(&planos[DELANTE])
+    for i in range(_tope, 381):
+        _alturas[i] = 0
+        _que[i] = 0xFFFFFFFF
+        _pal[384 + i] = 32
+    _tope = 381
+    _antes = 381                    # al acabar este cuadro se quitan de la pantalla
+
 def quita_planos():
+    quita_delante()
     for p in planos:
         p.puesto = 0
     for i in range(1, _base):
@@ -130,7 +149,7 @@ def _olvida(p: Plano):
     _nccol = j
 
 def _pide(p: Plano, s: u16, col: i16, fila: i16):
-    if _nccol >= 72:
+    if _nccol >= 96:
         return
     c = _ccol[_nccol]
     _nccol += 1
@@ -142,7 +161,7 @@ def _pide(p: Plano, s: u16, col: i16, fila: i16):
     c.otra = fila
 
 def _pide_fila(p: Plano, s: u16, fila: i16, col: i16):
-    if _nccol >= 72 or fila < 0 or fila >= p.alto:
+    if _nccol >= 96 or fila < 0 or fila >= p.alto:
         return
     c = _ccol[_nccol]
     _nccol += 1

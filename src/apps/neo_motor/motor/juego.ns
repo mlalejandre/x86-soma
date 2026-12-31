@@ -33,7 +33,8 @@ enum:
 _BANDO: const u8[] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2]
 enum: AT_SUYO, AT_APUNTA, AT_RECTO, AT_ABANICO, AT_LLUVIA, AT_CIRCULO, AT_EMBISTE       # como ataca un enemigo
 
-enum: T_AIRE, T_SOLIDO, T_TABLON, T_PINCHO      # los tipos de casilla. Un tablon solo se pisa desde arriba
+# SOMA_1438_NEOGEO_CAPAS: y las rampas: T_SUBE va hacia arriba a la derecha y T_BAJA hacia abajo, en una casilla; las otras lo hacen en dos
+enum: T_AIRE, T_SOLIDO, T_TABLON, T_PINCHO, T_SUBE, T_BAJA, T_SUBE1, T_SUBE2, T_BAJA1, T_BAJA2      # los tipos de casilla. Un tablon solo se pisa desde arriba
 
 struct Anim:
     desde: u8                       # por donde empieza en la tabla de cuadros
@@ -148,6 +149,9 @@ struct Nivel:
     sancho: u8, salto: u8, sy: u8, spal: u8, snpal: u8, _s: u8
     zonas: ptr[Zona]                # SOMA_1427_NEOGEO_ZONAS
     nzonas: u8
+    rampas: u8                      # SOMA_1438_NEOGEO_CAPAS: 1: tiene alguna rampa
+    delante: ptr[u16]               # None, o las casillas que van delante de todo: solo las filas que tienen algo
+    dfila: u8, dfilas: u8           # desde cual y cuantas
 
 struct Guion:                       # una partida grabada
     nivel: u8
@@ -161,7 +165,7 @@ struct Actor:
     cuadro: u8
     reloj: u8
     inmune: u8
-    suelo: u8                       # 1: pisa algo
+    suelo: u8                       # 1: pisa algo; 2: una rampa
     x: fix, y: fix
     vx: fix, vy: fix
     vida: i8
@@ -194,6 +198,7 @@ jugador: ptr[Actor]                 # el que hay; si son dos, el que le pilla ma
 activo: u8[2]                       # quien esta jugando
 _pad: u8[2]                         # con que mando
 nivel: ptr[Nivel]
+_rampas: u8                         # SOMA_1438_NEOGEO_CAPAS: el nivel tiene rampas
 cam_x: i16
 cam_y: i16
 _estado: u8[256]                    # de cada objeto del nivel: 0 sin salir, 1 fuera, 2 ya no vuelve
@@ -233,9 +238,71 @@ def que_hay(x: i16, y: i16) -> u8:  # el tipo de casilla que hay en un punto del
         return T_AIRE
     return n.tipos[n.mapa[fila * n.ancho + col] & 0x0FFF]
 
-def _pared(a: Actor, x: i16, y: i16) -> bool:                           # algo solido a lo alto del cuerpo
+# SOMA_1438_NEOGEO_CAPAS: a que altura se pisa una rampa: cuantos puntos por debajo del borde de arriba de su casilla
+def _cuesta(t: u8, x: i16) -> i16:
+    x &= 15
+    match t:
+        case T_SUBE: return 15 - x
+        case T_BAJA: return x
+        case T_SUBE1: return 15 - (x >> 1)
+        case T_SUBE2: return 7 - (x >> 1)
+        case T_BAJA1: return x >> 1
+    return 8 + (x >> 1)
+
+def en_rampa(x: i16, y: i16) -> bool:                                   # ese punto esta dentro de una rampa, por debajo de donde se pisa
+    if not _rampas: return False
+    t = que_hay(x, y)
+    return t >= T_SUBE and y & 15 >= _cuesta(t, x)
+
+def _cerca_rampa(a: Actor, borde: i16) -> bool:                         # esta en una, o tiene una entre los pies y el borde con el que choca
+    if a.suelo == 2: return True
     p = a.p
-    b = y + p.ch - 1
+    x = int(a.x) + p.cx + (p.cw >> 1)
+    y = int(a.y) + p.cy + p.ch - 1
+    paso: i16 = 15 if borde > x else -15
+    while (borde - x) * paso > 0:
+        if que_hay(x, y) >= T_SUBE: return True
+        x += paso
+    return que_hay(borde, y) >= T_SUBE
+
+def _borde(a: Actor, x: i16, y: i16) -> bool:                           # en x se acaba el suelo; y: un poco por debajo de los pies
+    if que_hay(x, y) != T_AIRE: return False
+    if not _rampas: return True
+    h: i16 = a.p.cw >> 1
+    if a.suelo != 2:                                                    # en llano, puede que lo que sigue sea una rampa que baja
+        k = int(a.x) + a.p.cx + h
+        paso: i16 = 15 if x > k else -15
+        while que_hay(k, y) < T_SUBE:
+            k += paso
+            if (x - k) * paso <= 0: return True
+    return que_hay(x, y + h + 4) == T_AIRE
+
+# Lo que hay por debajo del centro del cuerpo, si es una rampa y se pisa: lo pone encima. y0, y: los pies antes y ahora; m: lo que se puede subir o bajar de golpe
+def _pisa_rampa(a: Actor, y0: i16, y: i16, m: i16, antes: u8) -> bool:
+    p = a.p
+    x = int(a.x) + p.cx + (p.cw >> 1)
+    for k in range(3):
+        yy = y if k == 0 else y - 16 if k == 1 else y + m
+        t = que_hay(x, yy)
+        if t >= T_SUBE:
+            s = (yy & 0xFFF0) + _cuesta(t, x)
+            if y0 <= s + m and (y >= s or antes and s - y <= m):
+                a.y = s - p.ch - p.cy
+                a.vy = 0
+                a.suelo = 2
+                return True
+    if antes == 2:                                                      # se acaba la rampa: al llano que la sigue, sin despegarse
+        t = que_hay(x, y + m)
+        yy = (y + m) & 0xFFF0
+        if (t == T_SOLIDO or t == T_TABLON) and yy >= y:
+            a.y = yy - p.ch - p.cy
+            a.vy = 0
+            a.suelo = 1
+            return True
+    return False
+
+def _pared(a: Actor, x: i16, y: i16) -> bool: return _muro(x, y, y + a.p.ch - 1)       # algo solido a lo alto del cuerpo
+def _muro(x: i16, y: i16, b: i16) -> bool:                              # o de y a b
     while y < b:
         if que_hay(x, y) == T_SOLIDO:
             return True
@@ -253,7 +320,10 @@ def mueve(a: Actor) -> u8:
         borde = x + p.cx
         if a.vx > 0:
             borde += p.cw - 1
-        if _pared(a, borde, int(a.y) + p.cy):
+        y = int(a.y) + p.cy
+        b = y + p.ch - 1
+        if _rampas and _cerca_rampa(a, borde): b = max(y, b - (p.cw >> 1) - 5)      # subiendo una rampa, el escalon del final no es una pared
+        if _muro(borde, y, b):
             if a.vx > 0:
                 x = (borde & 0xFFF0) - p.cw - p.cx
             else:
@@ -264,7 +334,10 @@ def mueve(a: Actor) -> u8:
         a.vy = min(a.vy + GRAVEDAD, 7.0)
     y0 = int(a.y) + p.cy + p.ch
     a.y += a.vy
+    antes = a.suelo
     a.suelo = 0
+    if _rampas and a.vy >= 0:
+        if _pisa_rampa(a, y0, int(a.y) + p.cy + p.ch, abs(x - x0) + 4, antes): return choca
     x += p.cx + 2
     x2 = x + p.cw - 5
     if a.vy >= 0:
@@ -587,7 +660,7 @@ def _jugador(a: Actor):
     bajo_ = que_hay(cx, pies + 2)
     if que_hay(cx, pies) == T_PINCHO or bajo_ == T_PINCHO:
         hiere(a, 1)
-    elif a.suelo and (bajo_ == T_SOLIDO or bajo_ == T_TABLON) and not a.inmune:
+    elif a.suelo and (bajo_ == T_SOLIDO or bajo_ == T_TABLON or a.suelo == 2) and not a.inmune:
         _firme_x[a.j] = int(a.x)
         _firme_y[a.j] = int(a.y)
     if int(a.y) > nivel.alto * 16 + 16 and a.anim != A_MUERE:           # se ha caido
@@ -691,7 +764,7 @@ def _enemigo(a: Actor):
             elif a.suelo:
                 x = int(a.x) + p.cx + (0 if a.espejo else p.cw)         # al borde de un hueco, media vuelta
                 y = int(a.y) + p.cy + p.ch + 4
-                if p.modo == C_PATRULLA and que_hay(x, y) == T_AIRE:
+                if p.modo == C_PATRULLA and _borde(a, x, y):
                     a.espejo ^= 1
                 if p.modo == C_SALTADOR:
                     if a.espera:
@@ -875,7 +948,7 @@ def _bala(a: Actor):
     p = a.p
     x = int(a.x)
     y = int(a.y)
-    if x < cam_x - 32 or x > cam_x + 340 or y < cam_y - 32 or y > cam_y + 240 or que_hay(x + (p.w >> 1), y + (p.h >> 1)) == T_SOLIDO:
+    if x < cam_x - 32 or x > cam_x + 340 or y < cam_y - 32 or y > cam_y + 240 or que_hay(x + (p.w >> 1), y + (p.h >> 1)) == T_SOLIDO or en_rampa(x + (p.w >> 1), y + (p.h >> 1)):
         a.vivo = 0
         return
     if a.bando:
@@ -1111,11 +1184,13 @@ def _lejos(a: Actor, m: u8):        # lo que se aleja, se guarda; vuelve a salir
 
 def _camara():
     n = nivel
+    cx = cam_x                      # se calcula aparte: cam_x y cam_y solo tienen valores buenos, tambien para quien los mire a medias (el estudio)
+    cy = cam_y
     if n.camara:
         _avance = fix(n.camara) / 60
         if cam_x >= n.ancho * 16 - 320: _avance = 0
         _cam_f += _avance
-        cam_x = int(_cam_f)
+        cx = int(_cam_f)
     elif not _cam_quieta:
         a = &actores[0]
         n_: i16 = 0
@@ -1131,10 +1206,10 @@ def _camara():
             if n_ > 1:
                 x >>= 1
                 y >>= 1
-            cam_x += max(-8, min(x - 160 - cam_x, 8))
-            cam_y += max(-6, min(y - 130 - cam_y, 6))
-    cam_x = max(0, min(cam_x, n.ancho * 16 - 320))
-    cam_y = max(0, min(cam_y, n.alto * 16 - 224))
+            cx += max(-8, min(x - 160 - cx, 8))
+            cy += max(-6, min(y - 130 - cy, 6))
+    cam_x = max(0, min(cx, n.ancho * 16 - 320))
+    cam_y = max(0, min(cy, n.alto * 16 - 224))
     if _cam_quieta or JUGADORES > 1 and activo[0] and activo[1]:       # que ninguno se quede fuera
         for i in range(JUGADORES):
             b = &actores[i]
@@ -1205,6 +1280,11 @@ def _pon_suelo(n: Nivel):           # SOMA_1432_NEOGEO_SUELO
         pon_suelo(n.suelo, n.sancho, n.salto, n.scasillas, PAL_FONDO + n.spal, n.sy, n.sarriba, n.sabajo)
         pon_paletas(PAL_FONDO + n.spal, n.spaletas, n.snpal)
 
+def _pon_delante(n: Nivel):         # SOMA_1438_NEOGEO_CAPAS
+    _rampas = n.rampas
+    if n.delante: pon_plano(DELANTE, n.delante, n.ancho, n.dfilas, n.casillas, PAL_CASILLAS)
+    else: quita_delante()
+
 def _pon_nivel(i: u16):
     n = &NIVELES[i]
     nivel = n
@@ -1222,6 +1302,7 @@ def _pon_nivel(i: u16):
     else:
         _pon_suelo(n)
         pon_plano(0, n.mapa, n.ancho, n.alto, n.casillas, PAL_CASILLAS)
+    _pon_delante(n)
     pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
     pon_paletas_personajes()
     for a in actores:
@@ -1281,6 +1362,7 @@ def _refresca():
     n = nivel
     for p in planos:
         p.col = -1000
+    _pon_delante(n)
     if n.fondo: pon_paletas(PAL_FONDO, n.fpaletas, n.fnpaletas)
     if n.suelo:
         cambia_suelo(n.suelo, n.salto, n.scasillas, PAL_FONDO + n.spal, n.sy, n.sarriba, n.sabajo)
@@ -1299,6 +1381,7 @@ def _planos_y_actores():
         mueve_plano(1, cam_x, cam_y)
     else:
         mueve_plano(0, cam_x, cam_y)
+    if nivel.delante: mueve_plano(DELANTE, cam_x, cam_y - i16(nivel.dfila) * 16)
     # SOMA_1424: de atras adelante: las cosas, los enemigos y, delante, los jugadores y las balas. Las cosas se pintan al pasar; lo demas se apunta
     n1 = 0
     n2 = 0

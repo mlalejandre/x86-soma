@@ -72,7 +72,7 @@ def cambia_suelo(mapa: ptr[u16], alto: u16, casilla: u32, paleta: u8, y: u16, ar
         s = p.s + i
         _alturas[s] = u16(496 - y) << 7 | alto if not i else 0x40       # unidas a la primera
         _encoge[s] = 0x0FFF
-        if _nccol < 72:
+        if _nccol < 96:
             c = _ccol[_nccol]
             _nccol += 1
             c.plano = p
@@ -157,9 +157,14 @@ asm:
         move.w  (a0)+,$3C0002
         move.l  a0,_su_p
         cmp.l   _su_fin,a0
-        bcs     .fuera
+        bcs     .queda
         move.w  #112,_lin_n                     ; la ultima: hasta el cuadro que viene
         addq.w  #2,_lin_fase
+        rts
+    .queda:
+        addq.l  #2,a0                           ; SOMA_1438_NEOGEO_CAPAS: lo que falta hasta el primero del cuadro que viene se deja puesto en la penultima. En la
+        cmp.l   _su_fin,a0                      ; ultima, el fin de cuadro podia llegar antes, y el suelo salia corrido en un cuadro de cada dos
+        bcs     .fuera
         move.w  _lin_alto,$3C0008
         move.w  _lin_bajo,$3C000A
         rts
