@@ -40,7 +40,8 @@ static int ea(struct dis *d, int modo, int reg, int tam)
     case 6: { uint32_t e = w16(d); if (e & 0x0700) { d->mal = 1; return -1; } hexs(o, (int8_t)(e & 0xFF)); tx_pon(o, "(a"); tx_c(o, (char)('0' + reg)); tx_c(o, ','); idx(d, e); tx_c(o, ')'); return 0; }
     case 7:
         switch (reg) {
-        case 0: { uint32_t v = w16(d); tx_pon(o, "($"); tx_hex(o, v, 4); tx_pon(o, ").w"); return 0; }
+        /* SOMA_1433_DECO_CORTOS: una direccion corta de los primeros 32 KB esta en la ROM: tambien es un destino, y lleva su etiqueta */
+        case 0: { uint32_t v = w16(d); const char *e = v < 0x8000u && d->et ? d->et(d->ctx, v) : 0; tx_c(o, '('); if (e) tx_pon(o, e); else { tx_c(o, '$'); tx_hex(o, v, 4); } tx_pon(o, ").w"); if (v < 0x8000u && d->destino == 0xFFFFFFFFu) d->destino = v; return 0; }
         case 1: { uint32_t v = w32(d); tx_c(o, '('); const char *e = d->et ? d->et(d->ctx, v) : 0; if (e) tx_pon(o, e); else { tx_c(o, '$'); tx_hex(o, v, 8); } tx_pon(o, ").l"); if (d->destino == 0xFFFFFFFFu) d->destino = v; return 0; }
         case 2: { uint32_t base = d->pc + d->pos; int16_t v = (int16_t)w16(d); uint32_t a = (base + (uint32_t)(int32_t)v) & 0xFFFFFF; dir_o_etiqueta(d, a); tx_pon(o, "(pc)"); if (d->destino == 0xFFFFFFFFu) d->destino = a; return 0; }
         case 3: { uint32_t base = d->pc + d->pos; uint32_t e = w16(d); if (e & 0x0700) { d->mal = 1; return -1; } uint32_t a = (base + (uint32_t)(int32_t)(int8_t)(e & 0xFF)) & 0xFFFFFF; dir_o_etiqueta(d, a); tx_pon(o, "(pc,"); idx(d, e); tx_c(o, ')'); return 0; }
@@ -307,7 +308,7 @@ static int operando(const char *s, struct op *o, struct actx *a)
         /* (expr).w / (expr).l */
         const char *p = s + 1; if (expr(&p, a, &o->v)) return -1;
         p = sp(p); if (*p != ')') return -1; p++;
-        if (pre(p, ".w") && !p[2]) { o->k = O_ABSW; return 0; }
+        if (pre(p, ".w") && !p[2]) { o->k = O_ABSW; o->xa = s[1] == '_' || (mi(s[1]) >= 'a' && mi(s[1]) <= 'z'); return 0; }   /* xa: con un nombre (SOMA_1433) */
         if (pre(p, ".l") && !p[2]) { o->k = O_ABSL; return 0; }
         return -1;
     }
@@ -354,7 +355,7 @@ static void ea_ext(struct sal *s, const struct op *o, int tam)
     switch (o->k) {
     case O_D16: if (o->v < -32768 || o->v > 32767) s->err = "desplazamiento fuera de rango"; ow(s, (uint32_t)o->v & 0xFFFF); break;
     case O_IDX: if (o->v < -128 || o->v > 127) s->err = "desplazamiento fuera de rango"; ow(s, (uint32_t)(o->xa << 15 | o->xr << 12 | o->xl << 11) | ((uint32_t)o->v & 0xFF)); break;
-    case O_ABSW: ow(s, (uint32_t)o->v & 0xFFFF); break;
+    case O_ABSW: if (o->xa && o->v > 0x7FFF) s->err = "direccion demasiado lejos para .w: pon .l"; ow(s, (uint32_t)o->v & 0xFFFF); break;
     case O_ABSL: ow(s, (uint32_t)o->v >> 16); ow(s, (uint32_t)o->v & 0xFFFF); break;
     case O_PC16: { int32_t dsp = dif24(o->v, s->pc + (uint32_t)s->n); if (dsp < -32768 || dsp > 32767) s->err = "destino demasiado lejos"; ow(s, (uint32_t)dsp & 0xFFFF); break; }
     case O_PCIDX: { int32_t dsp = dif24(o->v, s->pc + (uint32_t)s->n); if (dsp < -128 || dsp > 127) s->err = "destino demasiado lejos"; ow(s, (uint32_t)(o->xa << 15 | o->xr << 12 | o->xl << 11) | ((uint32_t)dsp & 0xFF)); break; }
