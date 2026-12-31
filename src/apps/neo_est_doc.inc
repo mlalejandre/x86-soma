@@ -6,7 +6,7 @@ static struct fich g_f[MAX_F]; static int g_nf; static uint32_t g_fver = 1;
 struct des { char ruta[96]; uint8_t *d; uint32_t n, etq, grupo; uint8_t hay; };
 #define MAX_DES 400
 static struct des g_des[MAX_DES], g_reh[MAX_DES]; static int g_ndes, g_nreh;
-static uint32_t g_grupo; static uint64_t g_des_t;
+static uint32_t g_grupo; static uint64_t g_des_t; static int g_des_uno;    /* SOMA_1439_NEOGEO_BUSCA: 1, primero de varios archivos que se cambian a la vez; 2, los demas */
 static uint64_t g_cambio; static int g_cambio_cod;                        /* cuando se cambio algo por ultima vez; y si fue el programa */
 static void completa(char *o, uint32_t cap, const char *rel) { cpy(o, g_carpeta, cap); cat(o, "/", cap); cat(o, rel, cap); }
 static struct fich *fi_hueco(const char *ruta)
@@ -61,7 +61,8 @@ static void fi_pon(const char *ruta, uint8_t *d, uint32_t n, uint32_t etq)
     (void)fi(ruta); uint64_t t = ahora();
     if (d && f->hay == 1 && f->n == n) { uint32_t i = 0; while (i < n && d[i] == f->d[i]) i++; if (i == n) { kfree(d); return; } }
     int junta = etq && g_ndes && g_des[g_ndes - 1].etq == etq && igual(g_des[g_ndes - 1].ruta, ruta) && t - g_des_t < 1500;
-    if (t - g_des_t > 40 || !g_grupo) g_grupo++;                           /* lo que se hace de una vez, se deshace de una vez */
+    if (g_des_uno == 1 || !g_grupo || (!g_des_uno && t - g_des_t > 40)) g_grupo++;
+    if (g_des_uno) g_des_uno = 2;                           /* lo que se hace de una vez, se deshace de una vez */
     g_des_t = t; des_libera(g_reh, &g_nreh);
     if (junta) { if (f->d) kfree(f->d); }
     else {

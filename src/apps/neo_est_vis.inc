@@ -294,6 +294,8 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_ia.inc"
 #include "neo_est_dep.inc"
 #include "neo_est_cop.inc"
+#include "neo_est_idx.inc"
+#include "neo_est_bus.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
     rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); { int q = tw("Que lo arregle la IA", 12, 0) + 40; if (!g_desm) (void)boton(x + w - 42 - q, y + 5, q, 26, I_IA, "Que lo arregle la IA", 0, A_IA, 11, "Se lo pide al ayudante, y te ense\303\261a el cambio antes de hacerlo"); }
@@ -311,7 +313,7 @@ static void pinta_centro(int x, int y, int w, int h)
     int cy = y + 52, ch = h - 52, ne = g_nerr > 5 ? 5 : g_nerr; if (ne) { int eh = 34 + ne * 24 + 10; pinta_errores(x + m, y + h - eh, w - 2 * m, ne); ch -= eh + 6; }
     if (g_sel.tipo == N_NADA || ch < 40) return;
     switch (g_pest) {
-    case PE_TEXTO: case PE_GEN: { int de = g_pest == PE_TEXTO && (g_vista == 2 || g_desm) && g_sel.tipo == N_COD ? 34 : 0; ch -= de; ce_render(x, cy, w, ch, !g_foco_juego && !g_dlg.si); if (de) pinta_dep_linea(x, cy + ch, w); }   /* SOMA_1419 */
+    case PE_TEXTO: case PE_GEN: { int de = g_pest == PE_TEXTO && (g_vista == 2 || g_desm) && g_sel.tipo == N_COD ? 34 : 0; ch -= de; int bu = g_pest == PE_TEXTO ? bus_alto(ch) : 0; ch -= bu; ce_render(x, cy, w, ch, !g_foco_juego && !g_dlg.si); if (bu) pinta_bus(x, cy + ch, w, bu); if (bu && de) { g_red.x = x; g_red.y = cy; g_red.w = w; g_red.h = ch; pinta_dep_linea(x, cy + ch + bu, w); break; } if (de) pinta_dep_linea(x, cy + ch, w); }   /* SOMA_1419 */
         g_red.x = x; g_red.y = cy; g_red.w = w; g_red.h = ch; break;
     case PE_VER: case PE_CART: pinta_resumen(x + m, cy, w - 2 * m, ch - 8, g_pest == PE_CART); break;
     case PE_ANIM: case PE_GOL: pinta_animaciones(x + m, cy, w - 2 * m, ch - 8); break;
@@ -360,7 +362,7 @@ static int est_render_rapido(int x, int y, int w, int h, int32_t *o)
 static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int focused)
 {
     neo_est_init(); (void)focused; int x = (int)x_, y = (int)y_, w = (int)w_, h = (int)h_; g_x = x; g_y = y; g_w = w; g_h = h; nj_estado(&g_j); if (g_arbol_mal && hay_proy()) arbol();
-    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = g_rmini.w = g_rpal.w = g_rlien.w = g_rtira.w = g_ravis.w = g_rgrid.w = g_rroll.w = g_renv.w = 0;
+    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rha.w = g_rtiempo.w = g_rmini.w = g_rpal.w = g_rlien.w = g_rtira.w = g_ravis.w = g_rgrid.w = g_rroll.w = g_renv.w = 0;
     if (!hay_proy()) { rect(x, y, w, h, K_WIN); pinta_inicio(x, y, w, h); if (g_msg[0]) { int a = tw(g_msg, 14, 0) + 40; if (a > w - 40) a = w - 40; rr(x + (w - a) / 2, y + h - 54, a, 36, 10, g_msg_mal ? 0x004A1A26u : K_CAJA2); txcen(x + (w - a) / 2 + 10, y + h - 54, a - 20, 36, g_msg, 14, K_TXT, 0); } }
     else {
         int cy = y + ALTO_BAR, ch = h - ALTO_BAR;

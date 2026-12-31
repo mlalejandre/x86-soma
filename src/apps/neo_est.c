@@ -217,7 +217,7 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA,   /* SOMA_1413_NEOGEO_DIBUJO */
        A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP,
        A_HPAG, A_HOP, A_HIMG, A_HTXT, A_IDI, A_HCEL, A_HQUITA,
-       A_PRU, A_PRC, A_PRVE, A_CMP, /* SOMA_1430_NEOGEO_COMPARA */ A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_DEPS, A_DEPW, A_DEPQ, A_VIDQ, A_VIDS, A_VIDI, A_VIDP, A_VIDE, /* SOMA_1426_NEOGEO_PASOS */ A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO, A_GOL, A_GOLE };   /* SOMA_1417_NEOGEO_PRUEBAS */
+       A_PRU, A_PRC, A_PRVE, A_CMP, /* SOMA_1430_NEOGEO_COMPARA */ A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_DEPS, A_DEPW, A_DEPQ, A_VIDQ, A_VIDS, A_VIDI, A_VIDP, A_VIDE, /* SOMA_1426_NEOGEO_PASOS */ A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO, A_GOL, A_GOLE, A_BUS, A_BUSR, A_BUSM };   /* SOMA_1417_NEOGEO_PRUEBAS */
          /* SOMA_1416_NEOGEO_HISTORIA */
          /* SOMA_1414_NEOGEO_MUSICA */
 static int g_pr_ver, g_ref_hay = -1;                                      /* SOMA_1430_NEOGEO_COMPARA: neo_est_pru.inc */
@@ -331,7 +331,7 @@ static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, co
     memset(&g_dlg, 0, sizeof g_dlg); g_dlg.si = 1; g_dlg.a = a; g_dlg.campo = campo != 0; cpy(g_dlg.tit, tit, sizeof g_dlg.tit); cpy(g_dlg.txt, txt, sizeof g_dlg.txt); cpy(g_dlg.ok, ok, sizeof g_dlg.ok); cpy(g_dlg.arg, arg ? arg : "", sizeof g_dlg.arg);
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
-enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN, D_HTXT, D_HCLAVE, D_PRUN, D_DEPV, D_COPIA, D_COPV, D_COPB, D_GOLN };
+enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN, D_HTXT, D_HCLAVE, D_PRUN, D_DEPV, D_COPIA, D_COPV, D_COPB, D_GOLN, D_BUSCA, D_BUSC2, D_BREN };
 enum { SQ_NADA, SQ_DIBUJO, SQ_WAV, SQ_MIDI };
 static struct selector g_selc; static int g_selq;                          /* SOMA_1413: el cuadro de abrir, y para que */
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */

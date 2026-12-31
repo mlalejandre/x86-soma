@@ -20,6 +20,9 @@ static void dlg_acepta(void)
     case D_RENOMBRA: { char v[48]; if (g_dlg_tipo == N_DIB || g_dlg_tipo == N_COD) cpy(v, g_sel.n, sizeof v); else cpy(v, arg, sizeof v); renombra(g_dlg_tipo, v, t); break; }
     case D_BORRA: quita_nodo(); break;
     case D_GOLN: gol_nombre(arg, t); break;
+    case D_BUSCA: busca_todo(t); break;                                  /* SOMA_1439_NEOGEO_BUSCA */
+    case D_BUSC2: bus_cambia(t); break;
+    case D_BREN: bus_ren(t); break;
     case D_FILAS: { const char *p = t; int v; if (entero(&p, &v)) can_filas(v); break; }
     case D_PRUN: pru_guarda(t); break;
     case D_COPIA: if (cop_guarda(t)) avisa("Copia guardada."); break;
@@ -61,7 +64,7 @@ static void menu_abre(int k, int x, int y, int w)
 static void menu_elige(int k)
 {
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
-    if (son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS */
+    if (bus_pop(g_pop.a, t) || son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS */
     if (g_pop.a != A_MENU) return;
     if (g_pop.quiere >= Q_GBOTON) { gol_elige(g_pop.quiere, t); return; }   /* SOMA_1437_NEOGEO_GOLPES */
     if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
@@ -122,7 +125,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
-    default: if (!gol_accion(a, v) && !mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
+    default: if (!bus_accion(a, v) && !gol_accion(a, v) && !mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
     }
 }
 
@@ -155,6 +158,8 @@ static int est_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     if (held && movido && g_arrastra >= 200 && g_arrastra < 213) can_vol(g_arrastra - 200, mx); else if (held && movido && g_arrastra >= 100 && g_arrastra < 164) son_barra(g_arrastra - 100, mx);
     if (hay_proy() && !g_grande && !g_pop.si) { if (g_pest == PE_MAPA) mapa_raton(mx, my, held, rclick); else if (g_pest == PE_DIB) pix_raton(mx, my, held, rclick); else if (EN_ANIM) ani_raton(mx, my, held); else if (g_pest == PE_SON) son_raton(mx, my, held); }
     if (g_pop.si) { if (wheel) { g_pop.desp -= rueda_pasos(wheel) * 2; g_ver++; } return g_ver != v0; }
+    if (rclick && hay_proy() && !g_grande && !g_pop.si && bus_derecho(mx, my)) { g_ver++; return 1; }   /* SOMA_1439_NEOGEO_BUSCA */
+    if (wheel && hay_proy() && g_pest == PE_TEXTO && en(&g_rha, mx, my)) { g_ha_desp -= rueda_px(wheel, 44); g_ver++; return 1; }
     if (wheel && !hay_proy()) { g_pr_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rizq, mx, my)) { g_izq_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rins, mx, my)) { g_ins_desp -= rueda_px(wheel, CEL_H); g_ver++; }
@@ -201,7 +206,8 @@ static int est_key(char ch)
     if (c == 27 && g_grande) { g_grande = 0; return 1; }
     if (hay_proy() && atajo(c)) return 1;
     if (hay_proy() && !g_grande && (g_pest == PE_TEXTO || g_pest == PE_GEN)) {
-        if (c == 27) { if (ce_escape()) return 1; return 0; }
+        if (c == 27) { if (ce_escape()) return 1; if (g_ha_que) { g_ha_que = 0; return 1; } return 0; }
+        if (c == 6 && ctrl && shift && teclado_pulsada(0x21)) { bus_pide(); return 1; }                    /* SOMA_1439_NEOGEO_BUSCA: con la F; con la flecha es otra cosa */
         int r = ce_key(ch, ctrl, shift); if (r == CE_ACT_SAVE) { texto_cierra(); monta(g_j.jugando ? M_VIVO : M_JUGAR); } else if (r == CE_ACT_RUN) accion(A_JUGAR, 0, 0, 0); return 1;
     }
     if (hay_proy() && !g_grande && ((g_pest == PE_MAPA && mapa_tecla(c, ctrl, shift)) || (g_pest == PE_DIB && pix_tecla(c, ctrl, shift)) || (EN_ANIM && !ctrl && ani_tecla(c)) || (g_pest == PE_SON && son_tecla(c, ctrl, shift)))) return 1;
@@ -250,7 +256,7 @@ static int est_tick(void)
     if (g_j.jugando && !g_j.pausa) { static uint64_t tj; if (t - tj > 250) { tj = t; g_ver++; } }   /* el tiempo y lo que gasta */
     { static int pa; int q = g_j.jugando | g_j.pausa << 1 | g_j.repite << 2 | g_j.cargando << 3; if (q != pa) { pa = q; g_ver++; } if (rap && g_j.pausa) g_ver++; }
     mando(f);
-    if (hay_proy() && !g_dlg.si) { { static uint64_t tt; g_tseguido = t - tt < 1500; tt = t; } if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, NGD_SIGUE, 0, 0); else accion(A_PAUSA, 0, 0, 0); } if (recien_(0x41)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, keyboard_ctrl_held() ? NGD_INSTR : keyboard_shift_held() ? NGD_LINEA : NGD_SOBRE, 0, 0); else accion(A_PASO, 0, 0, 0); }   /* SOMA_1426_NEOGEO_PASOS: parado en una linea, F6 sigue y F7 va paso a paso */ if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
+    if (hay_proy() && !g_dlg.si) { { static uint64_t tt; g_tseguido = t - tt < 1500; tt = t; } if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); { int f12 = recien_(0x58), f2 = recien_(0x3C), iz = recien_(0xCB); if (g_pest == PE_TEXTO && !g_foco_juego && !g_pop.si) { if (f12) accion(A_BUS, keyboard_shift_held() ? 2 : 1, 0, 0); if (f2) accion(A_BUS, 3, 0, 0); if (iz && teclado_pulsada(0x38)) accion(A_BUS, 4, 0, 0); } } if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, NGD_SIGUE, 0, 0); else accion(A_PAUSA, 0, 0, 0); } if (recien_(0x41)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, keyboard_ctrl_held() ? NGD_INSTR : keyboard_shift_held() ? NGD_LINEA : NGD_SOBRE, 0, 0); else accion(A_PASO, 0, 0, 0); }   /* SOMA_1426_NEOGEO_PASOS: parado en una linea, F6 sigue y F7 va paso a paso */ if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
     static struct nj_res r; int e = nj_trabajo(&pct, &r); if (e && pct != g_pct) { g_pct = pct; g_ver++; }
     if (e == 2) { if (r.op == 3) { g_creando = 0; if (r.r) avisa_(r.err[0] ? r.err : "No se pudo crear.", "", 1); else { char n[96]; cpy(n, g_nombre, sizeof n); if (abre_proy(n)) avisa("Ya funciona. Pulsa Jugar."); } } else if (g_monta) monta_acaba(&r); g_ver++; }
     if (__atomic_load_n(&g_dep_ped_hay, __ATOMIC_ACQUIRE) && !g_monta) { g_dep_ped_hay = 0; dep_orden(); }   /* SOMA_1429_NEOGEO_ORDENES */

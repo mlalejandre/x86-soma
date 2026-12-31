@@ -210,6 +210,27 @@ El botón de la estrella, arriba, abre el ayudante. Usa la IA que tengas puesta 
 
 Solo puede tocar los archivos del juego: ni el motor ni nada de fuera del proyecto. Se equivoca a veces; por eso te lo enseña y lo prueba.
 
+## Buscar en el código
+
+<!-- SOMA_1439_NEOGEO_BUSCA -->
+
+Debajo del texto hay una barra. Lo que hace también está en el botón derecho, encima de una palabra:
+
+| Botón | Tecla | Qué hace |
+|---|---|---|
+| Buscar en todo | Ctrl+Mayús+F | En el código, los personajes, los niveles, las canciones y los textos. Los resultados salen abajo: pulsa en uno para ir |
+| Ir a donde se hace | F12 | La función, la variable, el campo o la constante del cursor, también si es del motor. En `P_HEROE` abre la ficha del héroe |
+| Dónde se usa | Mayús+F12 | Todos los sitios en los que sale |
+| Cambiar el nombre | F2 | En todo el programa de una vez. Se deshace de una vez |
+| Volver | Alt+izquierda | A donde estabas antes de saltar |
+
+Cambiar el nombre distingue lo que es: si dos estructuras tienen un campo `vida`, solo cambia el de la que has elegido, y una variable de dentro de una función no
+toca a la de fuera. No deja poner un nombre que ya exista. Si de algún sitio no se sabe a qué estructura pertenece, lo dice y no lo toca.
+
+Con **Cambiarlo por…**, en la lista de una búsqueda, se cambia ese texto en todos los archivos, sin mirar qué es.
+
+En un juego desmontado sirve para poner nombre a las rutinas: en `L_00A3F2`, F2, y cambia en todo el programa.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:

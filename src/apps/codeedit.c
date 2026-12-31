@@ -984,6 +984,13 @@ void ce_render(int x, int y, int w, int h, int focused)
     if (has_sel() || (cl >= 0 && NL > g_rows)) fb_fill_rect((uint32_t)(g_sbx + 2), (uint32_t)(yy + (int64_t)(y + h - yy) * cl / (NL ? NL : 1)), 8, 2, K_CARET);
 }
 
+/* SOMA_1439_NEOGEO_BUSCA */
+uint32_t ce_cursor(void) { return ce_cur; }
+void ce_elige(uint32_t p, uint32_t n) { if (p > N) p = N; if (n > N - p) n = N - p; ce_anc = p; ce_cur = p + n; want_col = -1; int l = line_of(p); if (l < top + 2 || l > top + g_rows - 3) { top = l - g_rows / 3; if (top < 0) top = 0; } ensure_visible(); }
+int ce_raton_en(int mx, int my, uint32_t *p) { font_setup(); if (mx < g_tx || mx >= g_sbx || my < g_ty || my >= g_y + g_h || top + (my - g_ty) / g_lh >= NL) return 0; int l = top + (my - g_ty) / g_lh, c = (int)((int64_t)(mx - g_tx) * 64 / g_cw64) + left; *p = pos_at(l, c); return 1; }
+void ce_cambia(uint32_t a, uint32_t b, const char *s, uint32_t n) { if (ro || a > b || b > N) return; if (edit(a, b, s, n, 2)) after_edit(a + n); }
+void ce_cursor_en(int *x, int *y, int *alto) { font_setup(); int l = line_of(ce_cur); *x = g_tx + colx(vcol(ce_cur) - left); *y = g_ty + (l - top) * g_lh; *alto = g_lh; }
+int ce_barra(void) { return pr_kind != 0; }
 
 #undef B
 #undef N

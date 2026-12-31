@@ -49,6 +49,13 @@ void ce_prompt(int kind);                       /* abre barra: buscar, reemplaza
 const char *ce_prompt_value(void);
 void ce_find_next(int dir);
 void ce_toggle_comment(void);
+/* SOMA_1439_NEOGEO_BUSCA: para quien quiera buscar, completar o cambiar nombres desde fuera */
+uint32_t ce_cursor(void);                       /* donde esta, en bytes desde el principio */
+void ce_elige(uint32_t p, uint32_t n);          /* lleva el cursor alli y deja elegidas n letras */
+int  ce_raton_en(int mx, int my, uint32_t *p);  /* 1 si el raton esta encima del texto, y en que letra */
+void ce_cambia(uint32_t a, uint32_t b, const char *s, uint32_t n);      /* cambia ese trozo, con su deshacer; el cursor, detras */
+void ce_cursor_en(int *x, int *y, int *alto);   /* en que punto de la pantalla se ve el cursor */
+int  ce_barra(void);                            /* 1 si esta abierta la barra de buscar */
 /* SOMA_216_STUDIO: un editor por ventana */
 int  ce_inst_new(void);
 void ce_select(int slot);
