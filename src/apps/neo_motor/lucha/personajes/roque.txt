@@ -1,19 +1,37 @@
-# SOMA_1428_NEOGEO_LUCHA: Roque: pega mas fuerte. Los dibujos y las cajas de cada uno se cambian aqui, en Animaciones y en Dibujo;
-# lo que hace con ellos esta en codigo/principal.ns. Con "Solo este dibujo" se ve la caja de cada golpe.
+# SOMA_1437_NEOGEO_GOLPES: Roque: pega mas fuerte, y embiste.
+# Sus golpes son los movimientos de abajo: se cambian en la pestana Golpes. Donde pega cada uno lo dice la caja roja de sus dibujos.
+# De las animaciones, cae es agachado, ataca es cubrirse, muere es salir volando (el ultimo dibujo, en el suelo) y otra, celebrarlo.
 imagen: graficos/roque.png
 cuadro: 96x96
-comportamiento: decorado
+nombre: ROQUE
+comportamiento: luchador
+vida: 96
+velocidad: 1.5
+atras: 1.25
+salto: 8.5
 cuerpo: 32 12 32 80
+# por aqui sale lo que lanza
+golpe: 78 30 8 8
 anim quieto: 0*16 1*16
 anim anda: 2*8 3*8 4*8 5*8
 anim salta: 6*8
-anim ataca: 8*4 9*4 8*8
+anim cae: 7*8
+anim ataca: 16*8
 anim herido: 17*12
 anim muere: 18*10 19*30 una
 anim otra: 20*30
 # agachado y en la patada baja, solo se le da de medio cuerpo para abajo
 cuerpo 7: 32 40 32 52
 cuerpo 12: 32 40 32 52
+# los golpes
+movimiento punetazo: boton=A donde=suelo dibujos=8*4,9*4,8*8 dano=7 empuja=2 aturde=14 sigue=patada suena=aire
+movimiento patada: boton=B donde=suelo dibujos=10*7,11*5,10*12 dano=12 empuja=5 aturde=18 avanza=1.5 sigue=ola suena=aire
+movimiento barrido: boton=B donde=agachado dibujos=7*5,12*5,7*12 dano=8 empuja=3 aturde=16 tumba=1 para=agachado suena=aire
+movimiento aire: boton=A donde=aire dibujos=6*3,13*24,6*1 dano=10 empuja=4 aturde=18 suena=aire
+movimiento aire_patada: boton=B donde=aire dibujos=6*5,13*20,6*1 dano=11 empuja=4 aturde=18 para=de_pie suena=aire
+movimiento ola: boton=C donde=suelo dibujos=14*12,15*6,14*16 dano=14 empuja=5 aturde=20 lanza=ola sale=1 cuesta=24 suena=aire
+movimiento embestida: boton=B antes=atras,adelante donde=suelo dibujos=10*8,11*16,10*14 dano=13 empuja=7 aturde=20 tumba=1 avanza=4 suena=fuerte
+
 # donde pega: el punetazo, la patada, la patada baja y el golpe en el aire
 golpe 9: 60 18 34 14
 golpe 11: 58 32 36 16

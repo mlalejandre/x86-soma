@@ -94,9 +94,11 @@ static const char *dt_linea(const char *t, const char *clave, uint32_t cl, const
     }
     return 0;
 }
+static int gol_dt(const char *t, const char *clave, char *o, uint32_t cap); static void gol_pon(const char *ruta, const char *clave, const char *valor);   /* SOMA_1437_NEOGEO_GOLPES: "@NOMBRE.campo", neo_est_gol.inc */
 static uint32_t clave_n(const char *c, int *pal) { uint32_t k = 0; while (c[k] && c[k] != '#') k++; *pal = -1; if (c[k]) *pal = c[k + 1] - '0'; return k; }
 static int dt_de(const char *t, const char *clave, char *o, uint32_t cap)
 {
+    if (clave[0] == '@') return gol_dt(t, clave, o, cap);
     int pal; uint32_t cl = clave_n(clave, &pal); const char *v; if (cap) o[0] = 0;
     if (!t || !dt_linea(t, clave, cl, &v)) return 0;
     uint32_t k = 0; if (pal >= 0) { while (pal--) { while (*v && *v != ' ' && *v != '\n' && *v != '\t') v++; v = salta(v); } while (*v && *v != ' ' && *v != '\t' && *v != '\n' && *v != '\r' && k + 1 < cap) o[k++] = *v++; }
@@ -108,6 +110,7 @@ static int g_junta;                                                       /* se 
 /* cambia (o anade, detras de las otras claves; o quita, si valor es 0) */
 static void dt_pon(const char *ruta, const char *clave, const char *valor)
 {
+    if (clave[0] == '@') { gol_pon(ruta, clave, valor); return; }
     struct fich *f = fi(ruta); const char *t = f ? (const char *)f->d : ""; uint32_t n = f ? f->n : 0; int pal; uint32_t cl = clave_n(clave, &pal); const char *v = 0, *l = dt_linea(t, clave, cl, &v);
     char ent[600];
     if (pal >= 0) {                                                       /* solo una palabra: se rehace el valor entero */
@@ -120,7 +123,7 @@ static void dt_pon(const char *ruta, const char *clave, const char *valor)
     else {
         if (!valor) return;
         a = 0; for (uint32_t p = 0; p < n; ) { const char *s = salta(t + p); uint32_t e = p; while (t[e] && t[e] != '\n') e++; int dos = 0; for (const char *z = s; *z && *z != '\n' && *z != '#'; z++) if (*z == ':') { dos = 1; break; }
-            if (empieza(s, "anim ") || empieza(s, "mapa") || empieza(s, "objeto ")) break;
+            if (empieza(s, "anim ") || empieza(s, "movimiento ") || empieza(s, "mapa") || empieza(s, "objeto ")) break;
             p = t[e] ? e + 1 : e; if (dos) a = p; }
         b = a;
     }

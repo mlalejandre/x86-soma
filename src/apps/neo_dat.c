@@ -125,12 +125,13 @@ static int caja_de(const char *l, int *n, const char **v)
     const char *p = sal(l + i); int x = 0, hay = 0; while (*p >= '0' && *p <= '9' && x < 1000) { x = x * 10 + (*p++ - '0'); hay = 1; } p = sal(p); if (!hay || *p != ':' || x > 255) return 0;
     *n = x; *v = sal(p + 1); return 1;
 }
-static const char *const MODOS[] = { "jugador", "nave", "patrulla", "saltador", "volador", "persigue", "torreta", "bala", "premio", "vida", "cura", "meta", "caja", "jefe", "decorado", "caida", "propio", "control", "muelle", "plataforma", "arma", "llave", "puerta", 0 };
+static const char *const MODOS[] = { "jugador", "nave", "patrulla", "saltador", "volador", "persigue", "torreta", "bala", "premio", "vida", "cura", "meta", "caja", "jefe", "decorado", "caida", "propio", "control", "muelle", "plataforma", "arma", "llave", "puerta", "luchador", 0 };
 static const char *const ATAQUES[] = { "suyo", "apunta", "recto", "abanico", "lluvia", "circulo", "embiste", 0 };
 static const char *const ANIMS[] = { "quieto", "anda", "salta", "cae", "ataca", "herido", "muere", "otra", 0 };
 static int cual(const char *const *L, const char *q) { for (int i = 0; L[i]; i++) if (dig(L[i], q)) return i; return -1; }
 static void opciones(struct dat *d, const char *a, const char *q, const char *const *L) { struct tx t; dzero(&t, sizeof t); tx_pon(&t, q); tx_pon(&t, " (hay: "); for (int i = 0; L[i]; i++) { if (i) tx_pon(&t, ", "); tx_pon(&t, L[i]); } tx_c(&t, ')'); mal(d, a, t.d ? t.d : q, 0); tx_libera(&t); }
 struct pers { char img[96], bala[32], son[4][32], suelta[32], dice[32]; int ataque, recorrido, vertical; int fw, fh, modo, propio, c[4], g[4], hayc, hayg, vel, salto, vida, dano, cad, puntos, pisa, vuela, hay_vuela; uint8_t cu[256], ad[8], an[8], au[8]; int nc; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas de cada dibujo; hcj: 1 tiene cuerpo propio, 2 golpe propio */
+    int atras, hay_atras, nmo; char nombre[24]; struct mov { char n[24], v[420]; int lin; } mo[16];   /* SOMA_1437_NEOGEO_GOLPES */
     int tam, crece, encoge, late, late_n; };                              /* SOMA_1436_NEOGEO_ENCOGE: tam y late, en tantos por ciento; crece y late_n, en cuadros */
 /* una caja, a a/16 de ancho y v/256 de alto; lo que habia no se queda en nada */
 static void caja_encoge(int *c, int a, int v)
@@ -138,11 +139,71 @@ static void caja_encoge(int *c, int a, int v)
     int x0 = c[0] * a / 16, y0 = c[1] * v / 256, x1 = (c[0] + c[2]) * a / 16, y1 = ((c[1] + c[3]) * v + 128) / 256;
     c[2] = c[2] > 0 && x1 <= x0 ? 1 : x1 - x0; c[3] = c[3] > 0 && y1 <= y0 ? 1 : y1 - y0; c[0] = x0; c[1] = y0;
 }
+static void son(struct dat *d, struct tx *t, const char *n, const struct cosa *ef, int nef) { if (!n[0] || dig(n, "no")) { tx_pon(t, "0"); return; } int i = busca(ef, nef, n); if (i < 0) { mal(d, "no hay ning\303\272n efecto que se llame ", n, " (los hay en sonido/efectos.txt)"); tx_c(t, '0'); return; } tx_pon(t, "S_"); nombre_c(n, t); }
+/* SOMA_1437_NEOGEO_GOLPES: "movimiento NOMBRE: boton=A donde=suelo dibujos=8*4,9*4,8*8 dano=6 ...". Un valor de los suyos (hasta un espacio). 0: no esta */
+static int mov_val(const char *v, const char *k, char *o, uint32_t cap)
+{
+    uint32_t L = dl(k); for (const char *p = sal(v); *p; p = sal(p)) { uint32_t i = 0; while (i < L && p[i] == k[i]) i++; if (i == L && p[i] == '=') { p += L + 1; i = 0; while (*p && *p != ' ' && *p != '\t' && i + 1 < cap) o[i++] = *p++; o[i] = 0; return 1; } while (*p && *p != ' ' && *p != '\t') p++; }
+    o[0] = 0; return 0;
+}
+static const char *const MOV_K[] = { "boton", "antes", "donde", "dibujos", "dano", "empuja", "aturde", "tumba", "para", "veces", "avanza", "sube", "lanza", "sale", "cuesta", "da", "sigue", "suena", 0 };
+/* un numero de un golpe, entre dos topes */
+static int mov_num(struct dat *d, const struct mov *m, const char *k, int def, int min, int max)
+{
+    char q[32]; int x; if (!mov_val(m->v, k, q, sizeof q)) return def;
+    if (max == 1) { if (dig(q, "si")) return 1; if (dig(q, "no")) return 0; }
+    const char *z = q; if (!num(&z, &x) || *z || x < min || x > max) { struct tx t; dzero(&t, sizeof t); tx_pon(&t, m->n); tx_pon(&t, ": "); tx_pon(&t, k); tx_pon(&t, " va de "); tx_num(&t, min); tx_pon(&t, " a "); tx_num(&t, max); tx_pon(&t, ", y pone "); tx_pon(&t, q); mal(d, t.d ? t.d : "", 0, 0); tx_libera(&t); return def; }
+    return x;
+}
+static int mov_de(const char *const *L, const char *q, uint32_t n) { for (int i = 0; L[i]; i++) if (dl(L[i]) == n) { uint32_t k = 0; while (k < n && L[i][k] == q[k]) k++; if (k == n) return i; } return -1; }
+/* los golpes de un luchador, a la tabla _go_NOMBRE. Las cajas ya van encogidas */
+static void golpes(struct dat *d, struct tx *t, const char *n, struct pers *p, uint32_t nf, int fw, int ew, const struct cosa *pe, int npe, const struct cosa *ef, int nef)
+{
+    static const char *const DONDE[] = { "suelo", "agachado", "aire", 0 }, *const PARA[] = { "igual", "agachado", "de_pie", "nada", 0 }, *const DIR[] = { "adelante", "atras", "abajo", "arriba", 0 };
+    struct tx g; dzero(&g, sizeof g); (void)fw;
+    for (int i = 0; i < p->nmo; i++) {
+        struct mov *m = &p->mo[i]; char q[200]; d->lin = m->lin; int donde = 0, para = 0, bot = 0, nd = 0, di[4] = { 0, 0, 0, 0 }, np = 0, alc = 0, pega = 0; int64_t av[2] = { 0, 0 };
+        for (const char *z = sal(m->v); *z; z = sal(z)) { uint32_t k = 0; while (z[k] && z[k] != '=' && z[k] != ' ' && z[k] != '\t') k++; if (z[k] != '=' || mov_de(MOV_K, z, k) < 0) { uint32_t j = 0; while (j + 1 < sizeof q && z[j] && z[j] != ' ') { q[j] = z[j]; j++; } q[j] = 0; opciones(d, "en un movimiento no conozco ", q, MOV_K); break; } while (*z && *z != ' ' && *z != '\t') z++; }
+        if (mov_val(m->v, "donde", q, sizeof q) && (donde = cual(DONDE, q)) < 0) { opciones(d, "donde se hace el golpe: ", q, DONDE); donde = 0; }
+        if (mov_val(m->v, "para", q, sizeof q) && (para = cual(PARA, q)) < 0) { opciones(d, "para, c\303\263mo hay que cubrirse: ", q, PARA); para = 0; }
+        if (mov_val(m->v, "boton", q, sizeof q)) for (const char *z = q; *z; z++) { int c = *z | 32; if (c >= 'a' && c <= 'd') bot |= 16 << (c - 'a'); else if (*z != '+') { mal(d, "boton es A, B, C o D, o varios a la vez, como A+B: ", q, 0); bot = 16; break; } }
+        for (int j = 0; j < i; j++) {                                         /* dos que se hacen igual: solo sale el primero, a no ser que se llegue encadenando */
+            static const char *const IG[] = { "boton", "antes", "donde" }; static const char *const ID[] = { "A", "nada", "suelo" }; int ig = 1, sig = 0; char u[64], w[64]; for (int k = 0; k < 3 && ig; k++) { if (!mov_val(m->v, IG[k], u, sizeof u)) dcp(u, ID[k], sizeof u); if (!mov_val(p->mo[j].v, IG[k], w, sizeof w)) dcp(w, ID[k], sizeof w); ig = dig(u, w); }
+            for (int k = 0; k < p->nmo && ig && !sig; k++) if (mov_val(p->mo[k].v, "sigue", q, sizeof q)) for (const char *z = q; *z && !sig; ) { uint32_t e = 0, L = 0; while (z[L] && z[L] != ',') L++; while (e < L && m->n[e] == z[e]) e++; sig = e == L && !m->n[L]; z += L; if (*z) z++; }
+            if (ig && !sig) { struct tx *a = &d->r->inf; tx_pon(a, "  - "); tx_pon(a, d->arch); tx_pon(a, ": "); tx_pon(a, m->n); tx_pon(a, " no sale nunca: se hace igual que "); tx_pon(a, p->mo[j].n); tx_pon(a, ", que est\303\241 antes. C\303\241mbiale el bot\303\263n, o ponlo en el sigue de otro.\n"); d->r->avisos++; break; } }
+        if (!bot) { mal(d, m->n, ": falta su bot\303\263n (boton=A)", 0); bot = 16; }
+        if (mov_val(m->v, "antes", q, sizeof q) && !dig(q, "nada")) for (const char *z = q; *z; ) { uint32_t k = 0; while (z[k] && z[k] != ',') k++; int x = mov_de(DIR, z, k); if (x < 0 || nd >= 4) { opciones(d, "antes son hasta cuatro direcciones separadas por comas, y pone ", q, DIR); break; } di[nd++] = 1 << x; z += k; if (*z == ',') z++; }
+        tx_pon(t, "_gd_"); tx_pon(t, n); tx_c(t, '_'); tx_num(t, i); tx_pon(t, ": const u8[] = [");
+        (void)mov_val(m->v, "dibujos", q, sizeof q);
+        for (const char *z = q; *z; ) {
+            int a, u = 6; if (!num(&z, &a) || (*z == '*' && (z++, !num(&z, &u))) || (*z && !cifra(*z))) {   /* num ya se come la coma */ mal(d, m->n, ": dibujos es una lista de dibujo*tiempo separada por comas, sin espacios (por ejemplo, 8*4,9*4,8*8): ", q); break; }
+            if (a < 0 || (uint32_t)a >= nf || a > 255 || u < 1 || u > 255) { mal(d, m->n, ": ese dibujo no est\303\241 en su imagen, o ese tiempo no vale: ", q); break; } if (np >= 24) { mal(d, m->n, ": un golpe lleva 24 dibujos como mucho", 0); break; }
+            if (np) tx_c(t, ',');
+            tx_num(t, a); tx_c(t, ','); tx_num(t, u); np++;
+            if (p->hcj[a] & 2 && p->cj[a][6]) { int x = p->cj[a][4] + p->cj[a][6] - ew / 2; pega = 1; if (x > alc) alc = x; }
+        }
+        if (!np) { mal(d, m->n, ": faltan sus dibujos (dibujos=8*4,9*4,8*8)", 0); tx_pon(t, "0,1"); np = 1; }
+        tx_pon(t, "]\n");
+        for (int k = 0; k < 2; k++) if (mov_val(m->v, k ? "sube" : "avanza", q, sizeof q)) { const char *z = q; int x; if (!fijo(&z, &x) || *z || x < (k ? 0 : -8 * 65536) || x > 12 * 65536) mal(d, m->n, k ? ": sube es un n\303\272mero de 0 a 12: " : ": avanza es un n\303\272mero de -8 a 12: ", q); else av[k] = x; }
+        int lz = 0; if (mov_val(m->v, "lanza", q, sizeof q) && !dig(q, "nada")) { if (busca(pe, npe, q) < 0) mal(d, m->n, ": lanza: no hay ning\303\272n personaje que se llame ", q); else lz = 1; } char la[32]; dcp(la, lz ? q : "", sizeof la);
+        uint32_t sg = 0; if (mov_val(m->v, "sigue", q, sizeof q) && !dig(q, "nada")) for (const char *z = q; *z; ) { uint32_t k = 0; while (z[k] && z[k] != ',') k++; int j = 0; for (; j < p->nmo; j++) if (dl(p->mo[j].n) == k) { uint32_t e = 0; while (e < k && p->mo[j].n[e] == z[e]) e++; if (e == k) break; } if (j == p->nmo) { mal(d, m->n, ": sigue lleva los nombres de otros golpes suyos, separados por comas: ", q); break; } sg |= 1u << j; z += k; if (*z == ',') z++; }
+        const int NV[] = { np, donde, bot, nd, mov_num(d, m, "dano", 5, 0, 120), mov_num(d, m, "empuja", 3, 0, 20), mov_num(d, m, "aturde", 14, 1, 120), mov_num(d, m, "tumba", 0, 0, 1), para, mov_num(d, m, "veces", 1, 0, 9), mov_num(d, m, "sale", 1, 0, 23), mov_num(d, m, "cuesta", 0, 0, 48), mov_num(d, m, "da", 8, 0, 48), (int)sg, alc };
+        static const char *const NN[] = { ", np=", ", donde=", ", botones=", ", ndirs=", ", dano=", ", empuja=", ", aturde=", ", tumba=", ", para=", ", veces=", ", sale=", ", cuesta=", ", da=", ", sigue=", ", alcance=" };
+        if (!pega && !lz) { struct tx *a = &d->r->inf; tx_pon(a, "  - "); tx_pon(a, d->arch); tx_pon(a, ": "); tx_pon(a, m->n); tx_pon(a, " no pega: ninguno de sus dibujos tiene caja de golpe (la roja, en Animaciones, con Solo este dibujo), ni lanza nada.\n"); d->r->avisos++; }
+        if (lz && NV[10] >= np) mal(d, m->n, ": sale dice en qu\303\251 dibujo suyo lanza, contando desde 0, y no tiene tantos", 0);
+        tx_pon(&g, "    Golpe(pasos=_gd_"); tx_pon(&g, n); tx_c(&g, '_'); tx_num(&g, i); for (int k = 0; k < 15; k++) { tx_pon(&g, NN[k]); tx_num(&g, NV[k]); } tx_pon(&g, ", dirs=["); for (int k = 0; k < 4; k++) { if (k) tx_c(&g, ','); tx_num(&g, di[k]); }
+        tx_pon(&g, "], lanza="); if (lz) { tx_pon(&g, "P_"); nombre_c(la, &g); } else tx_pon(&g, "255");
+        tx_pon(&g, ", suena="); if (mov_val(m->v, "suena", q, sizeof q)) { son(d, &g, dig(q, "nada") ? "" : q, ef, nef); } else tx_c(&g, '0');
+        tx_pon(&g, ", avanza=de_bits("); tx_num(&g, av[0]); tx_pon(&g, "), sube=de_bits("); tx_num(&g, av[1]); tx_pon(&g, ")),\n");
+    }
+    d->lin = 0; if (p->nmo) { tx_pon(t, "_go_"); tx_pon(t, n); tx_pon(t, ": const Golpe[] = [\n"); if (g.d) tx_pon(t, g.d); tx_pon(t, "]\n"); } if (g.err) d->memoria = 1;
+    tx_libera(&g);
+}
 static void lee_pers(struct dat *d, const char *t, struct pers *p)
 {
-    dzero(p, sizeof *p); p->fw = p->fh = 32; p->modo = -1; p->vel = 1 << 16; p->vida = 1; p->dano = 1; p->cad = 20; p->pisa = -1; p->recorrido = 64; p->tam = p->late = 100; p->late_n = 40; d->lin = 0;
+    dzero(p, sizeof *p); p->fw = p->fh = 32; p->modo = -1; p->vel = 1 << 16; p->vida = 0; p->dano = 1; p->cad = 20; p->pisa = -1; p->recorrido = 64; p->tam = p->late = 100; p->late_n = 40; d->lin = 0;
     for (const char *l = t; *l; ) {
-        char b[256]; uint32_t k = 0; while (*l && *l != '\n') { if (*l != '\r' && k + 1 < sizeof b) b[k++] = *l; l++; } if (*l) l++; b[k] = 0; d->lin++;
+        char b[512]; uint32_t k = 0; while (*l && *l != '\n') { if (*l != '\r' && k + 1 < sizeof b) b[k++] = *l; l++; } if (*l) l++; b[k] = 0; d->lin++;
         const char *s = sal(b), *v, *z; char q[96]; int x; if (!*s || *s == '#') continue;
         if (es(s, "imagen", &v)) dcp(p->img, v, sizeof p->img);
         else if (es(s, "cuadro", &v)) { z = v; int w, h; if (!num(&z, &w) || *z != 'x' || (z++, !num(&z, &h)) || w < 16 || h < 16 || w > 256 || h > 256 || (w & 15) || (h & 15)) mal(d, "cuadro es ancho x alto, de 16 en 16 (por ejemplo, 32x32): ", v, 0); else { p->fw = w; p->fh = h; } }
@@ -164,6 +225,13 @@ static void lee_pers(struct dat *d, const char *t, struct pers *p)
         else if (es(s, "ataque", &v)) { z = v; pal(&z, q, sizeof q); p->ataque = cual(ATAQUES, q); if (p->ataque < 0) { opciones(d, "no conozco el ataque ", q, ATAQUES); p->ataque = 0; } }
         else if (es(s, "recorrido", &v)) { z = v; if (!num(&z, &p->recorrido) || p->recorrido < 1 || p->recorrido > 4000) mal(d, "recorrido va de 1 a 4000 puntos: ", v, 0); }
         else if (es(s, "vertical", &v)) p->vertical = si_no(v);
+        /* SOMA_1437_NEOGEO_GOLPES */
+        else if (es(s, "nombre", &v)) dcp(p->nombre, v, sizeof p->nombre);
+        else if (es(s, "atras", &v)) { z = v; p->hay_atras = 1; if (!fijo(&z, &p->atras)) mal(d, "atras es a qu\303\251 velocidad anda hacia atr\303\241s: ", v, 0); }
+        else if (s[0] == 'm' && s[1] == 'o' && s[2] == 'v' && s[3] == 'i' && s[4] == 'm' && s[5] == 'i' && s[6] == 'e' && s[7] == 'n' && s[8] == 't' && s[9] == 'o' && s[10] == ' ') {
+            z = sal(s + 11); uint32_t j = 0; while (letra(*z) || cifra(*z)) { if (j + 1 < sizeof q) q[j++] = *z; z++; } q[j] = 0; z = sal(z); if (!j || j > 23 || *z != ':') { mal(d, "va movimiento, su nombre (hasta 23 letras, cifras y _) y dos puntos: ", s, 0); continue; } z++; if (p->nmo >= 16) { mal(d, "un luchador lleva 16 golpes como mucho", 0, 0); continue; }
+            for (int i = 0; i < p->nmo; i++) if (dig(p->mo[i].n, q)) mal(d, "ya tiene un golpe que se llama ", q, 0);
+            if (dl(z) >= sizeof p->mo[0].v) { mal(d, "esa l\303\255nea es demasiado larga", 0, 0); continue; } dcp(p->mo[p->nmo].n, q, sizeof p->mo[0].n); dcp(p->mo[p->nmo].v, z, sizeof p->mo[0].v); p->mo[p->nmo++].lin = d->lin; }
         /* SOMA_1436_NEOGEO_ENCOGE */
         else if (es(s, "tamano", &v) || es(s, "tama\303\261o", &v)) { z = v; if (!num(&z, &p->tam) || p->tam < 5 || p->tam > 100) { mal(d, "tama\303\261o va de 5 a 100, por ciento (la consola encoge, pero no agranda: dib\303\272jalo al tama\303\261o m\303\241s grande): ", v, 0); p->tam = 100; } }
         else if (es(s, "crece", &v)) { z = v; if (dig(v, "no")) p->crece = 0; else if (!num(&z, &p->crece) || p->crece < 0 || p->crece > 250) { mal(d, "crece es en cu\303\241ntos cuadros llega a su tama\303\261o al salir, de 1 a 250: ", v, 0); p->crece = 0; } }
@@ -188,8 +256,9 @@ static void lee_pers(struct dat *d, const char *t, struct pers *p)
     if (!p->an[0]) { p->ad[0] = (uint8_t)p->nc; p->cu[p->nc * 2] = 0; p->cu[p->nc * 2 + 1] = 60; p->nc++; p->an[0] = 1; }
     if (p->pisa < 0) p->pisa = p->modo == 0;
     if (!p->hay_vuela) p->vuela = p->modo == 1 || p->modo == 4 || p->modo == 6 || p->modo == 7 || p->modo == 19;
+    if (!p->vida) p->vida = p->modo == 23 ? 96 : 1;
+    if (p->modo == 23 && !p->salto) p->salto = 85 * 65536 / 10;          /* SOMA_1437_NEOGEO_GOLPES */
 }
-static void son(struct dat *d, struct tx *t, const char *n, const struct cosa *ef, int nef) { if (!n[0] || dig(n, "no")) { tx_pon(t, "0"); return; } int i = busca(ef, nef, n); if (i < 0) { mal(d, "no hay ning\303\272n efecto que se llame ", n, " (los hay en sonido/efectos.txt)"); tx_c(t, '0'); return; } tx_pon(t, "S_"); nombre_c(n, t); }
 
 #include "neo_tex.inc"
 /* ---------------------------------------------------------------- un nivel */
@@ -349,7 +418,7 @@ static void guiones(struct dat *d, const uint8_t *pt, uint32_t pn, const struct 
 void ndat_libera(struct ndat_res *r) { tx_libera(&r->err); tx_libera(&r->inf); }
 int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const struct nson_res *so, int prueba, struct ndat_res *r)
 {
-    dzero(r, sizeof *r); struct dat *d = (struct dat *)deco_alloc(sizeof *d); struct cosa *L = (struct cosa *)deco_alloc(5 * MAX_COSAS * (uint32_t)sizeof *L); struct pers *p = (struct pers *)deco_alloc(sizeof *p); struct textos *T = (struct textos *)deco_alloc(sizeof *T); struct cuadros *C = (struct cuadros *)deco_alloc(sizeof *C); struct tx def, nv, pp, p2, ed; dzero(&p2, sizeof p2); dzero(&ed, sizeof ed); dzero(&def, sizeof def); dzero(&nv, sizeof nv); dzero(&pp, sizeof pp); int x = 0; if (T) dzero(T, sizeof *T); if (C) C->n = 0;
+    dzero(r, sizeof *r); struct dat *d = (struct dat *)deco_alloc(sizeof *d); struct cosa *L = (struct cosa *)deco_alloc(5 * MAX_COSAS * (uint32_t)sizeof *L); struct pers *p = (struct pers *)deco_alloc(sizeof *p); struct textos *T = (struct textos *)deco_alloc(sizeof *T); struct cuadros *C = (struct cuadros *)deco_alloc(sizeof *C); struct tx def, nv, pp, p2, ed, nmb; dzero(&nmb, sizeof nmb); dzero(&p2, sizeof p2); dzero(&ed, sizeof ed); dzero(&def, sizeof def); dzero(&nv, sizeof nv); dzero(&pp, sizeof pp); int x = 0; if (T) dzero(T, sizeof *T); if (C) C->n = 0;
     if (!d || !L || !p || !T || !C) { x = DECO_E_MEMORIA; goto fin; } dzero(d, sizeof *d); d->es = es_; d->r = r; d->arch = "proyecto.txt";
     struct cosa *pe = L, *ni = L + MAX_COSAS, *ec = L + 4 * MAX_COSAS; const struct cosa *ef = (const struct cosa *)(const void *)so->ef, *mu = (const struct cosa *)(const void *)so->mu;   /* las dos, 32 letras */
     int npe = lista(d, pt, pn, "personajes", pe), nni = lista(d, pt, pn, "niveles", ni), nec = lista(d, pt, pn, "escenas", ec), nef = so->nef, nmu = so->nmu, juego = npe || nni;
@@ -363,6 +432,7 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     if (nmu) { tx_pon(t, "enum:\n"); for (int i = 0; i < nmu; i++) { tx_pon(t, "    M_"); nombre_c(mu[i].n, t); if (!i) tx_pon(t, " = 0x80"); tx_c(t, '\n'); } }
     if (busca(ef, nef, "menu") < 0) tx_pon(t, "const S_MENU = 0\n");
     if (busca(ef, nef, "vida_extra") < 0) tx_pon(t, "const S_VIDA_EXTRA = 0\n");
+    { static const char *const SL[] = { "cubre", "fuerte", "golpe", "lanza", "salta", "cae", "campana", "gana", "elige", 0 }; for (int i = 0; SL[i]; i++) if (busca(ef, nef, SL[i]) < 0) { tx_pon(t, "const S_"); nombre_c(SL[i], t); tx_pon(t, " = 0\n"); } una_de(d, pt, pn, "chispa", "CHISPA", "P_", pe, npe, "255"); }   /* SOMA_1437_NEOGEO_GOLPES: los que pide motor/lucha.ns */
     /* SOMA_1415_NEOGEO_PARTIDA */
     idiomas(d, T, pt, pn); lee_textos(d, T); una_de(d, pt, pn, "musica_titulo", "MUSICA_TITULO", "M_", mu, nmu, "0"); una_de(d, pt, pn, "musica_creditos", "MUSICA_CREDITOS", "M_", mu, nmu, "0"); tx_pon(t, "const CANCIONES = "); tx_num(t, nmu); tx_c(t, '\n');
     num_de(d, pt, pn, "jugadores", "JUGADORES", 1, 1, 2); num_de(d, pt, pn, "vidas", "VIDAS", 3, 1, 9); num_de(d, pt, pn, "continuar", "CONTINUA", 0, 0, 99); num_de(d, pt, pn, "vida_extra", "VIDA_EXTRA", 20000, 0, 9999999); num_de(d, pt, pn, "menu", "MENU", 0, 0, 1);
@@ -374,11 +444,11 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     d->arch = "proyecto.txt";
     if (nec) { tx_pon(t, "enum:\n"); for (int i = 0; i < nec; i++) { tx_pon(t, "    E_"); nombre_c(ec[i].n, t); tx_c(t, '\n'); } }
     {   /* SOMA_1411_NEOGEO_ESTUDIO: probar un nivel, desde un sitio */
-        uint8_t *b = 0; int k = prueba ? es_->lee(es_->ctx, "salida/prueba.txt", &b) : -1, vivo = 0, ni_ = 255, px_ = -1, py_ = 0, sala = 0, esc_ = 255, robot = 0; char gui_[40] = "";
+        uint8_t *b = 0; int k = prueba ? es_->lee(es_->ctx, "salida/prueba.txt", &b) : -1, vivo = 0, ni_ = 255, px_ = -1, py_ = 0, sala = 0, esc_ = 255, luc_ = 255, robot = 0; char gui_[40] = "";
         if (k >= 0) { char z[128]; uint32_t j = 0, m = (uint32_t)k < sizeof z - 1 ? (uint32_t)k : (uint32_t)sizeof z - 1; dmov(z, b, m); z[m] = 0; deco_free(b);
             /* SOMA_1414_NEOGEO_MUSICA: "sonido" es la sala de sonido; lo que siga a "cancion" lo lee neo_son.c */
-            for (const char *s = z; *s; ) { char q[40]; pal(&s, q, sizeof q); if (dig(q, "vivo")) vivo = 1; else if (dig(q, "sonido")) sala = 1; else if (dig(q, "escena")) { pal(&s, q, sizeof q); esc_ = busca(ec, nec, q); if (esc_ < 0) esc_ = 255; } else if (dig(q, "cancion")) break; else if (dig(q, "robot")) robot = 1; else if (dig(q, "guion")) pal(&s, gui_, sizeof gui_); else if (dig(q, "nivel")) { pal(&s, q, sizeof q); ni_ = busca(ni, nni, q); if (ni_ < 0) ni_ = 255; } else if (dig(q, "sitio") && (!num(&s, &px_) || !num(&s, &py_))) px_ = -1; while (*s == '\n' || *s == '\r') s++; if (++j > 20) break; } }
-        tx_pon(t, "const VIVO = "); tx_num(t, vivo); tx_pon(t, "\nconst PRUEBA_SONIDO = "); tx_num(t, sala); tx_pon(t, "\nconst PRUEBA_NIVEL = "); tx_num(t, vivo ? ni_ : 255); tx_pon(t, "\nconst PRUEBA_ROBOT = "); tx_num(t, vivo && robot); if (juego) guiones(d, pt, pn, ni, nni, vivo ? gui_ : ""); else tx_c(t, '\n'); tx_pon(t, "const PRUEBA_ESCENA = "); tx_num(t, vivo ? esc_ : 255); tx_pon(t, "\nconst PRUEBA_X = "); tx_num(t, px_ > 16000 ? 16000 : px_); tx_pon(t, "\nconst PRUEBA_Y = "); tx_num(t, py_ < -200 || py_ > 4096 ? 0 : py_); tx_c(t, '\n');
+            for (const char *s = z; *s; ) { char q[40]; pal(&s, q, sizeof q); if (dig(q, "vivo")) vivo = 1; else if (dig(q, "sonido")) sala = 1; else if (dig(q, "escena")) { pal(&s, q, sizeof q); esc_ = busca(ec, nec, q); if (esc_ < 0) esc_ = 255; } else if (dig(q, "cancion")) break; else if (dig(q, "robot")) robot = 1; else if (dig(q, "entrena")) { pal(&s, q, sizeof q); luc_ = busca(pe, npe, q); if (luc_ < 0) luc_ = 255; }   /* SOMA_1437 */ else if (dig(q, "guion")) pal(&s, gui_, sizeof gui_); else if (dig(q, "nivel")) { pal(&s, q, sizeof q); ni_ = busca(ni, nni, q); if (ni_ < 0) ni_ = 255; } else if (dig(q, "sitio") && (!num(&s, &px_) || !num(&s, &py_))) px_ = -1; while (*s == '\n' || *s == '\r') s++; if (++j > 20) break; } }
+        tx_pon(t, "const VIVO = "); tx_num(t, vivo); tx_pon(t, "\nconst PRUEBA_SONIDO = "); tx_num(t, sala); tx_pon(t, "\nconst PRUEBA_NIVEL = "); tx_num(t, vivo ? ni_ : 255); tx_pon(t, "\nconst PRUEBA_ROBOT = "); tx_num(t, vivo && robot); if (juego) guiones(d, pt, pn, ni, nni, vivo ? gui_ : ""); else tx_c(t, '\n'); tx_pon(t, "const PRUEBA_LUCHA = "); tx_num(t, vivo ? luc_ : 255); tx_c(t, '\n'); tx_pon(t, "const PRUEBA_ESCENA = "); tx_num(t, vivo ? esc_ : 255); tx_pon(t, "\nconst PRUEBA_X = "); tx_num(t, px_ > 16000 ? 16000 : px_); tx_pon(t, "\nconst PRUEBA_Y = "); tx_num(t, py_ < -200 || py_ > 4096 ? 0 : py_); tx_c(t, '\n');
     }
     if (npe) { tx_pon(t, "enum:\n"); for (int i = 0; i < npe; i++) { tx_pon(t, "    P_"); nombre_c(pe[i].n, t); tx_c(t, '\n'); } }
     for (int i = 0; i < npe && !d->memoria; i++) {
@@ -413,12 +483,16 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
                 for (int u = 0; u < npal; u++) { const uint16_t *pl = npal > 1 ? cs.pal[u] : pal_; tx_pon(&pp, "    "); lista_w(&pp, pl, 16); tx_pon(&pp, ",\n"); { uint16_t q2[16]; for (int k = 0; k < 16; k++) q2[k] = segundo(pl[k]); tx_pon(&p2, "    "); lista_w(&p2, q2, 16); tx_pon(&p2, ",\n"); } }
                 if (npal > 1) { tx_pon(t, "_pt_"); tx_pon(t, pe[i].n); tx_pon(t, ": const u8[] = ["); for (uint32_t f = 0; f < nf; f++) for (uint32_t k = 0; k < cw * ch; k++) { uint32_t tt = (f / nx * fh / 16 + k % ch) * cs.w + f % nx * fw / 16 + k / ch; if (f || k) tx_c(t, ','); tx_num(t, cs.mapa[tt] >> 12); } tx_pon(t, "]\n"); }
                 /* las cajas de cada dibujo: la suya, o la del personaje */
-                { uint32_t nd = nf < 256 ? nf : 256; tx_pon(t, "_pj_"); tx_pon(t, pe[i].n); tx_pon(t, ": const Caja[] = ["); for (uint32_t f = 0; f < nd; f++) { int q2[8]; for (int k = 0; k < 4; k++) { q2[k] = p->hcj[f] & 1 ? p->cj[f][k] : p->c[k] < 0 ? 0 : p->c[k]; q2[4 + k] = p->hcj[f] & 2 ? p->cj[f][4 + k] : p->g[2] > 0 ? (p->g[k] < 0 ? 0 : p->g[k]) : 0; } if (q2[0] + q2[2] > (int)fw || q2[1] + q2[3] > (int)fh || q2[4] + q2[6] > (int)fw + 128 || q2[5] + q2[7] > (int)fh + 128) { /* no se corta: una caja puede salirse del dibujo */ } if (f) tx_c(t, ','); tx_pon(t, "Caja("); for (int k = 0; k < 8; k++) { if (k) tx_c(t, ','); tx_num(t, q2[k]); } tx_c(t, ')'); } tx_pon(t, "]\n"); }
+                { uint32_t nd = nf < 256 ? nf : 256; tx_pon(t, "_pj_"); tx_pon(t, pe[i].n); tx_pon(t, ": const Caja[] = ["); for (uint32_t f = 0; f < nd; f++) { int q2[8]; for (int k = 0; k < 4; k++) { q2[k] = p->hcj[f] & 1 ? p->cj[f][k] : p->c[k] < 0 ? 0 : p->c[k]; q2[4 + k] = p->hcj[f] & 2 ? p->cj[f][4 + k] : p->g[2] > 0 && p->modo != 23 ? (p->g[k] < 0 ? 0 : p->g[k]) : 0; } if (q2[0] + q2[2] > (int)fw || q2[1] + q2[3] > (int)fh || q2[4] + q2[6] > (int)fw + 128 || q2[5] + q2[7] > (int)fh + 128) { /* no se corta: una caja puede salirse del dibujo */ } if (f) tx_c(t, ','); tx_pon(t, "Caja("); for (int k = 0; k < 8; k++) { if (k) tx_c(t, ','); tx_num(t, q2[k]); } tx_c(t, ')'); } tx_pon(t, "]\n"); }
+                if (p->modo == 23) golpes(d, t, pe[i].n, p, nf, (int)fw, ew, pe, npe, ef, nef);   /* SOMA_1437_NEOGEO_GOLPES */
+                else if (p->nmo) mal(d, "los movimientos son de un personaje de comportamiento: luchador", 0, 0);
+                { char q2[24]; if (p->nombre[0]) dcp(q2, p->nombre, sizeof q2); else { dcp(q2, pe[i].n, sizeof q2); for (char *z = q2; *z; z++) if (*z >= 'a' && *z <= 'z') *z = (char)(*z - 32); else if (*z == '_') *z = ' '; } tx_pon(&nmb, i ? ", " : ""); cadena(&nmb, q2, 0); }
                 struct tx *o = &def; tx_pon(o, "    Personaje(imagen=_pi_"); tx_pon(o, pe[i].n); tx_pon(o, ", cuadros=_pc_"); tx_pon(o, pe[i].n); tx_pon(o, ", cols="); tx_num(o, cw); tx_pon(o, ", filas="); tx_num(o, ch); tx_pon(o, ", cf="); tx_num(o, cw * ch); tx_pon(o, ", cajas=_pj_"); tx_pon(o, pe[i].n); tx_pon(o, ", npal="); tx_num(o, npal); if (npal > 1) { tx_pon(o, ", ptiles=_pt_"); tx_pon(o, pe[i].n); } tx_pon(o, ", paleta=PAL_PERSONAJES+"); tx_num(o, tpal); tpal += npal; tx_pon(o, ", modo=C_"); nombre_c(MODOS[p->modo], o);
                 static const char *const CJ[] = { ", cx=", ", cy=", ", cw=", ", ch=" }, *const GJ[] = { ", gx=", ", gy=", ", gw=", ", gh=" }; for (int k = 0; k < 4; k++) { tx_pon(o, CJ[k]); tx_num(o, p->c[k]); } for (int k = 0; k < 4; k++) { tx_pon(o, GJ[k]); tx_num(o, p->g[k]); }
                 tx_pon(o, ",\n        velocidad=de_bits("); tx_num(o, p->vel); tx_pon(o, "), salto=de_bits("); tx_num(o, p->salto); tx_pon(o, "), vida="); tx_num(o, p->vida); tx_pon(o, ", dano="); tx_num(o, p->dano); tx_pon(o, ", dispara="); if (p->bala[0]) { if (busca(pe, npe, p->bala) < 0) { mal(d, "dispara: no hay ning\303\272n personaje que se llame ", p->bala, 0); tx_pon(o, "255"); } else { tx_pon(o, "P_"); nombre_c(p->bala, o); } } else tx_pon(o, "255");
                 tx_pon(o, ", cadencia="); tx_num(o, p->cad); tx_pon(o, ", puntos="); tx_num(o, p->puntos); tx_pon(o, ", pisa="); tx_num(o, p->pisa); tx_pon(o, ", vuela="); tx_num(o, p->vuela); static const char *const SJ[] = { ", s_salta=", ", s_ataca=", ", s_herido=", ", s_muere=" }; for (int k = 0; k < 4; k++) { tx_pon(o, SJ[k]); son(d, o, p->son[k], ef, nef); }
                 tx_pon(o, ", propio="); tx_num(o, p->propio); tx_pon(o, ", ataque="); tx_num(o, p->ataque); tx_pon(o, ", recorrido="); tx_num(o, p->recorrido); tx_pon(o, ", vertical="); tx_num(o, p->vertical);
+                if (p->modo == 23) { tx_pon(o, ", atras=de_bits("); tx_num(o, p->hay_atras ? p->atras : p->vel * 3 / 4); tx_c(o, ')'); if (p->nmo) { tx_pon(o, ", golpes=_go_"); tx_pon(o, pe[i].n); tx_pon(o, ", ngolpes="); tx_num(o, p->nmo); } }
                 {   /* SOMA_1436_NEOGEO_ENCOGE */
                     int lt = p->late < 100, lv = lt ? (256 + p->late_n / 2) / p->late_n : 0, cr = p->crece ? (255 + p->crece - 1) / p->crece : 0, m = p->modo, ce = p->vuela || m == 1 || (m >= 8 && m <= 10) || m == 20 || m == 21;
                     const int Q[] = { ew, eh, (ea - 1) << 8 | (ev - 1), ((int)fw - ew) / 2, (int)fh - eh, p->crece ? 1 : lt ? 2 : 0, cr, p->late * 255 / 100, lv > 64 ? 64 : lv, p->encoge, ce }; static const char *const QN[] = { ", w=", ", h=", ", tam=", ", ex=", ", ey=", ", efecto=", ", crece=", ", late=", ", late_v=", ", encoge=", ", centro=" };
@@ -440,11 +514,12 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     if (!d->memoria && juego) hace_cuadros(d, C);
     if (!d->memoria && juego) hace_textos(d, T);
     if (juego) { tx_pon(t, "ESCENAS: const Escena[] = [\n"); tx_pon(t, ed.d ? ed.d : "    Escena(n=0),\n"); tx_pon(t, "]\n"); }
+    if (npe) { tx_pon(t, "NOMBRE_DE: const ptr[u8][] = ["); tx_pon(t, nmb.d ? nmb.d : "\"\""); tx_pon(t, "]\n"); }
     tx_pon(t, "const PAL_SEGUNDO = 48 + "); tx_num(t, tpal); tx_c(t, '\n');
     if (npe) { tx_pon(t, "PALETA_DE: const u16["); tx_num(t, tpal ? tpal : 1); tx_pon(t, "][16] = [\n"); if (pp.d) tx_pon(t, pp.d); tx_pon(t, "]\nPALETA2_DE: const u16["); tx_num(t, tpal ? tpal : 1); tx_pon(t, "][16] = [\n"); if (p2.d) tx_pon(t, p2.d); tx_pon(t, "]\nPERSONAJES: const Personaje[] = [\n"); if (def.d) tx_pon(t, def.d); tx_pon(t, "]\n"); }
     else if (nni) tx_pon(t, "PALETA_DE: const u16[1][16] = [[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]\nPALETA2_DE: const u16[1][16] = [[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]\nPERSONAJES: const Personaje[] = [Personaje(modo=0)]\n");   /* SOMA_1423_NEOGEO_GENEROS: niveles sin personajes, para el codigo de uno */
     if (nni) { tx_pon(t, "NIVELES: const Nivel[] = [\n"); if (nv.d) tx_pon(t, nv.d); tx_pon(t, "]\n"); }
     if (d->memoria || t->err || def.err || nv.err || pp.err || p2.err || ed.err || T->b.err || r->err.err) x = DECO_E_MEMORIA; else if (r->nerr) x = DECO_E_ENSAMBLA; else if (es_->escribe(es_->ctx, "salida/datos.ns", (const uint8_t *)t->d, t->n)) x = DECO_E_ESCRIBE;
 fin:
-    tx_libera(&def); tx_libera(&nv); tx_libera(&pp); tx_libera(&p2); tx_libera(&ed); if (T) { tx_libera(&T->b); deco_free(T); } if (C) deco_free(C); if (d) { tx_libera(&d->t); deco_free(d); } if (L) deco_free(L); if (p) deco_free(p); return x;
+    tx_libera(&def); tx_libera(&nv); tx_libera(&pp); tx_libera(&p2); tx_libera(&ed); tx_libera(&nmb); if (T) { tx_libera(&T->b); deco_free(T); } if (C) deco_free(C); if (d) { tx_libera(&d->t); deco_free(d); } if (L) deco_free(L); if (p) deco_free(p); return x;
 }

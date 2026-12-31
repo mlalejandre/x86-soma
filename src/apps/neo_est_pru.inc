@@ -79,13 +79,13 @@ static void pru_antes(void) { struct fich *f = fi("salida/pruebas.txt"); if (g_p
 static uint8_t g_ult[4096]; static char g_ult_niv[32];
 static void pru_mira(void)
 {
-    static uint64_t t; if (!g_j.jugando || !g_dir_graba || !g_dir_grabsi || g_sala || g_prueba_e[0] || g_prueba_g[0] || ahora() - t < 250) return;
+    static uint64_t t; if (!g_j.jugando || !g_dir_graba || !g_dir_grabsi || g_sala || g_prueba_e[0] || g_prueba_g[0] || g_prueba_l[0] || ahora() - t < 250) return;
     t = ahora(); char niv[32]; int x, y; if (!g_ram) g_ram = (uint8_t *)kmalloc(65536);
     if (!g_ram || !nj_ram(g_ram) || g_ram[g_dir_grabsi & 0xFFFF] || !donde_va(niv, sizeof niv, &x, &y)) return;
     uint32_t k = (uint32_t)(g_ram[g_dir_grabn & 0xFFFF] << 8 | g_ram[(g_dir_grabn + 1) & 0xFFFF]); if (k < 4 || k > sizeof g_ult) return;
     g_ult_n = k; cpy(g_ult_niv, niv, sizeof g_ult_niv); for (uint32_t i = 0; i < k; i++) g_ult[i] = g_ram[(g_dir_graba + i) & 0xFFFF];
 }
-static int pru_puede(void) { return g_j.jugando && g_dir_graba && !g_sala && !g_prueba_e[0] && !g_prueba_g[0] && g_prueba_x < 0; }
+static int pru_puede(void) { return g_j.jugando && g_dir_graba && !g_sala && !g_prueba_e[0] && !g_prueba_g[0] && !g_prueba_l[0] && g_prueba_x < 0; }
 static void pru_guarda(const char *nom)
 {
     char n[40]; if (!limpio(nom, n, sizeof n)) { avisa_("Ese nombre no vale: pon letras y cifras.", "", 1); return; }
@@ -98,7 +98,7 @@ static void pru_guarda(const char *nom)
     uint32_t cap = k * 5 + 200; char *t = (char *)kmalloc(cap); if (!t) return; cpy(t, "nivel: ", cap); cat(t, niv, cap); cat(t, "\nmando:", cap); uint32_t o = sl(t); for (uint32_t i = 0; i + 1 < k; i += 2) { char q[16] = " "; num(q, sizeof q, de ? de[i] : g_ram[(g_dir_graba + i) & 0xFFFF]); cat(q, "*", sizeof q); num(q, sizeof q, de ? de[i + 1] : g_ram[(g_dir_graba + i + 1) & 0xFFFF]); uint32_t L = sl(q); memcpy(t + o, q, L); o += L; } t[o++] = '\n'; t[o] = 0;
     char r[96]; ruta_de(r, sizeof r, "pruebas", n); fi_pon(r, (uint8_t *)t, o, 0); cpy(g_lpr.n[g_lpr.k++], n, 32); escribe_lista("pruebas", &g_lpr); avisa_("Guardada: ", n, 0);
 }
-static void pru_ver(const char *n) { cpy(g_prueba_g, n, sizeof g_prueba_g); g_prueba_n[0] = g_prueba_e[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); }
+static void pru_ver(const char *n) { cpy(g_prueba_g, n, sizeof g_prueba_g); g_prueba_n[0] = g_prueba_e[0] = g_prueba_l[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); }
 static void con_decimas(char *o, uint32_t cap, int d) { num(o, cap, d / 10); cat(o, ",", cap); num(o, cap, d % 10); cat(o, " s", cap); }
 
 /* un nivel y, encima, por donde ha andado y donde ha muerto */

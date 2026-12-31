@@ -29,7 +29,7 @@ static void puzle(void)
 static uint32_t LU; static uint32_t lu(int j, int o, int k) { return l_(LU + (uint32_t)(j * 40) + (uint32_t)o, k); }
 static void lucha(void)
 {
-    if (!monta_("lucha")) return; char v[300]; snprintf(v, sizeof v, "%s/salida/variables.txt", t_carp); const char *z = strstr(T(v), "s Luchador "); int tam = z ? atoi(z + 11) : 0; static const struct { const char *n; int o; } C[] = { { "vida", 16 }, { "est", 19 }, { "golpe", 21 }, { "maquina", 25 }, { "asaltos", 26 }, { "fuerza", 31 }, { "ola_v", 36 } }; for (int i = 0; i < 7; i++) { char b[40]; snprintf(b, sizeof b, "c %s %d ", C[i].n, C[i].o); CK(z && strstr(z, b), "%s ha cambiado de sitio", b); } CK(tam == 38 || tam == 40, "mide %d", tam);
+    if (!monta_("lucha")) return; char v[300]; snprintf(v, sizeof v, "%s/salida/variables.txt", t_carp); const char *z = strstr(T(v), "s Luchador "); int tam = z ? atoi(z + 11) : 0; static const struct { const char *n; int o; } C[] = { { "vida", 16 }, { "est", 19 }, { "golpe", 21 }, { "maquina", 25 }, { "asaltos", 26 }, { "fuerza", 31 }, { "ola_v", 36 } }; for (int i = 0; i < 7; i++) { char b[40]; snprintf(b, sizeof b, "c %s %d ", C[i].n, C[i].o); CK(z && strstr(z, b), "%s ha cambiado de sitio", b); } CK(tam > 40 && tam < 80, "mide %d", tam);
     cua(120, 0, 0); foto_("193_duelo"); LU = sim_("quien"); uint32_t H = sim_("habla_"), PE = sim_("perdidos"); cua(3, NG_START, 0);
 #define L(j, o, k) l_(LU + (uint32_t)((j) * tam + (o)), k)
     /* contra la maquina: se mueve, pega y se cubre; y si no se hace nada, gana ella */

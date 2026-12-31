@@ -90,6 +90,27 @@ que tienen cajas suyas llevan una marca.
 Un personaje puede salir más pequeño de como está dibujado, crecer al aparecer, latir y encogerse al morir. Se elige en su ficha, y el recuadro «En el juego» lo
 enseña en marcha. No se puede agrandar: dibújalo al tamaño más grande que vaya a tener.
 
+## Los golpes de un luchador
+
+<!-- SOMA_1437_NEOGEO_GOLPES -->
+
+En un personaje que hace de **luchador** hay una pestaña más, **Golpes**. Arriba está la lista: con **+** se añade uno, y los botones de al lado lo copian, le
+cambian el nombre o lo quitan. En el elegido:
+
+- **Los dibujos**, como en una animación: se añaden pulsando abajo, y se estiran y se mueven en la línea de en medio. Los que pegan llevan una raya roja, y el
+  que lanza algo, una azul.
+- **Las cajas**: las que muevas aquí son del dibujo que se ve. Un dibujo sin caja roja no pega; con «+ Golpe» se le pone.
+- **Los cuadros**: dice en cuál pega, cuánto dura y lo que tarda en recogerse. Y quién queda libre antes: con «Si da, +2», tú, dos cuadros antes que él; con
+  «Si se cubre, -4», él, cuatro antes que tú. Si sale en amarillo es que ni cubriéndose se libra.
+- **Con qué se hace**: el botón (o dos a la vez), las direcciones de antes, y si es de pie, agachado o en el aire.
+- **Lo que hace**: daño, empuje, lo que aturde, si tumba, cómo hay que cubrirse, lo que avanza o sube, lo que lanza y la fuerza que gasta.
+- **Si da, sigue con**: los golpes con los que se encadena. Con dos golpes del mismo botón, uno que sigue a otro, sale una serie: A, A, A.
+
+**Entrenar** juega con ese luchador contra uno que no se defiende, con la fuerza siempre llena. Lo que cambies se monta y vuelve allí. Start los coloca otra vez.
+
+Para otro luchador, copia uno de los que hay y cambia sus dibujos: sale solo al elegir. Caben ocho. Los escenarios son los niveles del juego, y contra la
+máquina se pasa de uno a otro.
+
 ## La música
 
 Una canción es una tabla: cada columna es un canal y cada fila, un instante. Todo suena en el chip de la consola, no en una imitación.

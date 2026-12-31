@@ -1,0 +1,5 @@
+# SOMA_1437_NEOGEO_GOLPES: lo que se ve donde se ha dado un golpe
+imagen: graficos/golpe.png
+cuadro: 32x32
+comportamiento: decorado
+anim quieto: 0*4 1*4 2*4

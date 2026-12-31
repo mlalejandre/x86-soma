@@ -1,0 +1,720 @@
+# SOMA_1437_NEOGEO_GOLPES: un juego de lucha entero, uno contra uno: elegir, asaltos, marcador, la maquina y el entrenamiento. No sabe nada de ningun luchador: son
+# los personajes de "comportamiento: luchador", con sus golpes en sus fichas (movimiento NOMBRE: ...), y los escenarios, los niveles del proyecto.
+#   import motor, datos, juego, lucha      y      duelo("EL TITULO")
+# Cruceta: andar, saltar y agacharse. Hacia atras, cuando te atacan: cubrirse. Lo demas lo dice cada golpe. El segundo jugador entra con su Start.
+# De las animaciones de un luchador, cae es agachado, ataca es cubrirse, muere es salir volando (el ultimo dibujo, en el suelo) y otra, celebrarlo.
+import motor, datos, juego
+
+SUELO_Y = 204                       # la linea de la pantalla en la que se pisa
+FUERZA_MAX = 48
+LUCHADORES = 8
+
+enum Estado: LIBRE, SALTA, AGACHA, PEGA, HERIDO, SE_CUBRE, VUELA, TIRADO, CELEBRA
+enum: DE_PIE, AGACHADO, EN_EL_AIRE                                          # donde se hace un golpe
+enum: PARA_IGUAL, PARA_AGACHADO, PARA_DE_PIE, PARA_NADA                     # como hay que cubrirse
+ADELANTE = 1                        # las direcciones, segun a donde mira: asi se apuntan y asi las piden los golpes
+ATRAS = 2
+HACIA_ABAJO = 4
+HACIA_ARRIBA = 8
+
+struct Luchador:
+    x: fix, y: fix, vx: fix, vy: fix        # el centro y los pies; y: 0 en el suelo, y menos cuanto mas alto
+    vida: i16
+    mira: i8                        # 1 a la derecha, -1 a la izquierda
+    est: u8
+    t: u8                           # lo que lleva en ese estado
+    golpe: u8                       # cual de los suyos esta dando
+    dado: u8                        # las veces que ha dado ya
+    dura: u8
+    cual: u8                        # que personaje es
+    maquina: u8
+    asaltos: u8
+    m: u8, n: u8                    # sus botones, y los que acaba de pulsar
+    plan: u8, plan_t: u8            # lo que ha pensado la maquina
+    fuerza: u8
+    ola_x: i16, ola_y: i16, ola_v: i16      # lo que ha lanzado, por su centro; ola_v 0: no hay
+    ola: u8, ola_g: u8              # que personaje es, y de que golpe salio
+    paso: u8, rt: u8                # por donde va su golpe, y lo que le queda a ese dibujo
+    dio: u8                         # en que paso dio por ultima vez, mas uno
+    quiere: u8                      # el golpe que ha elegido la maquina, mas uno
+    dir: u8, dir_n: u8              # su direccion de ahora, y donde se apunta la siguiente
+    combo: u8, combo_t: u8          # los golpes seguidos que lleva dados
+    pal: u8
+    p: ptr[Personaje]
+
+quien: Luchador[2]
+_dirs: u8[2][8]                     # las ultimas direcciones de cada uno...
+_dirt: u16[2][8]                    # ...y cuando las puso
+_reloj_l: u16
+camara_x: i16
+camara_max: i16
+reloj: u16
+destello_x: i16
+destello_y: i16
+destello: u8
+tiembla: u8
+habla_: u8                          # 1: los mandos mandan
+nivel_: u8                          # los combates ganados a la maquina: cada vez sabe mas
+entrena_: u8                        # 1: el otro no hace nada y no se acaba
+escena_: ptr[Nivel]
+_mapa_l: u8                         # el escenario tiene casillas puestas
+luchadores: u8[LUCHADORES]
+nluchadores: u8
+
+def pon(l: Luchador, est: u8):
+    l.est = est
+    l.t = 0
+
+def en_suelo(l: Luchador) -> bool: return l.y >= 0
+
+# ---------------------------------------------------------------- lo que se ve
+def paso_anim(p: Personaje, a: u8, t: u16) -> u8:       # el dibujo de una animacion al cabo de t cuadros
+    n = p.anims[a]
+    if not n.n: n = p.anims[0]
+    c = p.cuadros + u16(n.desde) * 2
+    tot: u16 = 0
+    for i in range(n.n): tot += c[i * 2 + 1]
+    if n.una: t = min(t, tot - 1)
+    else: t = t % tot
+    i_: u16 = 0
+    while t >= c[i_ * 2 + 1]:
+        t -= c[i_ * 2 + 1]
+        i_ += 1
+    return c[i_ * 2]
+
+def dibujo_de(l: Luchador) -> u8:
+    p = l.p
+    match l.est:
+        case LIBRE: return paso_anim(p, A_ANDA if l.vx else A_QUIETO, cuadros)
+        case SALTA: return paso_anim(p, A_SALTA, l.t)
+        case AGACHA: return paso_anim(p, A_CAE, l.t)
+        case PEGA: return p.golpes[l.golpe].pasos[u16(l.paso) * 2]
+        case HERIDO: return paso_anim(p, A_HERIDO, l.t)
+        case SE_CUBRE: return paso_anim(p, A_ATACA, l.t)
+        case CELEBRA: return paso_anim(p, A_OTRA, l.t)
+    n = p.anims[A_MUERE]
+    if not n.n: return p.cuadros[0]
+    ult: u16 = n.desde + n.n - 1
+    if l.est == TIRADO: return p.cuadros[ult * 2]
+    i: u16 = n.desde + min(l.t >> 3, max(n.n, 2) - 2)
+    return p.cuadros[i * 2]
+
+def pinta_dib(p: Personaje, d: u8, x: i16, y: i16, pal: u8, espejo: u8):    # x, y: el centro y los pies
+    _pinta_tabla = p.ptiles
+    _pinta_base = p.imagen
+    pinta_encogido(p.imagen + u16(d) * p.cf, x - i16(p.w >> 1), y - i16(p.h), p.cols, p.filas, pal, espejo, p.tam)
+    _pinta_tabla = None
+
+def pinta_luchador(l: Luchador):
+    x = int(l.x) - camara_x
+    if l.est == HERIDO and l.t < 6: x += 2 if l.t & 2 else -2
+    pinta_dib(l.p, dibujo_de(l), x, SUELO_Y + int(l.y), l.pal, ESPEJO if l.mira < 0 else NORMAL)
+    if l.ola_v:
+        q = &PERSONAJES[l.ola]
+        pinta_dib(q, paso_anim(q, A_QUIETO, cuadros), l.ola_x - camara_x, l.ola_y + i16(q.h >> 1), q.paleta, ESPEJO if l.ola_v < 0 else NORMAL)
+
+def barra(col: u16, fila: u16, n: i16, tope: i16, al_reves: bool, pal: u16):
+    for i in range(tope): pon_letra(col + (tope - 1 - i if al_reves else i), fila, letra + (219 if i < n else 177), pal if i < n else 4)
+
+def _barra_vida(l: Luchador, col: u16, al_reves: bool):
+    tope: i16 = max(l.p.vida, 1)
+    barra(col, 2, (l.vida * 16 + tope - 1) // tope, 16, al_reves, 1 if l.vida * 4 > tope else 2)
+
+def pinta_marcador_():
+    _barra_vida(quien[0], 2, True)
+    _barra_vida(quien[1], 22, False)
+    a = NOMBRE_DE[quien[0].cual]
+    b = NOMBRE_DE[quien[1].cual]
+    escribe(2, 3, a)
+    k: u16 = 0
+    while b[k]: k += 1
+    escribe(38 - k, 3, b)
+    if entrena_: escribe(17, 3, "LIBRE", 1)
+    else:
+        for i in range(2):
+            pon_letra(16 + i, 3, letra + (3 if quien[0].asaltos > i else 250), 2)
+            pon_letra(22 + i, 3, letra + (3 if quien[1].asaltos > i else 250), 2)
+        escribe_num(19, 2, (reloj + 59) // 60, 2, 1)
+    barra(2, 26, quien[0].fuerza >> 3, 6, False, 3)
+    barra(32, 26, quien[1].fuerza >> 3, 6, True, 3)
+    for i in range(2):                                                      # los golpes seguidos
+        l = quien[i]
+        if l.combo_t:
+            l.combo_t -= 1
+            if l.combo_t and l.combo > 1:
+                escribe_num(2 + i * 27, 6, l.combo, 2, 2)
+                escribe(5 + i * 27, 6, "SEGUIDOS", 1)
+            elif not l.combo_t: borra_trozo(2 + i * 27, 6, 11)
+
+def pinta_todo():
+    c = (int(quien[0].x) + int(quien[1].x)) // 2 - 160
+    c = max(0, min(c, camara_max))
+    camara_x += max(-3, min(c - camara_x, 3))
+    mueve_escena(camara_x + (cuadros & 2 if tiembla else 0))
+    if tiembla: tiembla -= 1
+    # el que pega, delante
+    if quien[0].est == PEGA:
+        pinta_luchador(quien[1])
+        pinta_luchador(quien[0])
+    else:
+        pinta_luchador(quien[0])
+        pinta_luchador(quien[1])
+    if destello:
+        destello -= 1
+        if CHISPA != 255:
+            q = &PERSONAJES[CHISPA]
+            n = q.anims[0].n
+            k: u16 = u16(11 - destello) * n // 12
+            pinta_dib(q, q.cuadros[(q.anims[0].desde + k) * 2], destello_x - camara_x, destello_y + i16(q.h >> 1), q.paleta, 0)
+
+# ---------------------------------------------------------------- pegarse
+# Las cajas del dibujo que tiene puesto: por donde se le da y, si pega, donde
+def cajas_de(l: Luchador) -> ptr[Caja]: return l.p.cajas + dibujo_de(l)
+
+def _lado_x(l: Luchador, x: i16, w: i16) -> i16:        # una caja de su dibujo, en la pantalla
+    m = i16(l.p.w >> 1)
+    return int(l.x) + (x - m if l.mira > 0 else m - x - w)
+
+def tocan_(ax: i16, ay: i16, aw: i16, ah: i16, o: Luchador) -> bool:
+    if o.est >= VUELA: return False
+    c = cajas_de(o)
+    ox = _lado_x(o, c.cx, c.cw)
+    oy = SUELO_Y + int(o.y) - i16(o.p.h) + c.cy
+    return ax < ox + c.cw and ox < ax + aw and ay < oy + c.ch and oy < ay + ah
+
+def recibe(o: Luchador, l: Luchador, g: Golpe, de: i16, y: i16) -> bool:    # de, y: por donde le viene
+    atras = IZQUIERDA if o.mira > 0 else DERECHA
+    lado: fix = 1 if int(o.x) > de else -1
+    destello = 12
+    destello_x = (int(o.x) + de) // 2
+    destello_y = y
+    puede = o.est == LIBRE or o.est == AGACHA or o.est == SE_CUBRE
+    if g.para == PARA_NADA: puede = False
+    elif g.para == PARA_AGACHADO and not o.m & ABAJO: puede = False
+    elif g.para == PARA_DE_PIE and o.m & ABAJO: puede = False
+    if puede and o.m & atras:
+        pon(o, SE_CUBRE)
+        o.dura = max(g.aturde - (g.aturde >> 2), 1)                         # cubriendose se libra antes
+        o.vx = lado * 2
+        o.vida = max(o.vida - 1, 1)
+        suena(S_CUBRE)
+        return False
+    l.combo = l.combo + 1 if o.est == HERIDO else 1
+    l.combo_t = 70
+    dano: i16 = g.dano
+    if l.maquina and nivel_ < 3: dano -= dano >> 2
+    o.vida = max(o.vida - dano, 0)
+    o.vx = lado * i16(g.empuja)
+    o.vy = 0
+    if g.tumba or not o.vida or not en_suelo(o) or l.combo > 6:             # siete seguidos, y al suelo
+        pon(o, VUELA)
+        o.vy = -5
+        suena(S_FUERTE)
+        tiembla = 10
+    else:
+        pon(o, HERIDO)
+        o.dura = g.aturde
+        suena(S_GOLPE)
+    return True
+
+def ataca(l: Luchador, cual: u8):
+    g = &l.p.golpes[cual]
+    pon(l, PEGA)
+    l.golpe = cual
+    l.dado = 0
+    l.dio = 0
+    l.paso = 0
+    l.rt = g.pasos[1]
+    l.fuerza -= g.cuesta
+    if g.donde != EN_EL_AIRE:
+        l.vx = g.avanza * l.mira
+        if g.sube: l.vy = -g.sube
+    suena(g.suena)
+
+def mira_a(l: Luchador, o: Luchador): l.mira = 1 if o.x >= l.x else -1
+
+# Ha hecho lo que pide ese golpe antes del boton? Las direcciones se buscan hacia atras en lo apuntado
+def _ha_hecho(l: Luchador, g: Golpe) -> bool:
+    j: u8 = 0 if l == &quien[0] else 1
+    k: u8 = l.dir_n
+    vistos: u8 = 0
+    ant: u8 = 0
+    i: i16 = i16(g.ndirs) - 1
+    while i >= 0:
+        q = g.dirs[i]
+        libre_ = ant != q                                                   # dos veces la misma: entre medias hay que soltarla
+        while True:
+            if vistos >= 8: return False
+            k = (k - 1) & 7
+            vistos += 1
+            d = _dirs[j][k]
+            if d & q and libre_: break
+            if not d & q: libre_ = True
+            if i == i16(g.ndirs) - 1 and vistos > 2: return False           # la ultima tiene que ser de ahora mismo
+        ant = q
+        i -= 1
+    return _reloj_l - _dirt[j][k] < u16(g.ndirs) * 14 + 10
+
+# El golpe que sale con lo que se acaba de pulsar, mas uno; 0, ninguno. Primero los que piden mas. permitidos: cuales valen (para seguir uno con otro)
+def que_golpe(l: Luchador, permitidos: u16) -> u8:
+    if not l.n & 0xF0: return 0
+    p = l.p
+    abajo_ = l.m & ABAJO != 0
+    for pasada in range(4):                                                 # 0 y 1, los de varias direcciones y los de una; 2, los del boton solo; 3, agachado, los de pie
+        g = p.golpes
+        mejor: u8 = 0                                                       # de los que valen, el que pide mas botones
+        mb: u8 = 0
+        for i in range(p.ngolpes):
+            if g.botones > mb and permitidos & 1 << i and l.m & g.botones == g.botones and l.n & g.botones and g.cuesta <= l.fuerza and (g.lanza == 255 or not l.ola_v):
+                nd = g.ndirs
+                bien = nd > 1 if pasada == 0 else nd == 1 if pasada == 1 else nd == 0
+                if bien:
+                    aire = l.est == SALTA or not en_suelo(l)
+                    if (g.donde == EN_EL_AIRE) != aire: bien = False
+                    elif not aire and pasada != 0 and pasada != 3 and (g.donde == AGACHADO) != abajo_: bien = False
+                    elif pasada == 3 and not abajo_: bien = False
+                    if bien and nd and not _ha_hecho(l, g): bien = False
+                    if bien:
+                        mejor = u8(i) + 1
+                        mb = g.botones
+            g += 1
+        if mejor: return mejor
+    return 0
+
+def _apunta_dir(l: Luchador):
+    j: u8 = 0 if l == &quien[0] else 1
+    d: u8 = 0
+    if l.m & DERECHA: d = ADELANTE if l.mira > 0 else ATRAS
+    elif l.m & IZQUIERDA: d = ADELANTE if l.mira < 0 else ATRAS
+    if l.m & ABAJO: d |= HACIA_ABAJO
+    if l.m & ARRIBA: d |= HACIA_ARRIBA
+    k = (l.dir_n - 1) & 7
+    if d != l.dir:
+        l.dir = d
+        k = l.dir_n
+        _dirs[j][k] = d
+        l.dir_n = (k + 1) & 7
+    _dirt[j][k] = _reloj_l                                                  # la que sigue puesta es de ahora
+
+def _pega(l: Luchador, o: Luchador):
+    g = &l.p.golpes[l.golpe]
+    p = l.p
+    if l.t < 4 and not l.maquina:                                           # A+B no se pulsan a la vez de verdad: si llega el otro boton enseguida, se cambia
+        k = que_golpe(l, 0xFFFF)
+        if k and p.golpes[k - 1].botones > g.botones and p.golpes[k - 1].botones & g.botones == g.botones:
+            l.fuerza += g.cuesta
+            ataca(l, k - 1)
+            return
+    if l.rt > 1: l.rt -= 1
+    elif l.paso + 1 < g.np:
+        l.paso += 1
+        l.rt = g.pasos[u16(l.paso) * 2 + 1]
+        if l.paso == g.sale and g.lanza != 255:                             # lo que lanza sale de la caja de golpe del personaje
+            q = &PERSONAJES[g.lanza]
+            l.ola = g.lanza
+            l.ola_g = l.golpe
+            l.ola_v = int(q.velocidad * l.mira)
+            if not l.ola_v: l.ola_v = l.mira
+            l.ola_x = _lado_x(l, p.gx, p.gw) + (p.gw >> 1)
+            l.ola_y = SUELO_Y + int(l.y) - i16(p.h) + p.gy + (p.gh >> 1)
+            suena(S_LANZA)
+        if l.paso + 1 == g.np and g.donde != EN_EL_AIRE and en_suelo(l): l.vx = 0
+    elif g.donde != EN_EL_AIRE and en_suelo(l) and l.vy >= 0:
+        pon(l, LIBRE)
+        return
+    if g.donde == EN_EL_AIRE and en_suelo(l) and l.t > 2:
+        pon(l, LIBRE)
+        return
+    if l.dado < g.veces and l.dio != l.paso + 1 and g.lanza == 255:
+        c = cajas_de(l)
+        if c.gw:
+            gx = _lado_x(l, c.gx, c.gw)
+            gy = SUELO_Y + int(l.y) - i16(p.h) + c.gy
+            if tocan_(gx, gy, c.gw, c.gh, o):
+                l.dado += 1
+                l.dio = l.paso + 1
+                if recibe(o, l, g, gx + (c.gw >> 1), gy + (c.gh >> 1)): l.fuerza = min(l.fuerza + g.da, FUERZA_MAX)
+    if l.dado and g.sigue:                                                  # ha dado: se puede seguir con otro
+        k = l.quiere if l.maquina else que_golpe(l, g.sigue)
+        if k and g.sigue >> (k - 1) & 1:
+            l.quiere = 0
+            ataca(l, k - 1)
+
+def mueve_luchador(l: Luchador, o: Luchador):
+    l.t = min(l.t + 1, 250)
+    _apunta_dir(l)
+    p = l.p
+    match l.est:
+        case LIBRE | AGACHA:
+            mira_a(l, o)
+            l.vx = 0
+            k = l.quiere if l.quiere else que_golpe(l, 0xFFFF)
+            l.quiere = 0
+            if k: ataca(l, k - 1)
+            elif l.m & ARRIBA:
+                pon(l, SALTA)
+                suena(S_SALTA)
+                l.vy = -p.salto
+                l.vx = 2 if l.m & DERECHA else -2 if l.m & IZQUIERDA else 0
+            elif l.m & ABAJO:
+                if l.est != AGACHA: pon(l, AGACHA)
+            else:
+                l.est = LIBRE
+                if l.m & DERECHA: l.vx = p.velocidad if l.mira > 0 else p.atras
+                elif l.m & IZQUIERDA: l.vx = -p.velocidad if l.mira < 0 else -p.atras
+        case SALTA:
+            k = l.quiere if l.quiere else que_golpe(l, 0xFFFF)
+            l.quiere = 0
+            if k: ataca(l, k - 1)
+        case PEGA: _pega(l, o)
+        case HERIDO | SE_CUBRE:
+            l.vx = l.vx * 7 / 8
+            if l.t >= l.dura: pon(l, LIBRE)
+        case VUELA:
+            if en_suelo(l) and l.t > 3:
+                pon(l, TIRADO)
+                l.vx = 0
+                suena(S_CAE)
+        case TIRADO:
+            if l.t > 45 and l.vida: pon(l, LIBRE)
+    # el aire
+    if not en_suelo(l) or l.vy < 0:
+        l.vy += 0.45
+        l.y += l.vy
+        if l.y >= 0:
+            l.y = 0
+            l.vy = 0
+            if l.est == SALTA: pon(l, LIBRE)
+    m: fix = 34
+    l.x = max(fix(camara_x) + m, min(l.x + l.vx, fix(camara_x) + 320 - m))  # sin salirse de la pantalla
+    if l.ola_v: _mueve_ola(l, o)
+
+def _mueve_ola(l: Luchador, o: Luchador):
+    q = &PERSONAJES[l.ola]
+    c = q.cajas + paso_anim(q, A_QUIETO, cuadros)
+    l.ola_x += l.ola_v
+    if tocan_(l.ola_x - i16(q.w >> 1) + c.cx, l.ola_y - i16(q.h >> 1) + c.cy, c.cw, c.ch, o):
+        recibe(o, l, l.p.golpes[l.ola_g], l.ola_x, l.ola_y)
+        l.ola_v = 0
+    elif l.ola_x < camara_x - 32 or l.ola_x > camara_x + 352: l.ola_v = 0
+    elif o.ola_v and abs(o.ola_x - l.ola_x) < 20:                           # dos olas se deshacen
+        destello = 12
+        destello_x = l.ola_x
+        destello_y = l.ola_y
+        l.ola_v = 0
+        o.ola_v = 0
+
+# No se atraviesan
+def separa():
+    a = quien[0]
+    b = quien[1]
+    if a.est >= VUELA or b.est >= VUELA or abs(int(a.y) - int(b.y)) > 50: return
+    d = int(b.x) - int(a.x)
+    if abs(d) < 30:
+        k: fix = 1 if d >= 0 else -1
+        a.x -= k
+        b.x += k
+
+# ---------------------------------------------------------------- la maquina: cada poco decide que hacer, segun lo lejos que este
+def _elige_golpe(l: Luchador, d: i16, donde: u8) -> u8:                     # uno al azar de los que llegan, mas uno
+    p = l.p
+    if not p.ngolpes: return 0
+    k: u16 = azar_hasta(p.ngolpes)
+    for i in range(p.ngolpes):
+        g = &p.golpes[k]
+        if (g.donde == EN_EL_AIRE) == (donde == EN_EL_AIRE) and g.cuesta <= l.fuerza:
+            if g.lanza != 255:
+                if d > 90 and not l.ola_v: return u8(k) + 1
+            elif g.alcance + 16 >= d: return u8(k) + 1
+        k += 1
+        if k >= p.ngolpes: k = 0
+    return 0
+
+def piensa(l: Luchador, o: Luchador):
+    d = abs(int(o.x) - int(l.x))
+    ade = DERECHA if o.x >= l.x else IZQUIERDA
+    atr = ade ^ (DERECHA | IZQUIERDA)
+    if not l.plan_t:
+        z = azar_hasta(100)
+        l.plan_t = 10 + azar_hasta(20 - min(nivel_, 4) * 3)
+        listo = 30 + min(nivel_, 6) * 9                                     # lo que se cubre
+        k: u8 = 0
+        if (o.est == PEGA and d < 92 or o.ola_v) and z < listo:
+            l.plan = atr | (ABAJO if o.p.golpes[o.golpe].para == PARA_AGACHADO else 0)
+        else:
+            if z < 62: k = _elige_golpe(l, d, DE_PIE)
+            if k:
+                l.quiere = k
+                l.plan = 0
+                l.plan_t = 12
+            elif d > 100: l.plan = ade if z < 85 else ade | ARRIBA
+            elif z < 80: l.plan = ade
+            elif z < 88: l.plan = ade | ARRIBA
+            else: l.plan = atr
+    l.plan_t -= 1
+    l.m = l.plan
+    l.n = 0
+    if l.est == SALTA and d < 70 and not l.quiere: l.quiere = _elige_golpe(l, 0, EN_EL_AIRE)
+    elif l.est == PEGA and l.dado and not l.quiere and nivel_ + 2 > azar_hasta(10): l.quiere = azar_hasta(l.p.ngolpes) + 1
+    elif l.est != LIBRE and l.est != AGACHA and l.est != PEGA and l.est != SALTA: l.quiere = 0
+
+def lee(l: Luchador, m: u8, n: u8):
+    l.m = m if habla_ else 0
+    l.n = n if habla_ else 0
+
+def un_cuadro_():
+    _reloj_l += 1
+    if quien[0].maquina: piensa(quien[0], quien[1])
+    else: lee(quien[0], mando, mando_nuevo)
+    if entrena_: _descansa(quien[1])
+    elif quien[1].maquina and habla_: piensa(quien[1], quien[0])
+    else: lee(quien[1], mando2, mando2_nuevo)
+    mueve_luchador(quien[0], quien[1])
+    mueve_luchador(quien[1], quien[0])
+    separa()
+    pinta_todo()
+    pinta_marcador_()
+    espera_cuadro()
+
+# ---------------------------------------------------------------- el escenario: un nivel del proyecto
+def pon_escena(i: u16):
+    n = &NIVELES[i]
+    escena_ = n
+    quita_planos()
+    k: u16 = 0
+    if n.fondo:
+        pon_plano(0, n.fondo, n.fancho, n.falto, n.fcasillas, PAL_FONDO, 1)
+        pon_paletas(PAL_FONDO, n.fpaletas, n.fnpaletas)
+        k = 1
+    if n.suelo:
+        pon_suelo(n.suelo, n.sancho, n.salto, n.scasillas, PAL_FONDO + n.spal, n.sy, n.sarriba, n.sabajo)
+        pon_paletas(PAL_FONDO + n.spal, n.spaletas, n.snpal)
+    _mapa_l = 0
+    for j in range(n.ancho * n.alto):
+        if n.mapa[j]:
+            _mapa_l = 1
+            break
+    if _mapa_l:
+        pon_plano(k, n.mapa, n.ancho, n.alto, n.casillas, PAL_CASILLAS)
+        pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
+    COLOR_FONDO = n.color
+    pon_lineas(n.cielo, n.ondas, n.ondas_y)
+    camara_max = n.ancho * 16 - 320
+
+def mueve_escena(x: i16):
+    n = escena_
+    if n.fondo: mueve_plano(0, i32(x) * n.fvelocidad >> 8, 0)
+    if n.suelo: mueve_suelo(x)
+    if _mapa_l: mueve_plano(1 if n.fondo else 0, x, 0)
+
+def pon_colores():
+    pon_paletas_personajes()
+    a = quien[0]
+    b = quien[1]
+    a.pal = a.p.paleta
+    b.pal = b.p.paleta
+    if a.cual == b.cual:                                                    # los dos el mismo: el segundo, con otros colores
+        b.pal = PAL_SEGUNDO
+        pon_paletas(PAL_SEGUNDO, PALETA2_DE[b.p.paleta - PAL_PERSONAJES], b.p.npal)
+
+def viste(l: Luchador, cual: u8):
+    l.cual = cual
+    l.p = &PERSONAJES[cual]
+
+# ---------------------------------------------------------------- el combate
+def coloca():
+    camara_x = camara_max >> 1
+    for i in range(2):
+        l = quien[i]
+        l.x = camara_x + 76 + i * 168
+        l.y = 0
+        l.vx = 0
+        l.vy = 0
+        l.vida = l.p.vida
+        l.mira = 1 - 2 * i
+        l.ola_v = 0
+        l.plan = 0
+        l.plan_t = 30
+        l.quiere = 0
+        l.combo = 0
+        l.combo_t = 1
+        pon(l, LIBRE)
+    reloj = 60 * 60
+
+def asalto(n: u16) -> u8:           # quien lo gana: 0, 1, o 2 si empatan
+    coloca()
+    habla_ = 0
+    borra_fila(12)
+    escribe(16, 12, "ASALTO", 1)
+    escribe_num(23, 12, n, 1, 1)
+    for i in range(70): un_cuadro_()
+    borra_fila(12)
+    escribe_centro(12, "A PELEAR", 2)
+    suena(S_CAMPANA)
+    habla_ = 1
+    t = 0
+    while quien[0].vida and quien[1].vida and reloj:
+        reloj -= 1
+        t += 1
+        if t == 50: borra_fila(12)
+        if not quien[1].maquina: pass
+        elif han_pulsado & 2 and quien_empieza() == 2:                      # llega otro: empieza el combate de dos
+            quien[1].maquina = 0
+            return 3
+        un_cuadro_()
+    habla_ = 0
+    a = quien[0].vida
+    b = quien[1].vida
+    escribe_centro(12, "FUERA" if not a or not b else "TIEMPO", 2)
+    for i in range(50):
+        un_cuadro_()
+        if i & 1 and i < 30: espera_cuadro()                                # el ultimo golpe, mas despacio
+    if a == b: return 2
+    g = 0 if a > b else 1
+    if quien[g].est < VUELA: pon(quien[g], CELEBRA)
+    quien[g].asaltos += 1
+    for i in range(80): un_cuadro_()
+    borra_fila(12)
+    return g
+
+def combate() -> u8:                # quien gana
+    pon_colores()
+    while True:
+        quien[0].asaltos = 0
+        quien[1].asaltos = 0
+        quien[0].fuerza = 0
+        quien[1].fuerza = 0
+        n: u16 = 1
+        otra = 0
+        while quien[0].asaltos < 2 and quien[1].asaltos < 2:
+            if asalto(n) == 3:
+                otra = 1
+                break
+            n = min(n + 1, 9)
+        if not otra: break
+        borra_texto()
+    g = 0 if quien[0].asaltos == 2 else 1
+    borra_texto()
+    calla()
+    suena(S_GANA)
+    escribe_centro(10, NOMBRE_DE[quien[g].cual], 1)
+    escribe_centro(12, "GANA EL COMBATE", 2)
+    for i in range(200):
+        if quien[g].est != CELEBRA: pon(quien[g], CELEBRA)
+        quien[g].t = min(quien[g].t + 1, 250)
+        pinta_todo()
+        espera_cuadro()
+    borra_texto()
+    return g
+
+# Para probar golpes: el otro no hace nada y se recupera; la fuerza siempre esta llena. Start: vuelve a colocarlos. Lo usa el estudio (el boton Entrenar)
+def _descansa(l: Luchador):
+    l.m = 0
+    l.n = 0
+    if l.est == LIBRE and l.t > 60: l.vida = l.p.vida
+    quien[0].fuerza = FUERZA_MAX
+
+def entrena(cual: u8):
+    entrena_ = 1
+    viste(quien[0], cual)
+    viste(quien[1], luchadores[1] if nluchadores > 1 and luchadores[0] == cual else luchadores[0])
+    quien[0].maquina = 0
+    quien[1].maquina = 1
+    pon_colores()
+    coloca()
+    habla_ = 1
+    while True:
+        if han_pulsado:
+            han_pulsado = 0
+            coloca()
+        un_cuadro_()
+
+# ---------------------------------------------------------------- el titulo: se elige a quien, y Start. El del otro lo mueve el segundo mando
+def _otro(i: u8, d: u8) -> u8: return i + 1 if d and i + 1 < nluchadores else 0 if d else i - 1 if i else nluchadores - 1
+
+def _muestra(cual: u8, x: i16, espejo: u8, pal: u8, anda_: bool):
+    p = &PERSONAJES[cual]
+    pinta_dib(p, paso_anim(p, A_ANDA if anda_ else A_QUIETO, cuadros), x, SUELO_Y - 8, pal, espejo)
+
+def elige(titulo: ptr[u8]) -> u8:
+    a: u8 = 0
+    b: u8 = 1 if nluchadores > 1 else 0
+    musica(escena_.musica)
+    borra_texto()
+    while True:
+        e = quien_empieza()
+        if e:
+            suena(S_CAMPANA)
+            viste(quien[0], luchadores[a])
+            viste(quien[1], luchadores[b])
+            return e
+        if mando_nuevo & (IZQUIERDA | DERECHA):
+            a = _otro(a, mando_nuevo & DERECHA)
+            if a == b and nluchadores > 1: b = _otro(b, 1)
+            suena(S_ELIGE)
+            borra_fila(10)
+        if mando2_nuevo & (IZQUIERDA | DERECHA):
+            b = _otro(b, mando2_nuevo & DERECHA)
+            suena(S_ELIGE)
+            borra_fila(10)
+        mueve_escena(camara_max >> 1)
+        escribe_centro(3, titulo, 1)
+        viste(quien[0], luchadores[a])
+        viste(quien[1], luchadores[b])
+        pon_colores()
+        for i in range(2):
+            l = quien[i]
+            _muestra(l.cual, 96 + i * 128, ESPEJO if i else NORMAL, l.pal, i == 0)
+            escribe(9 + i * 16, 10, NOMBRE_DE[l.cual], 0 if i else 2)
+        pon_letra(7, 10, letra + 27, 2)
+        pon_letra(18, 10, letra + 26, 2)
+        escribe_centro(6, "Elige, y Start")
+        escribe_centro(24, "Atrás: cubrirse")
+        escribe_centro(26, "Dos jugadores: el Start del segundo")
+        espera_cuadro()
+
+# El juego entero. No vuelve
+def duelo(titulo: ptr[u8]):
+    pon_paleta(0, paleta("motor/letras.png"))
+    pon_paleta(1, _AMARILLO)
+    pon_paleta(2, _ROJO)
+    pon_paleta(3, _AZUL)
+    pon_paleta(4, _GRIS)
+    nluchadores = 0
+    for i in range(len(PERSONAJES)):
+        if PERSONAJES[i].modo == C_LUCHADOR and nluchadores < LUCHADORES:
+            luchadores[nluchadores] = i
+            nluchadores += 1
+    if not nluchadores:
+        escribe_centro(12, "Falta un personaje luchador")
+        while True: espera_cuadro()
+    escena: u16 = 0
+    pon_escena(PRUEBA_NIVEL if VIVO and PRUEBA_NIVEL < 255 else 0)
+    if VIVO and PRUEBA_LUCHA < 255: entrena(PRUEBA_LUCHA)
+    while True:
+        nivel_ = 0
+        e = elige(titulo)
+        quien[0].maquina = 0
+        quien[1].maquina = 0 if e == 2 else 1
+        borra_texto()
+        musica(escena_.musica)
+        while combate() == 0 and quien[1].maquina:                          # contra la maquina se sigue mientras se gane: otro rival, otro sitio, y cada vez sabe mas
+            nivel_ = min(nivel_ + 1, 9)
+            escribe_centro(12, "OTRO QUE QUIERE PROBAR", 1)
+            espera(90)
+            borra_texto()
+            if nluchadores > 1:
+                k: u8 = 0
+                while luchadores[k] != quien[1].cual: k += 1
+                k = _otro(k, 1)
+                if luchadores[k] == quien[0].cual: k = _otro(k, 1)
+                viste(quien[1], luchadores[k])
+            escena = escena + 1 if escena + 1 < len(NIVELES) else 0
+            pon_escena(escena)
+            musica(escena_.musica)
+        acaba_partida()
+
+_AMARILLO: const u16[16] = [0x8000, 0x7FD5, 0x8421, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+_ROJO: const u16[16] = [0x8000, 0x7F65, 0x8200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+_AZUL: const u16[16] = [0x8000, 0x55CF, 0x8024, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+_GRIS: const u16[16] = [0x8000, 0x0333, 0x8000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]

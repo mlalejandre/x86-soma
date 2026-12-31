@@ -17,7 +17,7 @@ UN PERSONAJE
   imagen: graficos/heroe.png       todos sus dibujos, en una hoja
   cuadro: 32x32                    lo que mide cada uno (de 16 en 16, hasta 256). El 0 es el de arriba a la izquierda
   comportamiento: patrulla         jugador nave patrulla saltador volador persigue torreta bala premio vida cura meta caja jefe decorado caida
-                                   control muelle plataforma arma llave puerta propio
+                                   control muelle plataforma arma llave puerta propio luchador
   velocidad: 1.5                   puntos por cuadro (hay 60 cuadros por segundo)
   salto: 6                         la fuerza del salto; en un volador, lo ancha que es la onda
   vida: 3        dano: 1           lo que aguanta y lo que quita
@@ -40,6 +40,26 @@ UN PERSONAJE
   late: 80                         encoge hasta ese tanto por ciento y vuelve, sin parar.   late_cada: 40    en cuantos cuadros.
   suena salta: salto               tambien suena ataca, suena herido y suena muere. Los sonidos son los de sonido/efectos.txt
   anim anda: 2*6 3*6 2*6 4*6       dibujo*cuadros que dura. Hay quieto anda salta cae ataca herido muere otra. Con "una" al final, no se repite
+
+UN LUCHADOR (comportamiento: luchador). Lo mueve motor/lucha.ns: en codigo/principal.ns, import motor, datos, juego, lucha y duelo("EL TITULO")
+  nombre: ROQUE                    como sale en el juego
+  vida: 96      velocidad: 1.5     atras: 1.25   (a la que anda hacia atras)     salto: 8.5
+  golpe: 78 30 8 8                 aqui, por donde sale lo que lanza. Donde pega cada golpe lo dicen las cajas de sus dibujos: golpe 9: 60 18 34 14
+                                   De las animaciones, cae es agachado, ataca es cubrirse, muere es salir volando (el ultimo dibujo, en el suelo) y otra, celebrarlo
+  movimiento patada: boton=B donde=suelo dibujos=10*7,11*5,10*12 dano=10 empuja=5 aturde=18 sigue=ola
+                                   Hasta 16 golpes, en una linea cada uno. Lo que no se pone vale lo que va entre parentesis:
+    boton=A+B                      A, B, C o D, o varios a la vez
+    antes=abajo,adelante           hasta cuatro direcciones antes del boton: adelante atras abajo arriba. Adelante es hacia el otro
+    donde=suelo                    suelo, agachado o aire (suelo)
+    dibujos=8*4,9*4,8*8            dibujo*cuadros. Pega en los que tienen su caja de golpe
+    dano=5 empuja=3 aturde=14      la vida que quita, lo que lo echa atras y los cuadros que se queda sin hacer nada
+    tumba=1  veces=1               lo tira al suelo; cuantas veces puede dar, una por dibujo
+    para=igual                     como hay que cubrirse: igual, agachado, de_pie o nada (no se puede)
+    sigue=patada,ola               si da, se puede cortar con esos
+    avanza=1.5  sube=7             lo que se mueve al hacerlo
+    lanza=ola  sale=1              que personaje lanza, y en cual de sus dibujos, contando desde 0
+    cuesta=24  da=8                la fuerza que gasta (la barra tiene 48) y la que gana si da
+    suena=aire
 
 UN NIVEL
   titulo: El campo                 titulo en: The field, si el juego lleva mas idiomas

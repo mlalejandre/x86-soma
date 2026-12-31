@@ -28,8 +28,9 @@ enum:
     C_ARMA                          # al cogerla, el jugador dispara lo que ella diga
     C_LLAVE                         # abre una puerta
     C_PUERTA                        # no deja pasar sin llave
+    C_LUCHADOR                      # SOMA_1437_NEOGEO_GOLPES: de un juego de lucha (motor/lucha.ns)
 # De que bando es cada uno: 0 del jugador, 1 enemigo, 2 ninguno
-_BANDO: const u8[] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 2, 1, 1, 2, 2, 2, 2, 2, 2]
+_BANDO: const u8[] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2]
 enum: AT_SUYO, AT_APUNTA, AT_RECTO, AT_ABANICO, AT_LLUVIA, AT_CIRCULO, AT_EMBISTE       # como ataca un enemigo
 
 enum: T_AIRE, T_SOLIDO, T_TABLON, T_PINCHO      # los tipos de casilla. Un tablon solo se pisa desde arriba
@@ -42,6 +43,25 @@ struct Anim:
 struct Caja:                        # SOMA_1425_NEOGEO_CAJAS: de cada dibujo, dentro de el
     cx: u8, cy: u8, cw: u8, ch: u8  # por donde le pueden dar
     gx: u8, gy: u8, gw: u8, gh: u8  # por donde pega (sin ancho: en ese dibujo no pega)
+
+struct Golpe:                       # SOMA_1437_NEOGEO_GOLPES: un golpe de un luchador (movimiento NOMBRE: ..., en su ficha). Lo usa motor/lucha.ns
+    pasos: ptr[u8]                  # de dos en dos: que dibujo y cuanto dura. Pega en los que tengan caja de golpe
+    np: u8
+    donde: u8                       # 0 de pie, 1 agachado, 2 en el aire
+    botones: u8
+    ndirs: u8                       # y las direcciones que hay que hacer antes del boton
+    dirs: u8[4]
+    dano: u8, empuja: u8, aturde: u8
+    tumba: u8                       # 1: lo tira al suelo
+    para: u8                        # como hay que cubrirse: 0 de cualquier forma, 1 agachado, 2 de pie, 3 no se puede
+    veces: u8                       # cuantas veces puede dar, una por dibujo
+    lanza: u8, sale: u8             # que personaje lanza (255: ninguno), y en que paso
+    cuesta: u8, da: u8              # la fuerza que gasta, y la que gana si da
+    suena: u8
+    _g: u8
+    sigue: u16                      # con que golpes suyos se puede seguir si da: un bit por cada uno
+    alcance: i16                    # hasta donde llega, desde el centro
+    avanza: fix, sube: fix
 
 struct Personaje:
     imagen: u32
@@ -78,6 +98,9 @@ struct Personaje:
     crece: u8                       # lo que crece en cada cuadro, de 255
     late: u8, late_v: u8            # hasta donde encoge al latir (de 255), y cuanto avanza en cada cuadro (de 256)
     encoge: u8                      # 1: al morir, o al cogerlo, se encoge hasta desaparecer
+    ngolpes: u8                     # SOMA_1437_NEOGEO_GOLPES: los de un luchador, y a que velocidad anda hacia atras
+    golpes: ptr[Golpe]
+    atras: fix
     centro: u8                      # 1: al cambiar de talla se queda en su sitio por el centro; 0, por los pies
     anims: Anim[8]
 
@@ -801,7 +824,7 @@ def _cosa(a: Actor):                # lo que se coge, y lo que hace algo al toca
 def _toca(a: Actor, j: Actor, i: u8):
     p = a.p
     match p.modo:
-        case C_DECORADO:
+        case C_DECORADO | C_LUCHADOR:
             if p.dice != 255:
                 _hablado = a
                 if _nuevo_de(i) & ARRIBA: habla(p.dice)

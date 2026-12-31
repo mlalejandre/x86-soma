@@ -4,6 +4,7 @@ anio: 2026
 numero: 8005
 genero: lucha
 codigo: codigo/principal.ns
-personajes: marina roque
+personajes: marina roque ola chispa
+chispa: chispa
 niveles: muelle
 canciones: duelo

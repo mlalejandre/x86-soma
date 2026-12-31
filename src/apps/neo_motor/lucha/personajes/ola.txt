@@ -1,0 +1,7 @@
+# SOMA_1437_NEOGEO_GOLPES: lo que se lanza con C. Lo que quita lo dice el golpe de cada luchador
+imagen: graficos/ola.png
+cuadro: 32x32
+comportamiento: bala
+velocidad: 4
+cuerpo: 4 6 24 20
+anim quieto: 0*4 1*4

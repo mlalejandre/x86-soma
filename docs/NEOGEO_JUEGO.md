@@ -9,7 +9,7 @@ marcador y récord. Detrás del nombre se puede elegir otra plantilla:
 |---|---|
 | `plataformas` | Anda, salta y dispara. Es la que sale si no se dice nada |
 | `naves` | La pantalla avanza sola y hay una nave nodriza al final |
-| `lucha` | «Duelo en el muelle»: dos luchadores, contra la máquina o contra otro. En NeoScript |
+| `lucha` | «Duelo en el muelle»: dos luchadores, contra la máquina o contra otro. Los golpes están en sus fichas |
 | `puzle` | «Marea»: juntar piezas iguales antes de que se acabe el tiempo. En NeoScript |
 | `aventura` | «El faro dormido»: un juego terminado, con cinco niveles, jefe, historia, dos jugadores, español e inglés |
 | `vacio` | El motor y un dibujo que se mueve con el mando |
@@ -30,6 +30,18 @@ Las cajas de un personaje pueden cambiar con el dibujo: `cuerpo 5: x y ancho alt
 el suelo y las paredes choca siempre la de `cuerpo:`.
 
 Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.518 muestras por segundo.
+
+### Una lucha
+
+<!-- SOMA_1437_NEOGEO_GOLPES -->
+
+Un juego de lucha son luchadores (`comportamiento: luchador`), niveles que hacen de escenario y un programa de una línea: `duelo("EL TÍTULO")`, de
+`motor/lucha.ns`. Cada golpe es una línea de la ficha del luchador:
+
+    movimiento gaviota: boton=A antes=adelante,abajo,adelante donde=suelo dibujos=8*3,13*22,6*8 dano=12 empuja=4 aturde=20 tumba=1 avanza=1.5 sube=7
+
+Pega donde diga la caja `golpe N:` del dibujo N. Todos los campos están en `motor/LEEME.txt`. Si hace falta algo que la tabla no da, `lucha.ns` se puede copiar
+a `codigo/` y cambiar.
 
 ### Un juego entero
 

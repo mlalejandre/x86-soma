@@ -1,4 +1,5 @@
 /* SOMA_1411_NEOGEO_ESTUDIO: el raton, el teclado, el mando y el paso del tiempo (incluido en neo_est.c) */
+#define EN_ANIM (g_pest == PE_ANIM || g_pest == PE_GOL)                    /* SOMA_1437_NEOGEO_GOLPES */
 static void nuevo_pide(int tipo)
 {
     g_dlg_tipo = tipo; const char *q = tipo == N_NIVEL ? "Un nivel nuevo" : tipo == N_PERS ? "Un personaje o una cosa" : tipo == N_CANCION ? "Una canci\303\263n nueva" : tipo == N_DIB ? "Un dibujo nuevo" : tipo == N_ESCENA ? "Una escena nueva" : "Un archivo de c\303\263digo";
@@ -18,6 +19,7 @@ static void dlg_acepta(void)
     case D_NUEVO: anade(g_dlg_tipo, t, 0); break;
     case D_RENOMBRA: { char v[48]; if (g_dlg_tipo == N_DIB || g_dlg_tipo == N_COD) cpy(v, g_sel.n, sizeof v); else cpy(v, arg, sizeof v); renombra(g_dlg_tipo, v, t); break; }
     case D_BORRA: quita_nodo(); break;
+    case D_GOLN: gol_nombre(arg, t); break;
     case D_FILAS: { const char *p = t; int v; if (entero(&p, &v)) can_filas(v); break; }
     case D_PRUN: pru_guarda(t); break;
     case D_COPIA: if (cop_guarda(t)) avisa("Copia guardada."); break;
@@ -53,7 +55,7 @@ static void menu_abre(int k, int x, int y, int w)
     case Q_SEGUNDO: pop_mas("nada|el mismo, en otros colores"); for (int i = 0; i < g_lpe.k; i++) { struct persj *p = pers_lee(g_lpe.n[i]); if (p && p->modo <= 1) pop_mas(g_lpe.n[i]); } break;
     case Q_MORIR: pop_mas("nivel|se vuelve al punto de control"); pop_mas("sitio|sigue donde estaba"); break;
     case Q_FONDO: pop_mas("nada"); for (int i = 0; i < g_ndib; i++) { char r[96] = "graficos/"; cat(r, g_dib[i], sizeof r); struct img *m = im(r); if (m && m->w >= 320 && m->h >= 224) pop_mas(g_dib[i]); } break;
-    default: break;
+    default: if (g_cam[k].que >= Q_GBOTON) gol_pop(g_cam[k].que); break;
     }
 }
 static void menu_elige(int k)
@@ -61,6 +63,7 @@ static void menu_elige(int k)
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
     if (son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS */
     if (g_pop.a != A_MENU) return;
+    if (g_pop.quiere >= Q_GBOTON) { gol_elige(g_pop.quiere, t); return; }   /* SOMA_1437_NEOGEO_GOLPES */
     if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
     else if (g_pop.quiere == Q_CIELO) { const char *v = 0; for (int i = 0; i < N_CIELOS; i++) if (igual(t, CIELOS[i][0])) v = CIELOS[i][1]; dt_pon(g_pop.ruta, "cielo", v); }
     else if (g_pop.quiere == Q_CAMARA) dt_pon(g_pop.ruta, "camara", igual(t, "avanza") ? "avanza 60" : 0);
@@ -83,8 +86,8 @@ static void accion(int a, int v, int mx, int my)
     case A_ANADE: nuevo_pide(v); break;
     case A_VISTA: g_vista = v; arbol(); ajustes_guarda(); if (((g_pest == PE_TEXTO || g_pest == PE_DEP) && v == 0) || (g_pest == PE_GEN && v < 2)) elige(&g_sel, PE_MAPA, 0); if (g_sel.tipo == N_NADA || ((g_sel.tipo == N_DIB || g_sel.tipo == N_COD) && !v)) elige(&g_no[0], PE_VER, 0); break;
     case A_PEST: elige_pest(v, 0); break;
-    case A_JUGAR: g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
-    case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
+    case A_JUGAR: g_prueba_n[0] = g_prueba_l[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
+    case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_l[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
     case A_JUEGO: if (g_j.pausa) nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; break;
     case A_PAUSA: if (!g_j.jugando) { accion(A_JUGAR, 0, 0, 0); break; } if (g_j.pausa && g_dep_foto) { dep_paso(NGD_SIGUE); break; } if (g_j.pausa) { nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; } else { nj_orden(NJ_PAUSA, 0); g_foco_juego = 0; } break;
     case A_PASO: nj_orden(NJ_PASO, 0); g_foco_juego = 0; break;
@@ -119,7 +122,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
-    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
+    default: if (!gol_accion(a, v) && !mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
     }
 }
 
@@ -131,7 +134,7 @@ static int est_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     (void)x; (void)y; (void)w; (void)h; neo_est_init(); g_mx = mx; g_my = my; if (selector_activo(&g_selc)) return sel_fin(selector_clic(&g_selc, mx, my));
     g_foco_z = -1; busca_bajo(); g_pulsado = 1; g_ver++;
     for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) { accion(g_z[i].a, g_z[i].v, mx, my); return 1; }
-    if (hay_proy() && !g_grande && !g_pop.si && !g_dlg.si) { if (g_pest == PE_DIB && pix_clic(mx, my)) return 1; if (g_pest == PE_ANIM && ani_clic(mx, my)) return 1; if (g_pest == PE_SON && son_clic(mx, my)) return 1; }
+    if (hay_proy() && !g_grande && !g_pop.si && !g_dlg.si) { if (g_pest == PE_DIB && pix_clic(mx, my)) return 1; if (EN_ANIM && ani_clic(mx, my)) return 1; if (g_pest == PE_SON && son_clic(mx, my)) return 1; }
     if (g_dlg.si && g_dlg.campo) { tf_press(&g_dtf, mx, my, keyboard_shift_held()); return 1; }
     g_nfoco = 0; if (hay_proy() && !g_grande && g_pest == PE_MAPA && !g_pop.si && !g_dlg.si && mapa_clic(mx, my)) return 1;
     if (en(&g_red, mx, my)) { g_foco_juego = 0; if (g_pest == PE_TEXTO || g_pest == PE_GEN) { (void)ce_press(mx, my); g_ce_arr = 1; } }
@@ -150,12 +153,12 @@ static int est_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     else if (held && g_arrastra == -2 && movido) accion(A_TIEMPO, 0, mx, my);
     if (held && g_arrastra <= -4 && g_arrastra >= -6 && movido) (void)pix_accion(A_PRGB, -4 - g_arrastra, mx);
     if (held && movido && g_arrastra >= 200 && g_arrastra < 213) can_vol(g_arrastra - 200, mx); else if (held && movido && g_arrastra >= 100 && g_arrastra < 164) son_barra(g_arrastra - 100, mx);
-    if (hay_proy() && !g_grande && !g_pop.si) { if (g_pest == PE_MAPA) mapa_raton(mx, my, held, rclick); else if (g_pest == PE_DIB) pix_raton(mx, my, held, rclick); else if (g_pest == PE_ANIM) ani_raton(mx, my, held); else if (g_pest == PE_SON) son_raton(mx, my, held); }
+    if (hay_proy() && !g_grande && !g_pop.si) { if (g_pest == PE_MAPA) mapa_raton(mx, my, held, rclick); else if (g_pest == PE_DIB) pix_raton(mx, my, held, rclick); else if (EN_ANIM) ani_raton(mx, my, held); else if (g_pest == PE_SON) son_raton(mx, my, held); }
     if (g_pop.si) { if (wheel) { g_pop.desp -= rueda_pasos(wheel) * 2; g_ver++; } return g_ver != v0; }
     if (wheel && !hay_proy()) { g_pr_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rizq, mx, my)) { g_izq_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rins, mx, my)) { g_ins_desp -= rueda_px(wheel, CEL_H); g_ver++; }
-    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_COP) g_cop_desp -= rueda_px(wheel, 60); else if (g_pest == PE_DEP) { if (g_dep_que == 1) g_vdesp -= rueda_px(wheel, 60); else if (mx < g_rcen.x + g_rcen.w / 2) g_dep_desf -= rueda_px(wheel, 60); else g_dep_desp -= rueda_px(wheel, 60); } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
+    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_COP) g_cop_desp -= rueda_px(wheel, 60); else if (g_pest == PE_DEP) { if (g_dep_que == 1) g_vdesp -= rueda_px(wheel, 60); else if (mx < g_rcen.x + g_rcen.w / 2) g_dep_desf -= rueda_px(wheel, 60); else g_dep_desp -= rueda_px(wheel, 60); } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (EN_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
     if ((g_pest == PE_TEXTO || g_pest == PE_GEN) && hay_proy() && !g_grande && (en(&g_red, mx, my) || g_ce_arr) && ce_mouse(mx, my, held && g_ce_arr, en(&g_red, mx, my) ? wheel : 0)) g_ver++;
     return g_ver != v0;
 }
@@ -201,7 +204,7 @@ static int est_key(char ch)
         if (c == 27) { if (ce_escape()) return 1; return 0; }
         int r = ce_key(ch, ctrl, shift); if (r == CE_ACT_SAVE) { texto_cierra(); monta(g_j.jugando ? M_VIVO : M_JUGAR); } else if (r == CE_ACT_RUN) accion(A_JUGAR, 0, 0, 0); return 1;
     }
-    if (hay_proy() && !g_grande && ((g_pest == PE_MAPA && mapa_tecla(c, ctrl, shift)) || (g_pest == PE_DIB && pix_tecla(c, ctrl, shift)) || (g_pest == PE_ANIM && !ctrl && ani_tecla(c)) || (g_pest == PE_SON && son_tecla(c, ctrl, shift)))) return 1;
+    if (hay_proy() && !g_grande && ((g_pest == PE_MAPA && mapa_tecla(c, ctrl, shift)) || (g_pest == PE_DIB && pix_tecla(c, ctrl, shift)) || (EN_ANIM && !ctrl && ani_tecla(c)) || (g_pest == PE_SON && son_tecla(c, ctrl, shift)))) return 1;
     if (c == 27) return 0;
     if (!ctrl && (c == 16 || c == 14 || c == 2 || c == 6)) {
         if (g_foco_z >= 0 && g_foco_z < g_nz && (c == 2 || c == 6) && g_z[g_foco_z].a == A_BARRA && g_z[g_foco_z].v < g_nbar) { struct barra *b = &g_bar[g_z[g_foco_z].v]; char t[24]; int v = b->min; if (dt(b->ruta, b->clave, t, sizeof t)) (void)centesimas(t, &v); int p = (b->max - b->min) / 40; if (p < b->paso) p = b->paso; barra_pon(b, v + (c == 6 ? p : -p) / b->paso * b->paso); return 1; }
@@ -259,7 +262,7 @@ static int est_tick(void)
         static uint64_t t_ce; static int ce_sucio; int s = ce_dirty(); static uint32_t ln; uint32_t l2; const char *ct = s ? ce_text(&l2) : 0; if (s) { uint32_t h = suma_h(l2, (const uint8_t *)ct, l2 > 4096 ? 4096 : l2) ^ l2; if (!ce_sucio || h != ln) { t_ce = t; ln = h; } } ce_sucio = s;
         if (s && t - t_ce > 1200 && t_ce) { texto_cierra(); g_cambio = t - 1000; }
         if (g_cambio && !g_monta && g_arrastra == -1 && !g_traz && t - g_cambio > (g_nsp ? 20u : 250u)) { if (g_j.jugando || g_nerr) monta(M_VIVO); else { g_cambio = 0; vuelca(1); } }
-        if (g_pest == PE_ANIM && g_sel.tipo == N_PERS && !g_grande) { static uint64_t ta; if (t - ta >= 33) { ta = t; g_ver++; } }
+        if (EN_ANIM && g_sel.tipo == N_PERS && !g_grande) { static uint64_t ta; if (t - ta >= 33) { ta = t; g_ver++; } }
         if (g_j.jugando && g_vista == 2) { static uint64_t tb; if (t - tb > 200) { tb = t; g_ver++; } }
     }
     if (g_nfoco || g_ia_foco || g_dep_foco || (g_dlg.si && g_dlg.campo)) { static uint64_t tc; if (t - tc > 500) { tc = t; g_ver++; } }

@@ -85,22 +85,23 @@ static void im_guarda(const char *ruta, const uint32_t *px, int w, int h, uint32
 }
 
 /* ---------------------------------------------------------------- un personaje: su imagen, sus cuadros y sus animaciones */
-static const char *const MODOS[] = { "jugador", "nave", "patrulla", "saltador", "volador", "persigue", "torreta", "bala", "premio", "vida", "cura", "meta", "caja", "jefe", "decorado", "caida", "propio", "control", "muelle", "plataforma", "arma", "llave", "puerta", 0 };
-static const char *const MODOS_QUE[] = { "anda, salta y ataca", "vuela a los ocho lados y dispara", "anda y da la vuelta en los bordes", "va a saltos", "vuela en ondas", "va hacia el jugador", "quieta; dispara al jugador", "lo que se dispara", "da puntos al cogerlo", "da una vida", "devuelve la energ\303\255a", "al tocarla se pasa el nivel", "se rompe a golpes", "grande; al vencerlo se pasa el nivel", "solo se ve", "cae cuando pasas por debajo", "lo que haga tu c\303\263digo", "si te matan, sigues desde ah\303\255", "te lanza hacia arriba", "va y viene; se puede ir encima", "cambia lo que dispara el jugador", "abre una puerta", "no deja pasar sin llave", 0 };
+static const char *const MODOS[] = { "jugador", "nave", "patrulla", "saltador", "volador", "persigue", "torreta", "bala", "premio", "vida", "cura", "meta", "caja", "jefe", "decorado", "caida", "propio", "control", "muelle", "plataforma", "arma", "llave", "puerta", "luchador", 0 };
+static const char *const MODOS_QUE[] = { "anda, salta y ataca", "vuela a los ocho lados y dispara", "anda y da la vuelta en los bordes", "va a saltos", "vuela en ondas", "va hacia el jugador", "quieta; dispara al jugador", "lo que se dispara", "da puntos al cogerlo", "da una vida", "devuelve la energ\303\255a", "al tocarla se pasa el nivel", "se rompe a golpes", "grande; al vencerlo se pasa el nivel", "solo se ve", "cae cuando pasas por debajo", "lo que haga tu c\303\263digo", "si te matan, sigues desde ah\303\255", "te lanza hacia arriba", "va y viene; se puede ir encima", "cambia lo que dispara el jugador", "abre una puerta", "no deja pasar sin llave", "pelea uno contra uno", 0 };
 static const char *const ATAQUES[] = { "suyo", "apunta", "recto", "abanico", "lluvia", "circulo", "embiste", 0 };
 static const char *const ATAQUES_QUE[] = { "como le es natural", "hacia el jugador", "hacia delante", "cinco a la vez, abiertas", "caen de arriba", "ocho, a todos lados", "corre hacia el jugador" };
 static const char *const ANIMS[] = { "quieto", "anda", "salta", "cae", "ataca", "herido", "muere", "otra", 0 };
-static const char *const ANIMS_QUE[] = { "Quieto", "Anda", "Salta", "Cae", "Ataca", "Herido", "Muere", "Otra", 0 };
+static const char *const ANIMS_QUE[] = { "Quieto", "Anda", "Salta", "Cae", "Ataca", "Herido", "Muere", "Otra", 0 }, *const ANIMS_LUC[] = { "Quieto", "Anda", "Salta", "Agachado", "Se cubre", "Herido", "Sale volando", "Lo celebra", 0 };   /* SOMA_1437_NEOGEO_GOLPES */
 struct paso { uint8_t d, t; };
-struct persj { char img[96]; int fw, fh, modo; struct paso p[8][48]; int np[8], una[8]; int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ int tam, crece, encoge, late, late_n; /* SOMA_1436_NEOGEO_ENCOGE */ };
+struct persj { char img[96]; int fw, fh, modo; struct paso p[9][48]; int np[9], una[9]; /* la 8, el golpe elegido */ int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ int tam, crece, encoge, late, late_n; /* SOMA_1436_NEOGEO_ENCOGE */ };
 static struct persj g_pj; static char g_pj_n[32]; static uint32_t g_pj_ver;
 static int cual(const char *const *L, const char *q) { for (int i = 0; L[i]; i++) if (igual(L[i], q)) return i; return -1; }
 static void ruta_de(char *o, uint32_t cap, const char *dir, const char *n) { cpy(o, dir, cap); cat(o, "/", cap); cat(o, n, cap); cat(o, ".txt", cap); }
 static void cuatro(const char *t, const char *k, int *v, int *hay) { char b[64]; *hay = 0; if (!dt_de(t, k, b, sizeof b)) return; const char *p = b; int i = 0; while (i < 4 && entero(&p, &v[i])) i++; *hay = i == 4; }
+static void gol_lee(struct persj *p, const char *t);
 static struct persj *pers_lee(const char *n)
 {
     char r[96]; ruta_de(r, sizeof r, "personajes", n); struct fich *f = fi(r); if (!f) return 0;
-    if (g_pj_ver == f->ver && igual(g_pj_n, n)) return &g_pj;
+    if (g_pj_ver == f->ver && igual(g_pj_n, n)) { if (g_pj.modo == 23) gol_lee(&g_pj, (const char *)f->d); return &g_pj; }
     struct persj *p = &g_pj; memset(p, 0, sizeof *p); cpy(g_pj_n, n, sizeof g_pj_n); g_pj_ver = f->ver; const char *t = (const char *)f->d; char b[400];
     dt_de(t, "imagen", p->img, sizeof p->img); p->fw = p->fh = 32; if (dt_de(t, "cuadro", b, sizeof b)) { const char *q = b; int a, c; if (entero(&q, &a) && *q == 'x' && (q++, entero(&q, &c)) && a >= 16 && c >= 16 && a <= 256 && c <= 256) { p->fw = a; p->fh = c; } }
     if (dt_de(t, "comportamiento#0", b, sizeof b)) p->modo = cual(MODOS, b);
@@ -119,6 +120,7 @@ static struct persj *pers_lee(const char *n)
         while (*l && *l != '\n') l++;
         if (*l) l++;
     }
+    if (p->modo == 23) gol_lee(p, t);
     return p;
 }
 /* SOMA_1436_NEOGEO_ENCOGE: lo que mide en la pantalla con esa talla (de 255, encima de su tamano) y donde queda dentro de su cuadro. Como en neo_dat.c y en motor/juego.ns */

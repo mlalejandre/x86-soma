@@ -121,6 +121,13 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1437_NEOGEO_GOLPES -->
+## 1437: un editor de golpes para los juegos de lucha de Neo Geo
+
+En un personaje que hace de luchador hay una pestaña **Golpes**: los dibujos de cada golpe, sus cajas, el botón y las direcciones con que se hace, lo que
+quita, con cuáles se encadena y cómo se para. Dice en qué cuadro pega y quién queda libre antes, y **Entrenar** lo prueba. El juego de lucha pasa al motor
+(`motor/lucha.ns`) y vale para hasta ocho luchadores, sin programar.
+
 <!-- SOMA_1436_NEOGEO_ENCOGE -->
 ## 1436: encoger sprites en los juegos de Neo Geo
 
