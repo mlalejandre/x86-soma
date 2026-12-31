@@ -12,6 +12,14 @@ comprobado como dice CLAUDE.md. No hagas git push: publico yo.
 Lo que quiero ahora: <aquí tu petición>
 ```
 
+Para seguir con el navegador, la última línea puede ser esta:  <!-- SOMA_1346_CIERRE -->
+
+```
+Lo que quiero ahora: sigue con el navegador por «Lo que queda» de docs/NAVEGADOR_RESPONDE.md.
+```
+
+Si has probado algo en el T480s, cuéntalo ahí mismo y adjunta `banco_navegador.txt`: es lo que más ayuda.
+
 Si la conversación ya tiene el repositorio conectado, basta con la parte de «Lee CLAUDE.md…».
 
 ## Tu parte

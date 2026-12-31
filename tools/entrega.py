@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """SOMA_1295_TRASPASO: lo que se repite en cada parche de SOMA PC y SOMA MAC.
     from entrega import alta                         (desde tools/) el documento, el CHANGELOG, el README y los numeros de un parche nuevo; ver alta()
+    from entrega import alta_tema                    lo mismo para el navegador y otros temas, con su regla en CLAUDE.md
     python3 tools/entrega.py cierra "SOMA_NNN_ALGO: que hace"     exporta, indice, audit, sintaxis y, si todo esta bien, el commit
     python3 tools/entrega.py verifica [disquete.img]              github_check, todas las pruebas (make ci-rapido), la compilacion y, con un disquete de DOS, las de QEMU. En una copia aparte
     python3 tools/entrega.py saca COMMIT NNN nombre [carpeta]     parche_NNN_nombre.patch, aplicado en una copia para ver que da lo mismo
@@ -30,6 +31,23 @@ def alta(n, marca, arch, titulo, cuerpo, registro, linea, protegidos='No toca ni
     if c != 1:
         raise SystemExit('CLAUDE.md: no esta «parche %d, dia-mes»' % ant)
     open('CLAUDE.md', 'w').write(u); cambia('docs/SOMA_MAC.md', 'el siguiente es el %d' % n, 'el siguiente es el %d' % (n + 1))
+
+
+
+def alta_tema(n, arch, titulo, cuerpo, registro, linea, regla, tema='navegador', plan='NAVEGADOR_RESPONDE.md', protegidos='Ninguno.'):
+    """SOMA_1346_CIERRE: lo mismo para un parche del navegador (o de otro tema de exporta_para_claude.py): ademas pone su regla en CLAUDE.md, detras de la del parche anterior.
+    Con n = 1347 y arch = 'ALGO', la marca es SOMA_1347_ALGO"""
+    ant = n - 1; marca = 'SOMA_%d_%s' % (n, arch); os.chdir(R)
+    open('docs/PARCHE_%d_%s.md' % (n, arch), 'w').write('# Parche %d: %s\n\n<!-- %s -->\n\nVa encima del %d. La línea de trabajo está en [%s](%s).\n\n%s\n\n## Archivos protegidos\n\n%s\n' % (n, titulo, marca, ant, plan, plan, cuerpo.strip(), protegidos))
+    t = open('CHANGELOG.md').read(); i = t.index('<!-- SOMA_%d_' % ant)
+    open('CHANGELOG.md', 'w').write(t[:i] + '<!-- %s -->\n### %s (%d)\n\n- %s\n\n' % (marca, registro[0], n, registro[1]) + t[i:])
+    L = open('README.md').read().split('\n'); k = [j for j, l in enumerate(L) if '<!-- SOMA_%d_' % ant in l][-1]
+    L.insert(k + 1, '- %s ([%d](docs/PARCHE_%d_%s.md)). <!-- %s -->' % (linea, n, n, arch, marca)); open('README.md', 'w').write('\n'.join(L))
+    a = '"%s": (["docs/' % tema; cambia('tools/exporta_para_claude.py', a, a[:-5] + 'docs/PARCHE_%d_%s.md", "docs/' % (n, arch))
+    a = [l for l in open('CLAUDE.md').read().split('\n') if l.startswith('  **%d** ' % ant)]
+    if len(a) != 1:
+        raise SystemExit('CLAUDE.md: la regla del %d sale %d veces' % (ant, len(a)))
+    cambia('CLAUDE.md', a[0], a[0] + '\n  **%d** %s  <!-- %s -->' % (n, regla, marca))
 
 
 def corre(*a, **k):

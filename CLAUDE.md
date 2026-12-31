@@ -24,9 +24,18 @@ El autor abre una conversación nueva con el mensaje de [`docs/EMPEZAR_SESION.md
    el autor.
 2. **La máquina:** `sh tools/prepara_sesion.sh` (QEMU x86 y ARM, grub, clang con ASan, compiladores de GitHub, zig para comprobar como en macOS; se puede repetir).
 3. **El número del siguiente parche:** el mayor `SOMA_NNN` de `git log --format=%s origin/main`, más uno.
-4. **Leer** este archivo entero y, de lo que se vaya a tocar, su apartado del `CHANGELOG.md` y su `docs/PARCHE_*.md`.
+4. **Leer** este archivo hasta «Estado del proyecto». Lo de detrás son mil líneas de reglas por parche: de ahí, solo lo del tema (`grep -n navegador CLAUDE.md`, `grep -n '\*\*13[0-9][0-9]\*\*' CLAUDE.md`).
+   De lo que se vaya a tocar, su apartado del `CHANGELOG.md` y su `docs/PARCHE_*.md`.  <!-- SOMA_1346_CIERRE -->
 5. **Preguntar** lo que no esté claro antes de algo largo; si el autor dice que se va (a dormir...), trabajar sin preguntar y
    dejarle al final un resumen.
+
+## Por dónde va el trabajo (31 de diciembre de 2026, parche 1346)  <!-- SOMA_1346_CIERRE -->
+
+- **Lo último: el navegador** (1297 a 1345). La línea «que responda siempre» está cerrada: qué se hizo, qué queda y cómo se busca un fallo, en
+  [`docs/NAVEGADOR_RESPONDE.md`](docs/NAVEGADOR_RESPONDE.md). **Empezar por ahí** si la petición es del navegador.
+- **Falta que el autor lo pruebe en el T480s**: la pinza en la pantalla táctil, y mandar `banco_navegador.txt`. Hasta entonces, las medidas son del motor en Linux y de QEMU sin aceleración.
+- Otros frentes, cada uno con su punto de partida: [`docs/SOMA_PC_SIGUE.md`](docs/SOMA_PC_SIGUE.md), [`docs/SOMA_MAC.md`](docs/SOMA_MAC.md) y «Lo siguiente», al final de este archivo.
+- Antes de empezar nada: `git log --oneline -20 origin/main`. Dos veces se ha rehecho trabajo que ya estaba.
 
 ## Mapa del código
 
@@ -213,8 +222,8 @@ Las órdenes que se le den al autor, sin comentarios `#` ni `!`: su terminal es 
   solo vacían la TLB cuando sube esa versión.  <!-- SOMA_862_NUCLEOS -->
 - **Procesos con núcleo propio** (`docs/PARCHE_871_NUCLEO_PROPIO.md`; navegador, vídeo, IA, voz, `js` y Python desde el 874): su
   hilo principal corre en un secundario y sus llamadas al sistema las ejecuta en el núcleo 0 su intermediario (`np_bucle`),
-  como si vinieran de ring 3. El proceso corre a la vez que el núcleo: no se le quitan páginas mientras vive (la TLB de su
-  secundario no se vacía; el único que recorta regiones, `svc_trim`, es de los servicios de una llamada) y cualquier memoria
+  como si vinieran de ring 3. El proceso corre a la vez que el núcleo: quitarle una página obliga a vaciar la TLB de los núcleos que lo
+  ejecutan (`smp_tlb_proceso`, 878) antes de soltar el marco, como hacen `svc_trim` y `devuelve` (1345), y cualquier memoria
   compartida con él se lee con su protocolo de secuencias, nunca suponiendo que el proceso está parado. Lo mismo vale para los
   hilos de cálculo. Las páginas bajo demanda que piden los secundarios las sirve el núcleo 0 (867), de 16 en 16 y antes de
   contestar.  <!-- SOMA_874_PYTHON_NUCLEO -->
@@ -1143,7 +1152,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1342** en `web_regex.c`, lo que va dentro de `(?<=...)` tiene sus listas al revés (`atras`): todo lo que gaste letras tiene que mirar esa marca, en los dos motores. Tras tocarlo, `python3 tests/test_regex_1342.py 30000 semilla` con Node: 0 distintas.  <!-- SOMA_1342_DETRAS -->
   **1343** `web_js_gc.c` recoge a la vez que la página: lo que un ayudante lee puede estar cambiando, y lo escrito lo dice `wh_paginas`. Quien guarde punteros a cosas de JavaScript fuera del montón tiene que ser raíz en `gc_marca_todo`, que se repite en cada ronda. Tras tocarlo, `python3 tests/test_motor_web_959.py 1343` y, en SOMA, `tests/prueba_recogida_1343.py`: falta 0. Un solo montón a la vez (`s_cc`).  <!-- SOMA_1343_A_LA_VEZ -->
   **1344** un objeto de JavaScript ocupa según su clase: se crea con `js_obj_cls(rt, proto, JC_...)`, nunca con `js_obj_new` y `->cls =` después (salvo ERROR, BOUND, PROXY y las que no usan `u`). Antes de leer `u.host.p`, mirar la clase y el `kind` (`host_p`). Un ámbito `corto` no tiene `this_v` ni lo que sigue. Tras tocarlo, `OBJP=1` en el banco y `python3 tests/test_motor_web_959.py 1344`.  <!-- SOMA_1344_MENOS_MEMORIA -->
-  **1345** el monton del navegador puede tener paginas devueltas (`h_devuelve`, `websvc.c`): de un bloque grande libre solo vale la primera pagina; lo que se reserve de ahi viene a cero o con basura, nunca se da por hecho. Tras tocar ese monton o `devuelve` en `web_r3.c`, `python3 tests/prueba_devuelve_1345.py`.  <!-- SOMA_1345_DEVUELVE -->
+  **1345** el montón del navegador puede tener páginas devueltas al sistema (`h_devuelve`, `websvc.c`): de un bloque grande libre solo vale la primera página, y lo que se reserve ahí viene a cero o con basura: nunca se da por hecho. Tras tocar ese montón o `devuelve` en `web_r3.c`, `python3 tests/prueba_devuelve_1345.py`.  <!-- SOMA_1345_DEVUELVE -->
+  **1346** para apuntar un parche en todos sus sitios, `alta_tema` de `tools/entrega.py`; para saber qué ha cambiado, `tools/banco_web/dos_motores.py` con las webs de `webs_97.txt`.  <!-- SOMA_1346_CIERRE -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

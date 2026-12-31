@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1346_CIERRE -->
+### Punto de partida para seguir (1346)
+
+- La documentación queda al día para seguir en otra conversación: qué se ha hecho en el navegador, qué queda y cómo se mide.
+
 <!-- SOMA_1345_DEVUELVE -->
 ### Cerrar pestañas libera memoria (1345)
 

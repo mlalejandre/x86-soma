@@ -34,6 +34,31 @@ Mientras dura una tarea la página no atiende al ratón ni al teclado. Un cuadro
 
 Aparte, a petición del autor: pinza de dos dedos en la pantalla táctil para ampliar y reducir: hecha en el [1334](PARCHE_1334_PINZA.md). Las cabeceras fijas, que se ampliaban pegadas a la esquina, se quedan atrás desde el [1335](PARCHE_1335_FIJOS.md). Con zoom todo crece igual desde el [1336](PARCHE_1336_ZOOM_ENTERO.md), y en las páginas largas la pinza ya no se va de sitio desde el [1337](PARCHE_1337_ANCLA.md). Los scripts miden y colocan bien con la página ampliada desde el [1338](PARCHE_1338_MEDIDAS.md).
 
+**Los seis pasos están cerrados** (31 de diciembre de 2026, parche 1346).
+
+## Lo que queda, de lo más rentable a lo más caro  <!-- SOMA_1346_CIERRE -->
+
+| Qué | Por qué | Coste |
+|---|---|---|
+| **Que el autor lo pruebe en el T480s** y mande `banco_navegador.txt` | Nada de esto se ha medido en un equipo de verdad. La pinza no se ha probado en una pantalla táctil | Suyo |
+| Leer desde una página las variables y el documento de un `<iframe>` del mismo sitio (`frames[0].x`, `frames[0].document`) | Chrome lo permite y aquí da `undefined`. `contentDocument` sí funciona | Medio |
+| Medir los tramos largos que quedan: colocar en El Corte Inglés, Santander y MDN (unos 100 ms) | Es lo mayor que queda del propio motor, con el JavaScript de la página aparte | Medio |
+| Tandas de desgaste más largas: 300 pasos o más, y con poca memoria (`BANCO_MB=600`, QEMU con 1 GB) | Es donde se desalojan pestañas | Bajo |
+| Guardar en disco los scripts grandes ya traducidos (D3) | La segunda visita no analiza ni traduce: entre un 3 y un 9 % del tiempo | Medio |
+| Valores de 8 bytes (D1) | Cerca de un 10 % menos de memoria de JavaScript | Alto: 2.700 sitios |
+| AVIF suelto, service workers | No se ven o se rechazan | Alto |
+
+Límites conocidos y pequeños: un SVG sin `viewBox` ni medidas se escala y en Chrome no; el mismo SVG puesto con formas distintas se dibuja una vez; `devicePixelRatio` es 1 con Ctrl +; quedan pausas de 20 a 29 ms
+al recoger memoria en algunas webs.
+
+**Las webs que piden demostrar que hay una persona no se prueban solas, no se investigan ni se rodean.** Se apuntan y se sigue.
+
+## Cómo se compara antes y después
+
+1. `python3 tools/banco_web/velocidad.py graba $(cat tools/banco_web/webs_97.txt)`: una vez por sesión. Las grabaciones no van en el repositorio.
+2. Copiar `build/banco/motor` antes de tocar nada y, después, `python3 tools/banco_web/dos_motores.py motor_de_antes build/banco/motor`: procesador, memoria, pausas y tarea más larga, web a web.
+3. En SOMA: `tests/prueba_recogida_1343.py` y `tests/prueba_devuelve_1345.py`.
+
 ## Cómo se busca un fallo de «a veces»
 
 1. `python3 tools/banco_web/desgaste.py sitios.txt --san --semillas 1,2,3,4`: el motor suelto con ASan. Si falla, la semilla lo repite.

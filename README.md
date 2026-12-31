@@ -1143,6 +1143,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **la memoria de JavaScript se recoge sin parar la página**: en 98 webs, las pausas de más de un cuadro pasan de 146 a 13 ([1343](docs/PARCHE_1343_A_LA_VEZ.md)). <!-- SOMA_1343_A_LA_VEZ -->
 - **el navegador gasta menos memoria**: un 12 % en 98 webs, y en las más pesadas hasta un 40 % ([1344](docs/PARCHE_1344_MENOS_MEMORIA.md)). <!-- SOMA_1344_MENOS_MEMORIA -->
 - **cerrar una pestaña devuelve su memoria al sistema** en un par de segundos; antes el navegador se la quedaba ([1345](docs/PARCHE_1345_DEVUELVE.md)). <!-- SOMA_1345_DEVUELVE -->
+- cierre de la tanda del navegador: qué queda y por dónde seguir, en [NAVEGADOR_RESPONDE.md](docs/NAVEGADOR_RESPONDE.md) ([1346](docs/PARCHE_1346_CIERRE.md)). <!-- SOMA_1346_CIERRE -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
