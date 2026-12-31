@@ -8,7 +8,7 @@ ANIMA_8 = 8
 
 struct Tira:                        # una tira que hay que volver a escribir
     dir: u16                        # donde empieza en la memoria de video
-    filas: u16
+    filas: u16                      # y en el byte de arriba, cuantas casillas hay que dejar vacias detras (SOMA_1436_NEOGEO_ENCOGE)
     casilla: u16
     atributos: u16
     suma: i16                       # 1, o -1 boca abajo
@@ -18,7 +18,7 @@ _encoge: u16[384]                   # lo que se manda en cada fin de cuadro, tal
 _alturas: u16[384]
 _columnas: u16[384]
 _que: u32[384]                      # lo que ya tiene cada tira: casilla, filas y modo...
-_pal: u8[384]                       # ...y paleta
+_pal: u8[768]                       # ...y paleta; y en la otra mitad, desde que casilla de la tira esta todo vacio (SOMA_1436_NEOGEO_ENCOGE)
 _cola: Tira[384]
 _ncola: u16
 _sig: u16                           # la siguiente libre
@@ -61,6 +61,8 @@ def cierra_pantalla():              # las que sobran del cuadro anterior, sin al
 # pinta_encogido: tamano 0x0FFF es el normal. La cifra de la izquierda, de 0 a F, es el ancho; las otras dos, de 00 a FF, el alto
 # SOMA_1424_NEOGEO_RAPIDO: las dos estan en ensamblador, que es lo que mas se llama en un juego. Hacen esto:
 #   si no caben cols tiras mas o y >= 224, nada. En espejo se empieza por la ultima columna. Lo que queda fuera por la izquierda no gasta tiras.
+# SOMA_1436_NEOGEO_ENCOGE: la consola encoge las 16 casillas de la tira, no el hueco por el que se ven: para que por debajo no asome lo que haya detras
+#   del dibujo, el hueco se recorta y lo que queda de la ultima casilla se deja vacio. Hasta 16 filas; con 16 justas, el alto va de 16 en 16 puntos
 #   De cada tira: cuanto encoge, a que altura y en que columna; y si su casilla, sus filas, su modo o su paleta no son los que tenia, a la cola
 extern def pinta(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8 = 0)
 extern def pinta_encogido(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tamano: u16)
@@ -88,10 +90,27 @@ asm:
         move.b  67(sp),d5                       ; paleta
         moveq   #0,d6
         move.b  71(sp),d6                       ; modo
+        move.w  d4,a5
+        cmp.b   #$FF,d7
+        beq     .entera
+        cmp.w   #16,d4                          ; encogida: por cuantas casillas se ve
+        blo     .hueco
+        or.b    #15,d7
+    .hueco:
+        move.w  d2,-(sp)
+        moveq   #0,d2
+        move.b  d7,d2
+        addq.w  #1,d2
+        mulu.w  d4,d2
+        add.w   #255,d2
+        lsr.w   #8,d2
+        move.w  d2,a5
+        move.w  (sp)+,d2
+    .entera:
         neg.w   d2
         add.w   #496,d2
         lsl.w   #7,d2
-        or.w    d4,d2
+        add.w   a5,d2
         move.w  d2,4(sp)
         move.w  d7,d2
         lsr.w   #8,d2
@@ -159,7 +178,11 @@ asm:
         cmp.l   (a3),d2
         bne     .cambia
         cmp.b   (a4),d5
+        bne     .cambia
+        cmp.b   #$FF,d7
         beq     .igual
+        cmp.b   384(a4),d4                      ; encogida: detras tiene que estar vacio
+        bhs     .igual
     .cambia:
         move.l  d2,(a3)
         move.b  d5,(a4)
@@ -171,7 +194,19 @@ asm:
         move.w  a6,d2
         lsl.w   #6,d2
         move.w  d2,(a5)+                        ; donde empieza
-        move.w  d4,(a5)+                        ; filas
+        moveq   #0,d2
+        cmp.b   384(a4),d4
+        bhs     .llena
+        cmp.b   #$FF,d7
+        beq     .sin_vaciar
+        move.b  384(a4),d2
+        sub.b   d4,d2
+        lsl.w   #8,d2
+    .llena:
+        move.b  d4,384(a4)
+    .sin_vaciar:
+        or.w    d4,d2
+        move.w  d2,(a5)+                        ; filas
         move.w  d0,d2
         btst    #1,d6
         beq     .de_pie
@@ -226,6 +261,12 @@ asm:
         movem.l (sp)+,d3-d7/a2-a6
         rts
 
+# SOMA_1436_NEOGEO_ENCOGE: un dibujo a tanto/256 de su tamano (de 1 a 256), con cx en medio y los pies en pies. De ancho van de 16 en 16 avos; de alto, exacto
+def pinta_a(casilla: u32, cx: i16, pies: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tanto: u16):
+    a = max((tanto + 8) >> 4, 1)
+    h = max(tanto, 1)
+    pinta_encogido(casilla, cx - i16((cols * a) >> 1), pies - i16((filas * h + 15) >> 4), cols, filas, paleta, modo, (a - 1) << 8 | (h - 1))
+
 # Cuantas tiras se pueden pintar aun en este cuadro
 def tiras_libres() -> u16:
     return 381 - _sig
@@ -246,6 +287,8 @@ asm:
         move.l  (a0)+,d5                        ; y la tabla de paletas, si la lleva
         move    d0,(a6)
         subq    #1,d1
+        cmp.w   #255,d1
+        bhi     .con_vacias
         tst.l   d5
         bne     .varias
     .fila:
@@ -267,6 +310,39 @@ asm:
         add     d4,d2
         add.w   d4,a1
         dbra    d1,.fila_v
+        dbra    d7,.tira
+        bra     .hechas
+    .con_vacias:                                ; SOMA_1436_NEOGEO_ENCOGE
+        move.w  d1,d6
+        lsr.w   #8,d6
+        subq.w  #1,d6
+        and.w   #$FF,d1
+        move.l  d5,a1
+        tst.l   d5
+        bne     .fila_e
+    .fila_c:
+        move    d2,(a5)
+        move    d3,(a5)
+        add     d4,d2
+        dbra    d1,.fila_c
+        bra     .vacia
+    .fila_e:
+        move    d2,(a5)
+        moveq   #0,d5
+        move.b  (a1),d5
+        lsl.w   #8,d5
+        add.w   d3,d5
+        move    d5,(a5)
+        add     d4,d2
+        add.w   d4,a1
+        dbra    d1,.fila_e
+    .vacia:
+        moveq   #0,d5
+    .vacia1:
+        move    d5,(a5)
+        nop
+        move    d5,(a5)
+        dbra    d6,.vacia1
         dbra    d7,.tira
     .hechas:
         clr     _ncola

@@ -915,6 +915,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **El Deconstructor y las direcciones cortas** (1433): `jsr ($0400).w` sale con su etiqueta, y su código, como instrucciones.    <!-- SOMA_1433_DECO_CORTOS -->
 - **Abrir juegos desmontados** (1434): los de Neo Geo que saca el Deconstructor se juegan, se miran por dentro y se cambian en «Crear juegos».  <!-- SOMA_1434_NEOGEO_DESMONTADO -->
 - **Teclas de función del estudio** (1435): una pulsación corta de F9 ya no se pierde.  <!-- SOMA_1435_NEOGEO_TECLAS -->
+- **Encoger sprites** (1436): los personajes de un juego de Neo Geo pueden ir encogidos, crecer, latir y encogerse al morir.  <!-- SOMA_1436_NEOGEO_ENCOGE -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

@@ -54,7 +54,7 @@ La historia va en `escenas/`: páginas con una imagen, quién habla y el texto e
 |---|---|
 | `lineas.ns` | `pon_lineas(cielo, ondas, y)`: el cielo en degradado y las ondas del fondo; `sin_lineas()`. `pon_suelo(...)`, `mueve_suelo(x)`, `quita_suelo()`: el suelo en perspectiva |
 | `consola.ns` | `espera_cuadro()`, `espera(n)`, `cuadros`, `en_linea(y, f)` para efectos a mitad de la pantalla |
-| `pantalla.ns` | `pinta(casilla, x, y, cols, filas, paleta, modo)`, `pinta_encogido(...)`, `tiras_libres()` |
+| `pantalla.ns` | `pinta(casilla, x, y, cols, filas, paleta, modo)`, `pinta_encogido(...)`, `pinta_a(...)` (a un tanto de su tamaño), `tiras_libres()`. De un actor, `talla(a, n)`, en `juego.ns` |
 | `planos.ns` | `pon_plano(n, mapa, ancho, alto, casilla, paleta, repite)`, `mueve_plano(n, x, y)` |
 | `texto.ns` | `escribe(col, fila, texto, paleta)`, `escribe_centro`, `escribe_num`, `borra_texto()` |
 | `paletas.ns` | `pon_paleta(n, colores)`, `pon_luz(0 a 32)`, `funde_a_negro()` |

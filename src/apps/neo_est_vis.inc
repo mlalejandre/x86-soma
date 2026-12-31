@@ -113,6 +113,14 @@ static int ins_celdas(int x, int y, int w, int pinta)                     /* las
         if (b & (MB(2) | MB(3) | MB(4) | MB(5) | MB(6) | MB(12) | MB(13) | MB(16))) C(c_elige(cx, cy, cw, "Suelta", r, "suelta", Q_SUELTA, "nada", "Lo que deja al vencerlo o romperlo"));
         if (b & MB(14)) C(c_elige(cx, cy, cw, "Dice", r, "dice", Q_ESCENA, "nada", "La escena que cuenta si el jugador se acerca y pulsa arriba"));
         if (b & MB(19)) { C(c_num(cx, cy, cw, "Recorrido", r, "recorrido", 1600, 80000, 800, 6400, "Los cuadros que tarda en dar la vuelta")); C(c_sino(cx, cy, cw, "De arriba abajo", r, "vertical", 0, "Si no, va de lado a lado")); }
+        /* SOMA_1436_NEOGEO_ENCOGE */
+        C(c_num(cx, cy, cw, "Tama\303\261o, por ciento", r, "tamano", 500, 10000, 500, 10000, "La consola encoge, pero no agranda: dib\303\272jalo al tama\303\261o m\303\241s grande que vaya a tener"));
+        if (g_vista >= 1) {
+            C(c_num(cx, cy, cw, "Crece al salir", r, "crece", 0, 12000, 500, 0, "En cu\303\241ntos cuadros llega a su tama\303\261o, como si viniera de lejos. Mientras, no hace nada. 0: sale entero"));
+            if (b & ~(MB(7) | MB(11) | MB(14) | MB(17) | MB(18) | MB(19))) C(c_sino(cx, cy, cw, m >= 8 && m <= 22 && m != 12 && m != 13 && m != 15 && m != 16 ? "Se encoge al cogerlo" : "Se encoge al morir", r, "encoge", 0, "Se va haciendo peque\303\261o hasta que desaparece"));
+            C(c_num(cx, cy, cw, "Late hasta, por ciento", r, "late", 500, 10000, 500, 10000, "Se encoge hasta ah\303\255 y vuelve, sin parar. Con 100, no late"));
+            if (p && p->late < 100) C(c_num(cx, cy, cw, "Late cada", r, "late_cada", 400, 24000, 400, 4000, "En cuadros: 60 son un segundo"));
+        }
         if (b & MB(0)) C(c_sino(cx, cy, cw, "Mata al pisar", r, "pisa", 1, "Cayendo encima de un enemigo, lo vence"));
         if (b & (MB(2) | MB(5) | MB(7) | MB(13) | MB(16))) C(c_sino(cx, cy, cw, "Vuela", r, "vuela", modo_def(m, 1), "No se cae"));
         if (b & (MB(0) | MB(18))) C(c_elige(cx, cy, cw, m == 18 ? "Suena" : "Suena al saltar", r, "suena salta", Q_EFECTO, "nada", "Un efecto de Efectos"));

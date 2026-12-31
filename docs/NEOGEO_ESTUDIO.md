@@ -85,6 +85,11 @@ está estirado, y a quien se agacha no le dan en la cabeza. «Sin golpe» hace q
 Con «Solo este dibujo» puesto, pulsar un dibujo de la tira de abajo lo enseña, sin añadirlo a la animación: así se llega a las cajas de cualquiera. Los
 que tienen cajas suyas llevan una marca.
 
+### Más pequeño, creciendo o latiendo
+
+Un personaje puede salir más pequeño de como está dibujado, crecer al aparecer, latir y encogerse al morir. Se elige en su ficha, y el recuadro «En el juego» lo
+enseña en marcha. No se puede agrandar: dibújalo al tamaño más grande que vaya a tener.
+
 ## La música
 
 Una canción es una tabla: cada columna es un canal y cada fila, un instante. Todo suena en el chip de la consola, no en una imitación.

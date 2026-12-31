@@ -34,7 +34,7 @@ static void vid_sprites(void)
     for (int s = 1; s <= 381; s++) {
         uint16_t b2 = g_vv[0x8000 + s], b3 = g_vv[0x8200 + s], b4 = g_vv[0x8400 + s]; int hw = (b2 >> 8 & 15) + 1;
         if (b3 & 0x40 && cab) x += g_vsw[s - 1]; else { cab = s; y = (496 - (b3 >> 7)) & 0x1FF; if (y > 0x110) y -= 0x200; tam = b3 & 0x3F; if (tam > 32) tam = 32; vs = b2 & 0xFF; x = b4 >> 7; if (x >= 0x1E0) x -= 0x200; }
-        g_vsx[s] = (int16_t)x; g_vsy[s] = (int16_t)y; g_vsw[s] = (int16_t)hw; g_vsh[s] = (int16_t)(tam * 16 * (vs + 1) / 256); g_vsc[s] = (int16_t)cab;
+        g_vsx[s] = (int16_t)x; g_vsy[s] = (int16_t)y; g_vsw[s] = (int16_t)hw; g_vsh[s] = (int16_t)(tam * 16); (void)vs;   /* SOMA_1436_NEOGEO_ENCOGE: el hueco no encoge: dentro, el dibujo */ g_vsc[s] = (int16_t)cab;
         /* SOMA_1434: las que hacen una figura: las unidas y, si el juego no las une, las seguidas que estan a la misma altura y miden y tocan a la anterior */
         g_vsg[s] = (int16_t)(cab != s ? g_vsg[cab] : s > 1 && tam && tam == (g_vv[0x8200 + g_vsc[s - 1]] & 0x3F) && g_vsy[s - 1] == y && g_vsh[s - 1] == g_vsh[s] && x == g_vsx[s - 1] + g_vsw[s - 1] ? g_vsg[s - 1] : s);
         if (tam) g_vfilas[g_vnf++] = s;
@@ -46,7 +46,9 @@ static void vid_pinta_sprite(int s, int solo)
     int cab = g_vsc[s], vs = g_vv[0x8000 + cab] & 0xFF, hw = g_vsw[s], ut = -1, fh = 0, fv = 0; const uint16_t *pal = g_vp; static uint8_t ix[256]; uint32_t nt = g_vcn / 128; (void)solo;
     for (int r = 0; r < g_vsh[s]; r++) {
         int yy = g_vsy[s] + r; if (yy < 0 || yy >= 224) continue;
-        int sr = r * 256 / (vs + 1), t = sr >> 4, lin = sr & 15; if (t > 31) break;
+        int q = r & 255, inv = r > 255; if (inv) q = 255 - q;
+        int sr = q > vs ? 255 : q * 256 / (vs + 1); if (inv) sr = 511 - sr;
+        int t = sr >> 4, lin = sr & 15;
         if (t != ut) { ut = t; uint16_t w0 = g_vv[s * 64 + t * 2], w1 = g_vv[s * 64 + t * 2 + 1]; uint32_t te = ((uint32_t)w0 | (uint32_t)(w1 & 0xF0) << 12) % (nt ? nt : 1); vid_spr(g_vneo + g_vc + te * 128, ix); pal = g_vp + (w1 >> 8) * 16; fh = w1 & 1; fv = w1 & 2; }
         const uint8_t *f = ix + (fv ? 15 - lin : lin) * 16;
         for (int c = 0; c < hw; c++) { int xx = g_vsx[s] + c; if (xx < 0 || xx >= 320) continue; int sc = c * 16 / hw; uint8_t i = f[fh ? 15 - sc : sc]; if (i) g_vimg[yy * 320 + xx] = vid_rgb(pal[i]); }
@@ -118,7 +120,8 @@ static void pinta_video(int x, int y, int w, int h)
 static void vid_figura(void)
 {
     if (!vid_trae() || g_vsel < 1) return;
-    vid_sprites(); int c = g_vsg[g_vsel], n = 0, al = g_vv[0x8200 + c] & 0x3F; if (al > 32) al = 32;
+    vid_sprites(); int c = g_vsg[g_vsel], n = 0, al = g_vv[0x8200 + c] & 0x3F; { int v = (g_vv[0x8000 + c] & 0xFF) + 1; if (al <= 16) { al = (al * 256 + v - 1) / v; if (al > 16) al = 16; } }   /* SOMA_1436: encogido se ven mas casillas en el mismo hueco */
+    if (al > 32) al = 32;
     for (int s = c; s <= 381 && g_vsg[s] == c && n < 32; s++) n++;
     memset(g_fc, 0, sizeof g_fc); g_fcw = n; g_fch = al; memcpy(g_fpal, g_vp, sizeof g_fpal);
     for (int k = 0; k < n; k++) for (int t = 0; t < al; t++) { uint16_t w0 = g_vv[(c + k) * 64 + t * 2], w1 = g_vv[(c + k) * 64 + t * 2 + 1]; uint32_t te = (uint32_t)w0 | (uint32_t)(w1 & 0xF0) << 12; struct figc *q = &g_fc[t * n + k]; if (te >= g_vcn / 128) continue; q->te = te; q->pal = (uint8_t)(w1 >> 8); q->dh = w1 & 1; q->dv = w1 >> 1 & 1; q->hay = 1; }

@@ -62,6 +62,8 @@ def quita_planos():
         p.puesto = 0
     for i in range(1, _base):
         _alturas[i] = 0
+        _que[i] = 0xFFFFFFFF        # SOMA_1436_NEOGEO_ENCOGE: lo que hay en esas tiras lo escribio el plano, y no pinta()
+        _pal[384 + i] = 32
     _antes = max(_antes, _base)
     _base = 1
     quita_suelo()

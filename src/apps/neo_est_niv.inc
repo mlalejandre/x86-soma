@@ -64,6 +64,6 @@ static void pinta_nivel(struct niv *n, int cx, int cy, int z, int x, int y, int 
     if (objetos) for (int i = 0; i < n->no; i++) {
         struct persj *p = pers_lee(n->o[i].q); struct img *m = p ? im(p->img) : 0; int ox = x + (n->o[i].x - cx) * z / 4, oy = y + (n->o[i].y - cy) * z / 4; if (!m) { rr(ox, oy, 8 * z / 2, 8 * z / 2, 4, K_ERR); continue; }
         if (ox > x + w || oy > y + h || ox + p->fw * z / 4 < x || oy + p->fh * z / 4 < y) continue;
-        int sx, sy; cuadro_xy(p, m, p->np[0] ? p->p[0][0].d : 0, &sx, &sy); pinta_im(m, sx, sy, p->fw, p->fh, ox, oy, p->fw * z / 4, p->fh * z / 4, p->modo >= 2 && p->modo <= 7);
+        int sx, sy; cuadro_xy(p, m, p->np[0] ? p->p[0][0].d : 0, &sx, &sy); { int ex, ey, ew, eh; pers_mide(p, 255, &ex, &ey, &ew, &eh); pinta_im(m, sx, sy, p->fw, p->fh, ox + ex * z / 4, oy + ey * z / 4, ew * z / 4, eh * z / 4, p->modo >= 2 && p->modo <= 7); }   /* SOMA_1436_NEOGEO_ENCOGE */
     }
 }

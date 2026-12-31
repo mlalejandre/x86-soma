@@ -10,3 +10,4 @@ suena muere: golpe
 anim quieto: 0*6 1*6
 anim anda: 0*6 1*6
 anim muere: 1*12
+encoge: si

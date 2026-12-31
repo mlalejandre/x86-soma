@@ -121,6 +121,11 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1436_NEOGEO_ENCOGE -->
+## 1436: encoger sprites en los juegos de Neo Geo
+
+En «Crear juegos», un personaje puede ir encogido, crecer al salir, latir y encogerse al morir. Además, la música del título ya no se pierde al arrancar.
+
 <!-- SOMA_1435_NEOGEO_TECLAS -->
 ## 1435: las teclas de función de «Crear juegos» no se pierden
 

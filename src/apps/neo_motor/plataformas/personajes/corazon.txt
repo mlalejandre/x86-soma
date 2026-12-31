@@ -3,3 +3,4 @@ cuadro: 16x16
 comportamiento: cura
 puntos: 100
 suena muere: vida
+late: 75

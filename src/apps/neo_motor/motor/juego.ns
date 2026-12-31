@@ -71,6 +71,14 @@ struct Personaje:
     dice: u8                        # que escena cuenta al acercarse y pulsar arriba; 255: ninguna
     recorrido: u16                  # una plataforma: cuantos puntos va antes de volver
     vertical: u8                    # y si es de arriba abajo
+    w: u16, h: u16                  # SOMA_1436_NEOGEO_ENCOGE: lo que mide en la pantalla, en puntos...
+    tam: u16                        # ...como se le dice a la consola (0x0FFF: sin encoger)...
+    ex: u8, ey: u8                  # ...y lo que se corre al ponerlo en un nivel, para que pise donde se le ve pisar sin encoger
+    efecto: u8                      # al salir: 1 crece, 2 late
+    crece: u8                       # lo que crece en cada cuadro, de 255
+    late: u8, late_v: u8            # hasta donde encoge al latir (de 255), y cuanto avanza en cada cuadro (de 256)
+    encoge: u8                      # 1: al morir, o al cogerlo, se encoge hasta desaparecer
+    centro: u8                      # 1: al cambiar de talla se queda en su sitio por el centro; 0, por los pies
     anims: Anim[8]
 
 struct Objeto:                      # algo puesto en un nivel
@@ -147,6 +155,8 @@ struct Actor:
     casilla: u16                    # ...la primera casilla de ese dibujo, contando desde la del personaje...
     ox: i16                         # ...donde empieza, desde su x, la caja por la que le dan (segun mire a un lado o a otro)...
     ka: u8, kc: u8, ke: u8          # ...y de que animacion, de que paso y mirando adonde se saco todo (255: de ninguno)
+    talla: u8                       # SOMA_1436_NEOGEO_ENCOGE: 255, su tamano; menos, encogido (se cambia con talla(a, n))
+    efecto: u8                      # 1 esta creciendo, 2 late, 0 nada
     _r: u8
 
 ACTORES = 40                        # los dos primeros son siempre los jugadores
@@ -178,6 +188,7 @@ _ir_nivel: u8 = 255                 # al acabar este nivel, a cual se va (255: a
 al_zona: func(u8)                   # una funcion tuya: la llaman las zonas que dicen "avisa N", con ese numero
 _control_x: i16
 _control_y: i16
+_cajas_t: Caja[ACTORES]             # SOMA_1436_NEOGEO_ENCOGE: las cajas de los que estan encogidos
 _firme_x: i16[2]                    # donde piso cada uno por ultima vez: ahi vuelve
 _firme_y: i16[2]
 _jefe: ptr[Actor]                   # el que se ve, para su barra de vida
@@ -256,15 +267,71 @@ def _al_dia_(a: Actor):
     a.ka = a.anim
     a.kc = a.cuadro
     a.ke = a.espejo
-    d = p.cuadros[u16(p.anims[a.anim].desde + a.cuadro) * 2]
+    n = a.anim if p.anims[a.anim].n else 0
+    d = p.cuadros[u16(p.anims[n].desde + a.cuadro) * 2]
     a.casilla = u16(d) * p.cf
     c = p.cajas + d
+    if a.talla != 255: c = _caja_t(a, c)
     a.caja = c
     x: i16 = c.cx
     if a.espejo:                    # en espejo, tambien la caja
-        x = p.cols
-        x = (x << 4) - c.cx - c.cw
+        x = p.w
+        x = x - c.cx - c.cw
     a.ox = x
+
+# SOMA_1436_NEOGEO_ENCOGE: lo que mide un actor con la talla que tiene ahora, y donde empieza dentro de lo que mide entero. Lo dejan en _t_...
+_t_a: u16                           # de ancho, cada tira (1 a 16)
+_t_v: u16                           # de alto, de 256
+_t_x: i16
+_t_y: i16
+def _mide_t(a: Actor):
+    p = a.p
+    k: u16 = a.talla + 1
+    _t_a = max((((p.tam >> 8) + 1) * k + 128) >> 8, 1)
+    v: u16 = (p.tam & 255) + 1
+    v = max(v * k >> 8, 1)
+    if p.filas == 16: v = ((v - 1) | 15) + 1
+    _t_v = v
+    _t_x = i16(p.w - p.cols * _t_a) >> 1
+    _t_y = i16(p.h) - i16((p.filas * v + 15) >> 4)
+    if p.centro: _t_y >>= 1
+
+def _caja_t(a: Actor, c: Caja) -> ptr[Caja]:
+    i: u16 = a - &actores[0]
+    q = &_cajas_t[i]
+    _mide_t(a)
+    k: u16 = a.talla + 1
+    x: u16 = _t_x
+    y: u16 = _t_y
+    q.cx = x + (u16(c.cx) * k >> 8)
+    q.cy = y + (u16(c.cy) * k >> 8)
+    q.cw = max(u16(c.cw) * k >> 8, 1)
+    q.ch = max(u16(c.ch) * k >> 8, 1)
+    q.gx = x + (u16(c.gx) * k >> 8)
+    q.gy = y + (u16(c.gy) * k >> 8)
+    q.gw = u16(c.gw) * k >> 8
+    q.gh = u16(c.gh) * k >> 8
+    return q
+
+# Encoge un actor: 255 es su tamano y 128, la mitad. Se le puede dar donde se le ve; con las paredes y el suelo choca como entero
+def talla(a: Actor, n: u8):
+    if a.talla != n:
+        a.talla = n
+        a.ka = 255                  # hay que volver a sacar su caja
+
+def _efecto(a: Actor) -> bool:      # crecer al salir y latir. True: aun esta creciendo, y no hace nada mas
+    p = a.p
+    if a.efecto == 1:
+        n: u16 = a.talla + p.crece
+        if n >= 255:
+            n = 255
+            a.efecto = 2 if p.late_v else 0
+        talla(a, n)
+        return n < 255 and p.modo != C_BALA
+    g: u8 = cuadros * p.late_v + a.objeto * 40
+    n2: u16 = seno(g) + 256
+    talla(a, p.late + (n2 * (255 - p.late) >> 9))
+    return False
 
 @inline
 def _al_dia(a: Actor):
@@ -301,6 +368,8 @@ def _estrena(a: Actor, tipo: u8, x: i16, y: i16):
     a.paleta = p.paleta
     a.bala = p.dispara
     a.carga = 0
+    a.efecto = p.efecto
+    a.talla = 1 if p.efecto == 1 else 255
     a.ka = 255
     _al_dia(a)
     a.bando = _BANDO[p.modo]
@@ -350,8 +419,8 @@ def _golpea(a: Actor, b: Actor) -> bool:                                # donde 
     q = b.caja
     x: i16 = c.gx                                                       # con signo: una caja de golpe puede salirse del dibujo
     if a.espejo:
-        x = a.p.cols
-        x = (x << 4) - c.gx - c.gw
+        x = a.p.w
+        x = x - c.gx - c.gw
     x += int(a.x)
     bx = int(b.x) + b.ox
     if x >= bx + q.cw or bx >= x + c.gw: return False
@@ -387,7 +456,7 @@ def hiere(a: Actor, dano: u8, quien: u8 = 0):       # quien: el jugador que se l
         suma_puntos(p.puntos, quien)
         if p.suelta != 255:
             q = &PERSONAJES[p.suelta]
-            b = crea(p.suelta, int(a.x) + (p.cols - q.cols) * 8, int(a.y) + (p.filas - q.filas) * 16)
+            b = crea(p.suelta, int(a.x) + (i16(p.w - q.w) >> 1), int(a.y) + p.h - q.h)
             if b: b.bando = _BANDO[q.modo]
     a.vx = 0
     a.t = 0
@@ -399,13 +468,14 @@ def hiere(a: Actor, dano: u8, quien: u8 = 0):       # quien: el jugador que se l
             a.vy = -5
     else:
         a.anim = A_MUERE
-        a.t = 1000
+        a.cuadro = 0
+        a.t = 0 if p.encoge else 1000                                   # SOMA_1436: si se encoge, que se vea
 
 def dispara(a: Actor, vx: fix, vy: fix):
     p = a.p
     if a.bala == 255:
         return
-    x = int(a.x) + (p.cols * 16 - p.gx - p.gw if a.espejo else p.gx)
+    x = int(a.x) + (p.w - p.gx - p.gw if a.espejo else p.gx)
     b = crea(a.bala, x, int(a.y) + p.gy)
     if b:
         b.vx = vx
@@ -514,9 +584,9 @@ def _nave(a: Actor):
     a.x += a.vx + _avance
     a.y += a.vy
     a.x = max(a.x, fix(cam_x + 4))
-    a.x = min(a.x, fix(cam_x + 316 - p.cols * 16))
+    a.x = min(a.x, fix(cam_x + 316 - p.w))
     a.y = max(a.y, fix(cam_y + 16))
-    a.y = min(a.y, fix(cam_y + 220 - p.filas * 16))
+    a.y = min(a.y, fix(cam_y + 220 - p.h))
     anima(a, A_SALTA if m & ARRIBA else A_CAE if m & ABAJO else A_QUIETO)
     if a.espera: a.espera -= 1
     if m & (BOTON_A | BOTON_B) and not a.espera:
@@ -751,8 +821,8 @@ def _toca(a: Actor, j: Actor, i: u8):
                 if p.s_muere: suena(p.s_muere)
                 anima(a, A_OTRA)
                 _hay_control = 1
-                _control_x = int(a.x) + p.cols * 8 - j.p.cols * 8
-                _control_y = int(a.y) + p.filas * 16 - j.p.filas * 16
+                _control_x = int(a.x) + (p.w >> 1) - (j.p.w >> 1)
+                _control_y = int(a.y) + p.h - j.p.h
             return
         case C_PUERTA:
             if not llaves:
@@ -768,7 +838,12 @@ def _toca(a: Actor, j: Actor, i: u8):
         case C_META: _resultado = 1
     if p.s_muere: suena(p.s_muere)
     suma_puntos(p.puntos, i)
-    if p.modo != C_META: quita(a)
+    if p.modo == C_META: return
+    if p.encoge:                    # SOMA_1436: ya no se puede coger, y se va encogiendo
+        a.anim = A_MUERE
+        a.cuadro = 0
+        a.t = 0
+    else: quita(a)
 
 def _bala(a: Actor):
     a.t += 1
@@ -777,7 +852,7 @@ def _bala(a: Actor):
     p = a.p
     x = int(a.x)
     y = int(a.y)
-    if x < cam_x - 32 or x > cam_x + 340 or y < cam_y - 32 or y > cam_y + 240 or que_hay(x + p.cols * 8, y + p.filas * 8) == T_SOLIDO:
+    if x < cam_x - 32 or x > cam_x + 340 or y < cam_y - 32 or y > cam_y + 240 or que_hay(x + (p.w >> 1), y + (p.h >> 1)) == T_SOLIDO:
         a.vivo = 0
         return
     if a.bando:
@@ -824,9 +899,12 @@ def _pinta_actor(a: Actor):
         if p.ptiles:                                                    # de varias paletas: cada casilla dice la suya
             _pinta_tabla = p.ptiles
             _pinta_base = p.imagen
-            pinta(p.imagen + a.casilla, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
-            _pinta_tabla = None
+        if a.talla != 255:                                              # SOMA_1436_NEOGEO_ENCOGE
+            _mide_t(a)
+            pinta_encogido(p.imagen + a.casilla, int(a.x) - cam_x + _t_x, y + _t_y, p.cols, p.filas, a.paleta, a.espejo, (_t_a - 1) << 8 | (_t_v - 1))
+        elif p.tam != 0x0FFF: pinta_encogido(p.imagen + a.casilla, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo, p.tam)
         else: pinta(p.imagen + a.casilla, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
+        if p.ptiles: _pinta_tabla = None
 
 def _salen():                       # los objetos del nivel aparecen al acercarse, y se guardan al alejarse
     n = nivel.nobjetos
@@ -839,7 +917,8 @@ def _salen():                       # los objetos del nivel aparecen al acercars
             if d > -96 and d < 368:
                 d = o.y - cam_y                                         # y a lo alto: un nivel que sube puede tener muchas cosas (SOMA_1420)
                 if d > -144 and d < 320:
-                    a = crea(o.tipo, o.x, o.y)
+                    q = &PERSONAJES[o.tipo]
+                    a = crea(o.tipo, o.x + q.ex, o.y + q.ey)
                     if not a: return                                    # no cabe nadie mas
                     a.objeto = i
                     e[0] = 1
@@ -969,6 +1048,7 @@ def _un_cuadro():
         _pasa_cuadro(a)
         if a.anim == A_MUERE:
             a.t += 1
+            if a.p.encoge and a.t <= 24: talla(a, 255 - a.t * 10)       # SOMA_1436_NEOGEO_ENCOGE
             if a.bando == 0:
                 a.vy += GRAVEDAD
                 a.y += a.vy
@@ -977,6 +1057,7 @@ def _un_cuadro():
                 if a.p.modo == C_JEFE: _resultado = 1
                 quita(a)
             continue
+        if a.efecto and _efecto(a): continue                            # aun esta creciendo
         m = a.p.modo
         if m == C_JUGADOR: _jugador(a)
         elif m == C_NAVE: _nave(a)
@@ -1020,8 +1101,8 @@ def _camara():
         for i in range(JUGADORES):  # si son dos, el centro de los dos
             if a.vivo and a.anim != A_MUERE:
                 n_ += 1
-                x += int(a.x) + a.p.cols * 8
-                y += int(a.y) + a.p.filas * 8
+                x += int(a.x) + (a.p.w >> 1)
+                y += int(a.y) + (a.p.h >> 1)
             a += 1
         if n_:
             if n_ > 1:
@@ -1048,7 +1129,7 @@ def _zona_pasa(z: Zona, j: Actor):
             if z.a: musica(z.a)
             else: calla()
         case Z_SONIDO: suena(z.a)
-        case Z_APARECE: crea(z.a, z.px, z.py)
+        case Z_APARECE: crea(z.a, z.px + PERSONAJES[z.a].ex, z.py + PERSONAJES[z.a].ey)
         case Z_CAMARA: _cam_quieta = z.a
         case Z_NIVEL:
             _ir_nivel = z.a
@@ -1064,8 +1145,8 @@ def _zona_pasa(z: Zona, j: Actor):
         case Z_DANO: hiere(j, z.a)
         case Z_GUARDA:
             _hay_control = 1
-            _control_x = z.x + (z.w >> 1) - j.p.cols * 8
-            _control_y = z.y + z.h - j.p.filas * 16
+            _control_x = z.x + (z.w >> 1) - (j.p.w >> 1)
+            _control_y = z.y + z.h - j.p.h
         case Z_AVISA:
             if al_zona: al_zona(z.a)
 
@@ -1134,8 +1215,8 @@ def _pon_nivel(i: u16):
         if PERSONAJES[o.tipo].modo <= C_NAVE:
             if _tipo_jug == 255:
                 _tipo_jug = o.tipo
-                _nivel_x = o.x
-                _nivel_y = o.y
+                _nivel_x = o.x + PERSONAJES[o.tipo].ex
+                _nivel_y = o.y + PERSONAJES[o.tipo].ey
             _estado[k] = 2
         o += 1
     if _hay_control:

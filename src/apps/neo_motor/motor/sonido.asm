@@ -68,6 +68,7 @@ z_inicio:
         ld      hl,z_cola
         ld      (z_llega),hl
         ld      (z_toca_),hl
+z_empieza:
         call    z_calla
         ld      d,$26                   ; el temporizador B: 116 pasos de 144 millonesimas
         ld      e,140
@@ -77,6 +78,16 @@ z_inicio:
         call    z_a
         out     ($08),a                 ; ya se pueden recibir ordenes
         ei
+        jr      z_bucle
+; SOMA_1436_NEOGEO_ENCOGE: la orden 3, empezar de cero. Tarda mas de un cuadro, y mientras pueden llegar otras (la musica del titulo): la cola no se toca
+z_de_cero:
+        ld      sp,$FFFC
+        ld      hl,z_falta
+        ld      de,z_falta+1
+        ld      bc,$07C0
+        ld      (hl),0
+        ldir
+        jr      z_empieza
 z_bucle:
         ld      hl,(z_toca_)
         ld      a,(z_llega)
@@ -109,7 +120,7 @@ z_ordena:
         jr      nz,z_dato
         ld      a,c
         cp      3
-        jp      z,z_inicio
+        jp      z,z_de_cero
         cp      1
         jp      z,z_calla
         cp      4

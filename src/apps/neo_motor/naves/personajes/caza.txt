@@ -13,3 +13,4 @@ suena muere: estallido
 anim quieto: 0*4 1*4
 anim anda: 0*4 1*4
 anim muere: 1*12
+encoge: si

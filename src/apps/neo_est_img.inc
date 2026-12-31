@@ -92,7 +92,7 @@ static const char *const ATAQUES_QUE[] = { "como le es natural", "hacia el jugad
 static const char *const ANIMS[] = { "quieto", "anda", "salta", "cae", "ataca", "herido", "muere", "otra", 0 };
 static const char *const ANIMS_QUE[] = { "Quieto", "Anda", "Salta", "Cae", "Ataca", "Herido", "Muere", "Otra", 0 };
 struct paso { uint8_t d, t; };
-struct persj { char img[96]; int fw, fh, modo; struct paso p[8][48]; int np[8], una[8]; int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ };
+struct persj { char img[96]; int fw, fh, modo; struct paso p[8][48]; int np[8], una[8]; int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ int tam, crece, encoge, late, late_n; /* SOMA_1436_NEOGEO_ENCOGE */ };
 static struct persj g_pj; static char g_pj_n[32]; static uint32_t g_pj_ver;
 static int cual(const char *const *L, const char *q) { for (int i = 0; L[i]; i++) if (igual(L[i], q)) return i; return -1; }
 static void ruta_de(char *o, uint32_t cap, const char *dir, const char *n) { cpy(o, dir, cap); cat(o, "/", cap); cat(o, n, cap); cat(o, ".txt", cap); }
@@ -105,6 +105,7 @@ static struct persj *pers_lee(const char *n)
     dt_de(t, "imagen", p->img, sizeof p->img); p->fw = p->fh = 32; if (dt_de(t, "cuadro", b, sizeof b)) { const char *q = b; int a, c; if (entero(&q, &a) && *q == 'x' && (q++, entero(&q, &c)) && a >= 16 && c >= 16 && a <= 256 && c <= 256) { p->fw = a; p->fh = c; } }
     if (dt_de(t, "comportamiento#0", b, sizeof b)) p->modo = cual(MODOS, b);
     if (p->modo < 0 || !b[0]) p->modo = 14;
+    p->tam = p->late = 100; p->late_n = 40; { static const char *const K[] = { "tamano", "crece", "late", "late_cada" }; int *const O[] = { &p->tam, &p->crece, &p->late, &p->late_n }; static const uint8_t MI[] = { 5, 0, 5, 4 }, MX[] = { 100, 250, 100, 250 }; for (int i = 0; i < 4; i++) if (dt_de(t, K[i], b, sizeof b)) { const char *q = b; int v; if (entero(&q, &v) && v >= MI[i] && v <= MX[i]) *O[i] = v; } if (dt_de(t, "encoge", b, sizeof b)) p->encoge = b[0] == 's' || b[0] == '1'; }
     cuatro(t, "cuerpo", p->c, &p->hayc); cuatro(t, "golpe", p->g, &p->hayg);
     if (!p->hayc) { p->c[0] = p->fw / 8; p->c[1] = p->fh / 8; p->c[2] = p->fw - p->fw / 4; p->c[3] = p->fh - p->fh / 8; for (int i = 0; i < 4; i++) if (p->c[i] > 127) p->c[i] = 127; }
     if (!p->hayg) { p->g[0] = p->fw - 16 > 127 ? 127 : p->fw - 16; p->g[1] = p->fh / 3; p->g[2] = p->g[3] = 0; }
@@ -119,6 +120,17 @@ static struct persj *pers_lee(const char *n)
         if (*l) l++;
     }
     return p;
+}
+/* SOMA_1436_NEOGEO_ENCOGE: lo que mide en la pantalla con esa talla (de 255, encima de su tamano) y donde queda dentro de su cuadro. Como en neo_dat.c y en motor/juego.ns */
+static void pers_mide(const struct persj *p, int talla, int *ex, int *ey, int *w, int *h)
+{
+    int a = (p->tam * 16 + 50) / 100, v = (p->tam * 256 + 50) / 100, m = p->modo; if (a < 1) a = 1;
+    if (p->fh == 256) v = ((v - 1) | 15) + 1;
+    int W = p->fw * a / 16, H = (p->fh * v + 255) / 256; *ex = (p->fw - W) / 2; *ey = p->fh - H; *w = W; *h = H; if (talla >= 255) return;
+    a = (a * (talla + 1) + 128) >> 8; if (a < 1) a = 1;
+    v = v * (talla + 1) >> 8; if (v < 1) v = 1;
+    if (p->fh == 256) v = ((v - 1) | 15) + 1;
+    *w = p->fw * a / 16; *h = (p->fh * v + 255) / 256; int cen = m == 1 || m == 4 || m == 6 || m == 7 || m == 19 || (m >= 8 && m <= 10) || m == 20 || m == 21; *ex += (W - *w) / 2; *ey += cen ? (H - *h) / 2 : H - *h;
 }
 static void cuadro_xy(const struct persj *p, const struct img *m, int k, int *x, int *y) { int nx = m->w / p->fw; if (nx < 1) nx = 1; *x = k % nx * p->fw; *y = k / nx * p->fh; }
 static int paso_de(const struct persj *p, int a, uint64_t t)              /* que paso toca al cabo de t cuadros */

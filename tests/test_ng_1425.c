@@ -31,7 +31,7 @@ int main(void)
     arco(); png("graficos/arco.png", arco_px, 64, 32); pon("personajes/arco.txt", "imagen: graficos/arco.png\ncuadro: 32x32\ncomportamiento: decorado\nanim quieto: 0*30 1*30\n");
     snprintf(b, sizeof b, PROY, "arco"); pon("proyecto.txt", b); pon("personajes/heroe.txt", HEROE); nivel("objeto heroe 32 160\nobjeto arco 96 96\n");
     CK(hace(), "con el arco: %s", err_); CK(strstr(inf(), "arco.png tiene 40 colores: usa 4 paletas") != 0, "lo dice el informe: %s", strstr(inf(), "arco") ? strstr(inf(), "arco") : inf());
-    cua(300, 0); TAM = l_(sim_("_robot_tam"), 2); ACT = sim_("actores"); CK(TAM == 50, "un actor ocupa %u", TAM); uint32_t a = actor(1); CK(a != 0, "el arco esta"); if (!a || TAM != 50) return 1; CK(l_(sim_("perdidos"), 2) < 3, "sin perder cuadros");
+    cua(300, 0); TAM = l_(sim_("_robot_tam"), 2); ACT = sim_("actores"); CK(TAM == 52, "un actor ocupa %u", TAM); uint32_t a = actor(1); CK(a != 0, "el arco esta"); if (!a || TAM != 52) return 1; CK(l_(sim_("perdidos"), 2) < 3, "sin perder cuadros");
     { int cam = (int16_t)l_(sim_("cam_x"), 2), cy = (int16_t)l_(sim_("cam_y"), 2), mal = 0, hay = 0; uint32_t ve[40], de[40]; int nv = 0;
       while (l_(a + 4, 1) != 0 || l_(a + 5, 1) < 3) cua(1, 0);              /* en su primer dibujo */
       for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { uint32_t s = arco_px[y * 64 + x], p = N->pantalla[(96 - cy + y) * 320 + 96 - cam + x] & 0xFFFFFF; if (s == MAG) continue; hay++; int k = 0; while (k < nv && de[k] != s) k++; if (k == nv) { if (nv < 40) { de[nv] = s; ve[nv++] = p; } } else if (ve[k] != p) mal++; }
