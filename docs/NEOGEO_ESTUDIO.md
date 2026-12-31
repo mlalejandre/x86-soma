@@ -198,6 +198,9 @@ que la ha cambiado. Sirve para lo que más cuesta encontrar: quién me está toc
 - **Capa fija**: las letras del marcador y de los textos.
 - **Casillas**: los gráficos del cartucho, con la paleta que se elija.
 
+Todo esto se puede hacer también desde la Terminal, con el estudio abierto: `megadrive neogeo depura para codigo/principal.ns:12`, `depura paso`,
+`depura vigila cuadros`, `depura lee cuadros`... `megadrive neogeo depura ayuda` las dice todas.
+
 Medir frena un poco el emulador. Solo se mide con esas páginas a la vista, con alguna parada puesta o con una variable vigilada.
 
 ## Paso a paso

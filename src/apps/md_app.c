@@ -1699,11 +1699,19 @@ char g_fm_abierta[200];                                                  /* las 
 static void abre_archivos(const char *d) { cpy(g_fm_abierta, d, sizeof g_fm_abierta); }
 static char g_est_abierto[96];
 static void abre_estudio(const char *p) { cpy(g_est_abierto, p && p[0] ? p : "-", sizeof g_est_abierto); }   /* SOMA_1411_NEOGEO_ESTUDIO */
+static const char *est_depura(const char *o) { (void)o; return 0; }
 #else
 void gui_open_file_manager(const char *folder);
 static void abre_archivos(const char *d) { gui_open_file_manager(d); }
 extern void gui_open_neoest(const char *proyecto);
 static void abre_estudio(const char *p) { gui_open_neoest(p); }              /* SOMA_1411_NEOGEO_ESTUDIO */
+extern void neo_est_depura(const char *orden);
+extern const char *neo_est_depura_dice(void);
+static const char *est_depura(const char *o)                             /* SOMA_1429_NEOGEO_ORDENES: la contesta la ventana, en su turno */
+{
+    neo_est_depura(o); const char *s = 0; for (int i = 0; i < 150 && !(s = neo_est_depura_dice()); i++) thread_sleep(20);
+    return s;
+}
 #endif
 
 /* ---------------------------------------------------------------- la ventana */

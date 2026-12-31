@@ -17,6 +17,9 @@ int  neo_est_clip_op(int op);
 int  neo_est_ocupada(void);               /* esta montando (borde vivo) */
 int  neo_est_jugando(void);               /* el juego esta en marcha en esta ventana (hay que esperar al retrazado) */
 void neo_est_abre(const char *proyecto);  /* por su carpeta en neogeo/; 0 o "": la pantalla de inicio */
+/* SOMA_1429_NEOGEO_ORDENES: el depurador, desde la Terminal. La orden la hace la ventana en su turno; lo que contesta, en neo_est_depura_dice (0: aun no) */
+void neo_est_depura(const char *orden);
+const char *neo_est_depura_dice(void);
 void neo_est_cierra(void);                /* se ha cerrado la ventana */
 void neo_est_fuera(void);                 /* la ventana ya no esta delante: guarda lo que falte y para el juego */
 #endif

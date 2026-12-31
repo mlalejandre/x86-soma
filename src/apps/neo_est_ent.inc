@@ -247,6 +247,7 @@ static int est_tick(void)
     if (hay_proy() && !g_dlg.si) { if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, NGD_SIGUE, 0, 0); else accion(A_PAUSA, 0, 0, 0); } if (recien_(0x41)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, keyboard_ctrl_held() ? NGD_INSTR : keyboard_shift_held() ? NGD_LINEA : NGD_SOBRE, 0, 0); else accion(A_PASO, 0, 0, 0); }   /* SOMA_1426_NEOGEO_PASOS: parado en una linea, F6 sigue y F7 va paso a paso */ if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
     static struct nj_res r; int e = nj_trabajo(&pct, &r); if (e && pct != g_pct) { g_pct = pct; g_ver++; }
     if (e == 2) { if (r.op == 3) { g_creando = 0; if (r.r) avisa_(r.err[0] ? r.err : "No se pudo crear.", "", 1); else { char n[96]; cpy(n, g_nombre, sizeof n); if (abre_proy(n)) avisa("Ya funciona. Pulsa Jugar."); } } else if (g_monta) monta_acaba(&r); g_ver++; }
+    if (__atomic_load_n(&g_dep_ped_hay, __ATOMIC_ACQUIRE) && !g_monta) { g_dep_ped_hay = 0; dep_orden(); }   /* SOMA_1429_NEOGEO_ORDENES */
     if (hay_proy()) {
         dep_tick(); ia_tick(); pru_mira(); son_tick(); if (g_toca && g_pest == PE_SON && !(g_j.seq & 1)) g_ver++;
         vuelca(0);

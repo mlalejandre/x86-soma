@@ -4,6 +4,7 @@
  *   megadrive neogeo juega [nombre]      lo monta y lo abre (sin nombre, el ultimo)
  *   megadrive neogeo monta [nombre]      solo lo monta;  exporta: y ademas, un archivo por chip
  *   megadrive neogeo estudio [nombre]    lo abre en la ventana del estudio (SOMA_1411: neo_est.c)
+ *   megadrive neogeo depura [orden]      SOMA_1429_NEOGEO_ORDENES: el depurador del estudio, desde aqui (juega, para archivo:linea, paso, sigue, vigila, lee)
  *   megadrive neogeo informe [nombre]    lo que ocupa;  proyectos: los que hay */
 #define PY_BASE "/usuario/neogeo"
 static char g_py_ultimo[96];
@@ -51,6 +52,11 @@ static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
         if (n[0] && vfs_size(d) < 0) { put(out, max, pp, "No hay ning\303\272n proyecto que se llame "); put(out, max, pp, n); put(out, max, pp, ". megadrive neogeo proyectos: los que hay.\n"); return 1; }
         if (n[0]) cpy(g_py_ultimo, n, sizeof g_py_ultimo);
         abre_estudio(n); put(out, max, pp, n[0] ? "Abierto en el estudio.\n" : "El estudio de juegos de Neo Geo est\303\241 abierto.\n"); return 1;
+    }
+    else if ((r = palabra(args, "depura"))) {                              /* SOMA_1429_NEOGEO_ORDENES */
+        if (iguales(r, "ayuda")) { put(out, max, pp, "megadrive neogeo depura: donde esta parado el juego del estudio, y sus registros.\n  juega\n  para <archivo>:<l\303\255nea>   pararse ah\303\255; otra vez, dejar de hacerlo\n  paso [entra|sale|instruccion]   la l\303\255nea siguiente\n  sigue   hasta la pr\303\263xima parada\n  vigila [variable]   pararse cuando cambie; sin nombre, dejar de hacerlo\n  lee <variable>\n"); return 1; }
+        const char *s = est_depura(r);
+        put(out, max, pp, s ? s : "El estudio no contesta: tiene que estar abierto y a la vista (megadrive neogeo estudio <nombre>).\n"); return 1;
     }
     else if (palabra(args, "proyectos")) {
         const char *b = py_base(); int tot = 0, k = 0;

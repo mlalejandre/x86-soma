@@ -78,6 +78,57 @@ static int dep_botones(int x, int y, int h)                               /* los
     return x - x0;
 }
 static void dep_otra(void) { g_dep_on = 0; g_vneo_ver++; }                              /* hay otro cartucho puesto: se vuelve a pedir */
+/* SOMA_1429_NEOGEO_ORDENES: lo mismo desde la Terminal (megadrive neogeo depura ...). La orden se deja apuntada y la hace la ventana en su turno; el informe se
+ * escribe en g_dep_inf y se lee cuando esta entero */
+static char g_dep_ped[120], g_dep_inf[900]; static volatile int g_dep_ped_hay, g_dep_inf_v, g_dep_cont;
+static const char *dep_tipo(const char *n)                                /* el tipo de una variable suelta: "v cuadros u16" */
+{
+    struct fich *f = fi("salida/variables.txt"); static char t[32]; if (!f) return 0; uint32_t k = sl(n);
+    for (const char *p = (const char *)f->d; *p; ) { if (p[0] == 'v' && p[1] == ' ' && empieza(p + 2, n) && p[2 + k] == ' ') { p += 3 + k; uint32_t i = 0; while (*p && *p != '\n' && i + 1 < sizeof t) t[i++] = *p++; t[i] = 0; return t; } while (*p && *p != '\n') p++; if (*p) p++; }
+    return 0;
+}
+static int dep_suelta(const char *t) { for (const char *p = t; *p; p++) if (*p == '[' && !empieza(t, "ptr[")) return 0; return empieza(t, "u8") || empieza(t, "i8") || empieza(t, "u16") || empieza(t, "i16") || empieza(t, "u32") || empieza(t, "i32") || empieza(t, "fix") || empieza(t, "bool") || empieza(t, "ptr["); }
+static void dep_ins(char *o, uint32_t cap);
+static void dep_informe(const char *mas)
+{
+    char *o = g_dep_inf; const uint32_t cap = sizeof g_dep_inf; __atomic_store_n(&g_dep_inf_v, 0, __ATOMIC_RELEASE); o[0] = 0;
+    if (mas && mas[0]) { cat(o, mas, cap); cat(o, "\n", cap); }
+    cat(o, !g_j.jugando ? "No se est\303\241 jugando a nada en el estudio.\n" : !g_dep_foto ? g_j.pausa ? "En pausa.\n" : "En marcha.\n" : "", cap);
+    if (g_dep_foto && g_j.jugando) {
+        uint32_t pc = g_df.por == NGD_POR_CAMBIO ? g_df.antes : g_df.pc; int ti = dep_trozo(pc);
+        cat(o, "Parado (", cap); num(o, cap, g_dep_cont); cat(o, ") ", cap); cat(o, g_df.por == NGD_POR_CAMBIO ? "porque ha cambiado " : g_df.por == NGD_POR_PASO ? "tras un paso" : "en una parada", cap);
+        if (g_df.por == NGD_POR_CAMBIO) { char v[40]; cat(o, g_vig_n, cap); cat(o, ": ", cap); dep_val(v, sizeof v, g_vig_t, g_df.v_antes); cat(o, v, cap); cat(o, " -> ", cap); dep_val(v, sizeof v, g_vig_t, g_df.v_ahora); cat(o, v, cap); }
+        cat(o, "\n  sitio: ", cap); if (ti >= 0) { cat(o, g_ta[g_tr[ti].a], cap); cat(o, ":", cap); num(o, cap, g_tr[ti].l); int m = -1; for (int i = 0; i < g_nfd; i++) if (g_fd[i].d <= pc && pc < g_fd[i].fin) m = i; if (m >= 0) { cat(o, "  en ", cap); cat(o, g_fd[m].n, cap); } } else cat(o, "fuera del programa", cap);
+        cat(o, "\n  instrucci\303\263n: ", cap); { char t[120]; dep_ins(t, sizeof t); cat(o, t, cap); }
+        cat(o, "\n  cuadro ", cap); num(o, cap, g_j.cuadro); cat(o, ", instrucci\303\263n ", cap); num(o, cap, g_df.cuenta); cat(o, " del cuadro\n ", cap);
+        for (int i = 0; i < 16; i++) { char n[4] = { ' ', i < 8 ? 'D' : 'A', (char)('0' + (i & 7)), 0 }; cat(o, n, cap); cat(o, "=", cap); hex(o, cap, i < 8 ? g_df.d[i] : g_df.a[i - 8], 8); if (i == 7) cat(o, "\n ", cap); }
+        cat(o, "  SR=", cap); hex(o, cap, g_df.sr, 4); cat(o, "\n", cap);
+    }
+    __atomic_store_n(&g_dep_inf_v, 1, __ATOMIC_RELEASE);
+}
+static void accion(int a, int v, int mx, int my);
+static void dep_paso(int modo);
+static void dep_para(const char *r, int l);
+static uint32_t dep_ram(uint32_t d, int n);
+static void dep_orden(void)
+{
+    char *p = g_dep_ped, m[200]; m[0] = 0; char q[12]; uint32_t k = 0; while (*p && *p != ' ' && k + 1 < sizeof q) q[k++] = *p++; q[k] = 0; while (*p == ' ') p++;
+    if (!hay_proy()) cat(m, "No hay ning\303\272n proyecto abierto en el estudio.", sizeof m);
+    else if (igual(q, "para")) { char *c = p; while (*c && *c != ':') c++; int l = 0; const char *z = c + 1; if (*c != ':' || !entero(&z, &l) || l < 1) cat(m, "Va con el archivo y la l\303\255nea: para codigo/principal.ns:12", sizeof m); else { *c = 0; int n = g_npar; dep_para(p, l); cat(m, g_npar > n ? "Se parar\303\241 ah\303\255." : g_npar < n ? "Ya no se para ah\303\255." : g_msg, sizeof m); } }
+    else if (igual(q, "paso")) { int modo = igual(p, "entra") ? NGD_LINEA : igual(p, "sale") ? NGD_SALE : igual(p, "instruccion") ? NGD_INSTR : NGD_SOBRE; if (!g_j.jugando) cat(m, "Primero hay que jugar.", sizeof m); else dep_paso(modo); }
+    else if (igual(q, "sigue")) { if (!g_j.jugando) cat(m, "Primero hay que jugar.", sizeof m); else dep_paso(NGD_SIGUE); }
+    else if (igual(q, "juega")) accion(A_JUGAR, 0, 0, 0);
+    else if (igual(q, "vigila") || igual(q, "lee")) {
+        const char *t = dep_tipo(p); uint32_t d = t ? dep_base(p) : 0;
+        if (q[0] == 'v' && !*p) { g_vig_n[0] = 0; nj_vigila(0, 0); dep_pide(); cat(m, "Ya no se vigila nada.", sizeof m); }
+        else if (!t || !d || !dep_suelta(t)) { cat(m, "No hay ninguna variable suelta que se llame ", sizeof m); cat(m, p, sizeof m); }
+        else if (q[0] == 'l') { char v[40]; dep_val(v, sizeof v, t, dep_ram(d, dep_tam(t))); cat(m, p, sizeof m); cat(m, " = ", sizeof m); cat(m, v, sizeof m); }
+        else { cpy(g_vig_n, p, sizeof g_vig_n); cpy(g_vig_t, t, sizeof g_vig_t); g_vig_d = g_vig_base = d; nj_vigila(d, dep_tam(t)); dep_pide(); cat(m, "Se parar\303\241 cuando cambie ", sizeof m); cat(m, p, sizeof m); }
+    } else if (q[0]) cat(m, "No entiendo esa orden.", sizeof m);
+    g_ver++; dep_informe(m);
+}
+void neo_est_depura(const char *o) { __atomic_store_n(&g_dep_inf_v, 0, __ATOMIC_RELEASE); cpy(g_dep_ped, o ? o : "", sizeof g_dep_ped); __atomic_store_n(&g_dep_ped_hay, 1, __ATOMIC_RELEASE); }
+const char *neo_est_depura_dice(void) { return __atomic_load_n(&g_dep_inf_v, __ATOMIC_ACQUIRE) ? g_dep_inf : 0; }
 static void dep_tick(void)
 {
     static int tenia; int q = dep_quiere(); if (q != tenia || (q && !g_dep_on && g_j.jugando && !g_monta && !g_j.cargando)) { tenia = q; dep_pide(); }
@@ -92,7 +143,7 @@ static void dep_tick(void)
         /* SOMA_1426_NEOGEO_PASOS: por un punto, por un paso o porque ha cambiado la variable vigilada (entonces se ensena quien la cambio) */
         uint32_t pc = g_df.por == NGD_POR_CAMBIO ? g_df.antes : g_df.pc; int ti = dep_trozo(pc), a = ti >= 0 ? g_tr[ti].a : -1, l = ti >= 0 ? g_tr[ti].l : 0;
         if (g_df.por == NGD_POR_PASO && (g_dep_modo == NGD_SOBRE || g_dep_modo == NGD_LINEA) && a >= 0 && a == g_dep_a0 && l == g_dep_l0 && g_dep_rep < 40) { g_dep_rep++; g_dep_t = ahora(); nj_paso(g_dep_modo); return; }   /* una linea puede tener varios trozos */
-        int era = g_dep_modo; g_dep_modo = 0; g_dep_foto = 1; g_foco_juego = 0; g_grande = 0;
+        int era = g_dep_modo; g_dep_modo = 0; g_dep_foto = 1; g_dep_cont++; g_foco_juego = 0; g_grande = 0;
         if (a >= 0) {
             char r[64]; cpy(r, g_ta[a], sizeof r); char t[200]; t[0] = 0;
             if (g_df.por == NGD_POR_CAMBIO) { char v0[40], v1[40]; dep_val(v0, sizeof v0, g_vig_t, g_df.v_antes); dep_val(v1, sizeof v1, g_vig_t, g_df.v_ahora); cat(t, g_vig_n, sizeof t); cat(t, " ha pasado de ", sizeof t); cat(t, v0, sizeof t); cat(t, " a ", sizeof t); cat(t, v1, sizeof t); cat(t, ": lo ha hecho ", sizeof t); cat(t, r, sizeof t); cat(t, ", l\303\255nea ", sizeof t); num(t, sizeof t, l); cat(t, ".", sizeof t); }
