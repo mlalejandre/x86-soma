@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1605_LATIDO_TRANSLUCIDO -->
+### Con ventanas translúcidas, el escritorio quieto deja de trabajar (1605)
+
+- Con cualquier transparencia, el latido que solo mueve el orbe de la barra recomponía el escritorio entero treinta veces por segundo. Ahora recompone solo el botón de SOMA, como con las ventanas opacas.
+- En QEMU, con cinco ventanas translúcidas quietas, el escritorio pasa de ocupar el 60 % de un núcleo al 6 %. La pantalla es la misma punto a punto.
+- `escritorio zona orbe on|off`, `escritorio zona comprueba off` y `escritorio banco lleva X Y` (mueve la ventana de delante, para las pruebas).
+- Ver [docs/PARCHE_1605_LATIDO_TRANSLUCIDO.md](docs/PARCHE_1605_LATIDO_TRANSLUCIDO.md).
+
 <!-- SOMA_1604_PUNTERO -->
 ### Puntero por hardware (1604)
 

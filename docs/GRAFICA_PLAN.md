@@ -121,3 +121,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | D. QEMU, tarjeta Bochs: cambio de búfer | [1602](PARCHE_1602_CAMBIO_BUFER.md) | Hecho y probado en QEMU |
 | B y D. Salida propia con envío por zonas; controlador virtio-gpu | [1603](PARCHE_1603_VIRTIO_GPU.md) | Hecho y probado en QEMU |
 | B y D. Puntero por hardware; el de virtio-gpu | [1604](PARCHE_1604_PUNTERO.md) | Hecho y probado en QEMU. La fase D queda completa; de la B faltan las capacidades de la Intel (fase E) |
+| C. Con transparencia, el latido del orbe recompone solo su botón | [1605](PARCHE_1605_LATIDO_TRANSLUCIDO.md) | Hecho y probado en QEMU. Sigue el reloj de fotogramas |

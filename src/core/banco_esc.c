@@ -217,11 +217,49 @@ static void corre(void *arg)
 }
 
 /* la orden: 0 = en marcha; si no, por que no. El texto va a out (y a la consola) */
+/* SOMA_1605_LATIDO_TRANSLUCIDO: escritorio banco lleva X Y. Coge la ventana de delante por la barra del titulo y la lleva, como con
+ * el raton, hasta que su esquina este en (X, Y) (o hasta donde el escritorio la deje). Para las pruebas que necesitan una ventana en
+ * un sitio (debajo de la barra, encima de otra): no hay otra orden que mueva una ventana. Dice donde ha quedado. */
+static const char *tras_palabra(const char *q) { while (*q && *q != ' ') q++; return q; }
+static int lleva(const char *q, char *o, uint32_t cap)
+{
+    int32_t v[2] = { 0, 0 }, r[5] = { 0, 0, 0, 0, 0 }, f[5];
+    for (int i = 0; i < 2; i++) { while (*q == ' ') q++; while (*q >= '0' && *q <= '9' && v[i] < 100000) v[i] = v[i] * 10 + (*q++ - '0'); }
+    if (!gui_banco_listo() || !gui_banco_frente(r)) return -1;
+    const int32_t x0 = r[0] + r[2] / 2, y0 = r[1] + gui_banco_titulo_alto() / 2, dx = v[0] - r[0], dy = v[1] - r[1];
+    gui_banco_raton(x0, y0, 0, 0); gui_despierta(); thread_sleep(60);
+    gui_banco_raton(x0, y0, 1, 0); gui_despierta(); thread_sleep(60);
+    for (int k = 1; k <= 30; k++) { gui_banco_raton(x0 + dx * k / 30, y0 + dy * k / 30, 1, 0); gui_despierta(); thread_sleep(BQ_PASO_MS); }
+    thread_sleep(80);
+    gui_banco_raton(x0 + dx, y0 + dy, 0, 0); gui_despierta(); thread_sleep(250);
+    for (int i = 0; i < 5; i++) f[i] = r[i];
+    (void)gui_banco_frente(f);
+    uint32_t p = 0; char *e = o;
+    const char *t = "escritorio banco lleva: la ventana de delante queda en ";
+    while (*t && p + 1u < cap) e[p++] = *t++;
+    for (int i = 0; i < 4; i++) {
+        char b[12]; int n = 0; uint32_t u = (uint32_t)(f[i] < 0 ? 0 : f[i]);
+        do { b[n++] = (char)('0' + u % 10u); u /= 10u; } while (u);
+        while (n && p + 1u < cap) e[p++] = b[--n];
+        if (i < 3 && p + 1u < cap) e[p++] = i == 1 ? ' ' : i == 0 ? ',' : 'x';
+    }
+    if (p + 1u < cap) e[p++] = '\n';
+    e[p] = 0;
+    return 0;
+}
 int banco_esc_orden(const char *args, char *out, uint32_t max)
 {
     const char *t;
     int r = -1;
     while (args && *args == ' ') args++;
+    if (args && args[0] == 'l' && args[1] == 'l' && !g_busy) {     /* escritorio banco lleva X Y */
+        static char d[96];
+        if (lleva(tras_palabra(args), d, sizeof d) != 0) { const char *m = "escritorio banco lleva: no hay ninguna ventana abierta\n"; uint32_t i = 0; while (m[i] && i + 1u < sizeof d) { d[i] = m[i]; i++; } d[i] = 0; }
+        kprint(d);
+        uint32_t i = 0;
+        if (out && max) { while (d[i] && i + 1u < max) { out[i] = d[i]; i++; } out[i] = 0; }
+        return 0;
+    }
     if (args && args[0] == 'e' && args[1] == 's') t = g_busy ? "escritorio banco: en marcha\n" : g_estado;   /* escritorio banco estado */
     else if (g_busy) t = "escritorio banco: ya esta en marcha; espera a que acabe\n";
     else if (!gui_banco_listo()) t = "escritorio banco: el escritorio no esta en marcha\n";

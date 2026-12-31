@@ -686,6 +686,7 @@ static uint32_t her_zona_versiones(void)                        /* las versiones
 }
 int her_zona_activo = 1, her_zona_comprueba; int32_t her_zona_dmal[8];   /* donde cayo la primera diferencia, y su zona */
 uint32_t her_zona_stat[8];                                       /* ... y [7]: sin comparar (algo cambio entre las dos) */                                       /* zonas, enteras por fallo, comprobadas, distintas, puntos, area (Kpx), area entera (Kpx) */
+uint32_t hz_late_stat[5]; static int hz_late_comp; static struct hz_rect hz_late_ex;   /* SOMA_1605_LATIDO_TRANSLUCIDO: los pone hz_barra_late (gui_horizonte.c) */
 static int her_refresh_zona(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     int32_t W = (int32_t)fb_get_width(), H = (int32_t)fb_get_height();
@@ -711,8 +712,24 @@ static int her_refresh_zona(int32_t x, int32_t y, int32_t w, int32_t h)
         struct hz_rect u = hz_area_barra((uint32_t)W, (uint32_t)H);   /* sin la barra: el orbe y el reloj cambian solos (SOMA_938: aunque se esconda) */
         fb_present();
         uint32_t *a = fb_rect_save(u.x, u.y, u.w, u.h);
+        uint32_t *za = hz_late_comp ? fb_rect_save(x, y, w, h) : 0;   /* SOMA_1605: el latido del orbe con transparencia: tambien su franja */
         her_refresh_all_real(); fb_present();
         uint32_t *b = fb_rect_save(u.x, u.y, u.w, u.h);
+        uint32_t *zb = hz_late_comp ? fb_rect_save(x, y, w, h) : 0;
+        if (hz_late_comp) {
+            if (!za || !zb || her_zona_versiones() != vh0) hz_late_stat[4]++;
+            else {
+                uint32_t d = 0;
+                for (int32_t j = 0; j < h; j++) for (int32_t i = 0; i < w; i++) {
+                    const int32_t px = x + i, py = y + j;
+                    if (px >= hz_late_ex.x && px < hz_late_ex.x + hz_late_ex.w && py >= hz_late_ex.y && py < hz_late_ex.y + hz_late_ex.h) continue;   /* el orbe gira solo */
+                    d += za[j * w + i] != zb[j * w + i];
+                }
+                hz_late_stat[1]++; if (d) { hz_late_stat[2]++; hz_late_stat[3] += d; }
+            }
+        }
+        if (za) kfree(za);
+        if (zb) kfree(zb);
         if (her_zona_versiones() != vh0) { her_zona_stat[7]++; if (a) kfree(a); if (b) kfree(b); return 1; }   /* algo cambio entretanto: no se compara */
         if (a && b) {
             uint32_t d = 0; int32_t qx0 = 1 << 30, qy0 = 1 << 30, qx1 = -1, qy1 = -1;

@@ -3564,17 +3564,34 @@ static uint32_t hz_barra_firma(const struct hz_barra_g *g, uint32_t W, uint32_t 
 /* SOMA_949_MONTAJE_AGIL: la barra en un latido en el que nada mas ha cambiado. Encima de las ventanas, repintarla es recomponer su
  * franja de lado a lado (mas caro que pintar el video de Montaje) y se hacia 10 veces por segundo aunque dijera lo mismo: con la misma
  * firma solo se mueve el orbe, y basta con recomponer el boton de SOMA (o nada, si esta escondido) */
+/* SOMA_1605_LATIDO_TRANSLUCIDO: tambien con las ventanas translucidas. Antes, con cualquier transparencia este latido recomponia el
+ * escritorio ENTERO (hz_barra_repinta) treinta veces por segundo para mover el orbe: con cinco ventanas quietas, 27 ms por latido y el
+ * 60 % de un nucleo en QEMU sin que nada cambiara. Recomponer por zona ya sabe de transparencia desde el 807 y el 808 (lo de la zona se
+ * mezcla siempre al volcar), asi que aqui se usa igual que con las ventanas opacas. `escritorio zona orbe on|off` lo pone o lo quita
+ * y `escritorio zona comprueba` compara ahora tambien la franja del boton (sin el orbe, que gira solo) con la de recomponer entero. */
 static uint32_t hz_late_firma;
+int hz_late_tr_on = 1;
+uint32_t hz_late_stat[5];                                    /* latidos asi con transparencia, comprobados, distintos, puntos distintos, sin comparar */
+static int hz_late_comp; static struct hz_rect hz_late_ex;   /* para her_refresh_zona: comparar tambien su zona, menos este hueco */
 static void hz_barra_late(uint32_t W, uint32_t H)
 {
-    if (!hz_barra_sobre() || settings_opacity() < 100 || hz_tip_on || hz_tip_borra || hz_pv_abierta || hz_dh.tipo) { hz_late_firma = 0; hz_barra_repinta(W, H); return; }
+    const int tr = settings_opacity() < 100;
+    if (!hz_barra_sobre() || (tr && !hz_late_tr_on) || hz_tip_on || hz_tip_borra || hz_pv_abierta || hz_dh.tipo) { hz_late_firma = 0; hz_barra_repinta(W, H); return; }
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
     uint32_t f = hz_barra_firma(&g, W, H, g_mouse_x_s, g_mouse_y_s);
     if (f != hz_late_firma) { hz_late_firma = f; hz_barra_repinta(W, H); return; }
     int32_t bh = hz_barra_alto(H), F = HZ_SOLAPA_F + 2, alto = bh + F;
     struct hz_rect b = hzb_base[HZB_SOMA];
     if (b.w <= 0 || hzb_visible(HZB_SOMA, bh) <= 0) return;
-    if (!her_refresh_zona(b.x - F, hz_barra_arriba ? 0 : (int32_t)H - alto, b.w + 2 * F, alto)) hz_barra_repinta(W, H);
+    if (tr) {                                                /* el hueco del orbe: sus orbitas (2r) y el aro del pulso, con margen */
+        int32_t r, ox, oy; hz_soma_orbe_pos(&g.soma, &ox, &oy, &r);
+        const int32_t m = (2 * r > r + 14 ? 2 * r : r + 14) + 4;
+        hz_late_ex.x = ox - m; hz_late_ex.y = oy - m; hz_late_ex.w = 2 * m; hz_late_ex.h = 2 * m;
+        hz_late_stat[0]++; hz_late_comp = 1;
+    }
+    const int hecho = her_refresh_zona(b.x - F, hz_barra_arriba ? 0 : (int32_t)H - alto, b.w + 2 * F, alto);
+    hz_late_comp = 0;
+    if (!hecho) hz_barra_repinta(W, H);
 }
 
 /* SOMA_480_HZ_PULIDO: con el raton sobre un elemento de la barra, una etiqueta encima dice que es y que hace */
