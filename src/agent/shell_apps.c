@@ -385,6 +385,16 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         if (n < sizeof d) (void)virtio_gpu_texto(d + n, (uint32_t)sizeof d - n);   /* SOMA_1603_VIRTIO_GPU */
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
+    if (args && args[0] == 'p' && args[1] == 'u' && args[2] == 'n' && args[3] == 't') {   /* SOMA_1604_PUNTERO: "pantalla puntero [on|off]" */
+        const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;
+        (void)fb_puntero_orden(pide);
+        if (pide >= 0) fb_present();                                    /* que cambie ya, y no al primer movimiento */
+        const char *t = fb_puntero_orden(-1) ? "pantalla puntero: lo pinta el controlador de la pantalla\n"
+                      : pide == 0 ? "pantalla puntero: apagado (lo pinta SOMA en la pantalla, como siempre)\n"
+                      : "pantalla puntero: lo pinta SOMA (pantalla controlador dice si la pantalla sabe hacerlo)\n";
+        kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
+    }
     if (args && args[0] == 'c' && args[1] == 'a' && args[2] == 'm' && args[3] == 'b') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla cambio [on|off]" */
         const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         if (studio_pal(q, "comprueba")) {                               /* la memoria que se ve, contra el bufer de dibujo */

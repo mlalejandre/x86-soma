@@ -198,6 +198,10 @@ uint32_t fb_cambio_comprueba(void);                /* puntos de la memoria que s
 /* SOMA_1603_VIRTIO_GPU: un controlador con salida propia (pone el modo y la memoria; se le envian las zonas que cambian) */
 struct pantalla_salida;
 void fb_salida_pon(const struct pantalla_salida *s);
+/* SOMA_1604_PUNTERO: un controlador que pinta el puntero por su cuenta; fb_puntero_orden: 0/1 lo apaga o enciende, devuelve 1 si lo lleva el */
+struct pantalla_puntero;
+void fb_puntero_pon(const struct pantalla_puntero *c);
+int  fb_puntero_orden(int on);
 void fb_juego_cuadro(void);
 int32_t fb_linea_fisica(int32_t y);                /* SOMA_905_ATAR_RETRAZADO: y del escritorio -> linea del panel (si Ajustes lo estira) */
 void fb_medida_cero(void);

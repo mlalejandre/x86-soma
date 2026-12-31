@@ -83,8 +83,11 @@ def ck(c, que):
     global mal
     if not c: mal += 1; print("  FALLO:", que)
 
-MAQUINAS = (("std", ("-vga", "std"), ()), ("virtio-vga", ("-vga", "none", "-device", "virtio-vga"), ()),
-            ("virtio-gpu-pci", ("-vga", "none", "-device", "virtio-gpu-pci"), ()),
+# SOMA_1604_PUNTERO: aqui el puntero lo pinta SOMA (opt/soma/sin_puntero, como soma.puntero=off), para comparar la pantalla entera con la
+# de referencia; el puntero por hardware tiene su prueba (tests/prueba_puntero_1604.py)
+SIN_PUNTERO = ("-fw_cfg", "name=opt/soma/sin_puntero,string=1")
+MAQUINAS = (("std", ("-vga", "std"), ()), ("virtio-vga", ("-vga", "none", "-device", "virtio-vga"), SIN_PUNTERO),
+            ("virtio-gpu-pci", ("-vga", "none", "-device", "virtio-gpu-pci"), SIN_PUNTERO),
             ("apagado", ("-vga", "none", "-device", "virtio-vga"), ("-fw_cfg", "name=opt/soma/sin_virtiogpu,string=1")))
 res = {}
 with tempfile.TemporaryDirectory(prefix="soma_vgpu1603_") as td:
@@ -107,7 +110,7 @@ for nombre in ("virtio-vga", "virtio-gpu-pci"):
     ctl = bloques(t, "pantalla controlador")
     ck(len(ctl) == 2 and all("pantalla controlador: virtio-gpu 2D, 1920x1080" in c and "salida propia con envio por zonas: si (virtio-gpu 2D)" in c and "cambio de bufer: no" in c for c in ctl),
        nombre + ": pantalla controlador no dice que la salida es de virtio-gpu")
-    cu = [m.groups() for c in ctl for m in [re.search(r"virtio-gpu: en marcha; imagen 1920x1080, (\d+) ordenes, (\d+) zonas enviadas, (\d+) pantallas enteras, (\d+) rechazadas", c)] if m]
+    cu = [m.groups() for c in ctl for m in [re.search(r"virtio-gpu: en marcha; imagen 1920x1080, (\d+) ordenes, (\d+) zonas enviadas, (\d+) pantallas enteras, (?:\d+ del puntero, )?(\d+) rechazadas", c)] if m]
     ck(len(cu) == 2 and int(cu[0][1]) > 0 and int(cu[1][1]) > int(cu[0][1]) + 100 and int(cu[1][2]) > 0 and cu[1][3] == "0",
        nombre + ": las cuentas no cuadran (zonas que crecen, pantallas enteras con la escala, ninguna orden rechazada): %s" % cu)
     comp = [m.group(1) for c in bloques(t, "pantalla cambio comprueba") for m in [re.search(r"comprueba: (\d+) puntos distintos", c)] if m]

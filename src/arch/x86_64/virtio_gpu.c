@@ -7,8 +7,7 @@
  * grafica con controlador propio (docs/GRAFICA_PLAN.md, fases B y D).
  *
  * Solo se usa si el dispositivo esta (1AF4:1050) y no se ha quitado con soma.virtiogpu=off. Si algo falla al poner el modo, fb.c
- * sigue con lo que hubiera (la tarjeta Bochs de -device virtio-vga, o nada). El puntero lo sigue pintando SOMA (el puntero por
- * hardware de virtio-gpu es el parche siguiente). */
+ * sigue con lo que hubiera (la tarjeta Bochs de -device virtio-vga, o nada). Desde el 1604 tambien lleva el puntero (mas abajo). */
 #include "virtio_gpu.h"
 #include "virtio_pci.h"
 #include "vg_orden.h"
@@ -89,6 +88,54 @@ static void ctl_envia(const struct pc_zona *z, int n)
 
 static const struct pantalla_salida ctl = { "virtio-gpu 2D", ctl_modo, ctl_envia };
 
+/* SOMA_1604_PUNTERO: el puntero de virtio-gpu. Una imagen de 64x64 con alfa en el anfitrion, que se rellena con la forma de SOMA, y
+ * ordenes por la segunda cola (sin respuesta: el dispositivo solo las devuelve) para ponerla, moverla o esconderla. */
+enum { VG_PUN_ID = 0x70000001u };
+static struct vp_cola vqp; static int vg_pun_cola;                    /* 1 = la cola del puntero esta puesta */
+static uint32_t *vg_pun_mem; static int vg_pun_img, vg_pun_puesto;    /* la imagen existe / el anfitrion la esta ensenando */
+static uint32_t vg_pun_hx, vg_pun_hy, vg_pun_x, vg_pun_y, vg_n_pun;
+static struct vg_puntero vg_opu;
+static int pun_orden(int forma, uint32_t id, uint32_t x, uint32_t y)
+{
+    struct vp_trozo t = { &vg_opu, sizeof vg_opu };
+    vg_o_puntero(&vg_opu, forma, id, x, y, vg_pun_hx, vg_pun_hy);
+    vp_lote(&vqp);
+    if (vp_pon(&vqp, &t, 1, 0) != 0 || vp_envia(&vqp, VG_ESPERA_MS) != 0) { vg_vivo = -1; vg_mal = "el dispositivo no contesta (puntero)"; return -1; }
+    vg_n_pun++;
+    return 0;
+}
+static int pun_forma(const uint32_t *argb, int32_t ancho, int32_t alto, int32_t hx, int32_t hy)
+{
+    static struct vg_crea oc; static struct vg_memoria om; static struct vg_pasa op; static struct vg_cab r;
+    const struct pc_zona todo = { 0, 0, VG_PUNTERO_LADO, VG_PUNTERO_LADO };
+    if (vg_vivo <= 0 || !vg_pun_cola || hx < 0 || hy < 0 || hx >= VG_PUNTERO_LADO || hy >= VG_PUNTERO_LADO) return -1;
+    if (!vg_pun_mem) vg_pun_mem = (uint32_t *)pmm_alloc_contig(VG_PUNTERO_LADO * VG_PUNTERO_LADO * 4 / 4096);
+    if (!vg_pun_mem || vg_forma(vg_pun_mem, argb, ancho, alto) != 0) return -1;
+    if (!vg_pun_img) {
+        vg_o_crea_f(&oc, VG_PUN_ID, VG_PUNTERO_LADO, VG_PUNTERO_LADO, VG_FORMATO_BGRA);
+        vg_o_memoria(&om, VG_PUN_ID, (uint64_t)(uintptr_t)vg_pun_mem, VG_PUNTERO_LADO * VG_PUNTERO_LADO * 4);
+        if (orden(&oc, sizeof oc, &r, sizeof r, VG_OK_NODATA) != 0 || orden(&om, sizeof om, &r, sizeof r, VG_OK_NODATA) != 0) return -1;
+        vg_pun_img = 1;
+    }
+    vg_o_pasa(&op, VG_PUN_ID, &todo, VG_PUNTERO_LADO);
+    if (orden(&op, sizeof op, &r, sizeof r, VG_OK_NODATA) != 0) return -1;
+    vg_pun_hx = (uint32_t)hx; vg_pun_hy = (uint32_t)hy;
+    vg_pun_puesto = 0;                                                /* la siguiente orden de mover la pone, con la forma nueva */
+    return 0;
+}
+static int pun_mueve(int32_t x, int32_t y, int visible)
+{
+    if (vg_vivo <= 0 || !vg_pun_cola) return -1;
+    if (!visible) { if (vg_pun_puesto) { vg_pun_puesto = 0; return pun_orden(1, 0, vg_pun_x, vg_pun_y); } return 0; }
+    if (!vg_pun_img || x < 0 || y < 0 || x >= (int32_t)vg_w || y >= (int32_t)vg_h) return -1;   /* la esquina no puede salirse: ese cuadro lo pinta SOMA */
+    if (vg_pun_puesto && (uint32_t)x == vg_pun_x && (uint32_t)y == vg_pun_y) return 0;
+    vg_pun_x = (uint32_t)x; vg_pun_y = (uint32_t)y;
+    if (pun_orden(!vg_pun_puesto, VG_PUN_ID, vg_pun_x, vg_pun_y) != 0) return -1;
+    vg_pun_puesto = 1;
+    return 0;
+}
+static const struct pantalla_puntero pctl = { "virtio-gpu", pun_forma, pun_mueve };
+
 int virtio_gpu_activa(void)
 {
     static struct vg_cab pide; static struct vg_pantallas hay;
@@ -99,6 +146,7 @@ int virtio_gpu_activa(void)
     if (r > 0) return 1;                                              /* no hay dispositivo: nada que decir */
     if (r < 0) { vg_mal = vd.por_que; return -1; }
     if (vp_arranca(&vd) != 0 || vp_cola_pon(&vd, 0, &vq) != 0) { vg_mal = vd.por_que; return -1; }
+    vg_pun_cola = vp_cola_pon(&vd, 1, &vqp) == 0;                     /* SOMA_1604_PUNTERO: sin ella, el puntero lo pinta SOMA */
     vp_listo(&vd);
     vg_vivo = 1;
     vg_cero(&pide, sizeof pide); pide.tipo = VG_GET_DISPLAY_INFO;
@@ -106,6 +154,7 @@ int virtio_gpu_activa(void)
     kprint("Pantalla: virtio-gpu, salida 0 de "); kprint_dec(hay.p[0].z.w); kprint("x"); kprint_dec(hay.p[0].z.h); kprint(hay.p[0].puesta ? "" : " (apagada)");
     kprint("; SOMA lleva la pantalla con su controlador (soma.virtiogpu=off lo quita)\n");
     fb_salida_pon(&ctl);
+    if (!bootinfo_disabled("puntero") && !fwcfg_read_file("opt/soma/sin_puntero", fx, sizeof fx)) fb_puntero_pon(&pctl);   /* SOMA_1604_PUNTERO */
     return 0;
 }
 const char *virtio_gpu_por_que(void) { return vg_mal ? vg_mal : ""; }
@@ -121,7 +170,7 @@ uint32_t virtio_gpu_texto(char *o, uint32_t cap)
     if (vg_mal) { tx(o, cap, &p, " ("); tx(o, cap, &p, vg_mal); tx(o, cap, &p, ")"); }
     tx(o, cap, &p, "; imagen "); tn(o, cap, &p, vg_w); tx(o, cap, &p, "x"); tn(o, cap, &p, vg_h);
     tx(o, cap, &p, ", "); tn(o, cap, &p, vg_n_ord); tx(o, cap, &p, " ordenes, "); tn(o, cap, &p, vg_n_zonas); tx(o, cap, &p, " zonas enviadas, ");
-    tn(o, cap, &p, vg_n_enteras); tx(o, cap, &p, " pantallas enteras, "); tn(o, cap, &p, vg_n_fallos); tx(o, cap, &p, " rechazadas\n");
+    tn(o, cap, &p, vg_n_enteras); tx(o, cap, &p, " pantallas enteras, "); tn(o, cap, &p, vg_n_pun); tx(o, cap, &p, " del puntero, "); tn(o, cap, &p, vg_n_fallos); tx(o, cap, &p, " rechazadas\n");
     o[p < cap ? p : cap - 1u] = 0;
     return p;
 }

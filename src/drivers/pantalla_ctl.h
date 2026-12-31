@@ -41,4 +41,14 @@ struct pantalla_salida {
     int  (*modo)(uint32_t ancho, uint32_t alto, volatile uint32_t **mem, uint32_t *paso);   /* 0 = puesto; la memoria es de ancho x alto a 32 bits */
     void (*envia)(const struct pc_zona *z, int n);   /* esas zonas de la memoria ya estan al dia: que se vean. n = 0: toda la pantalla */
 };
+
+/* SOMA_1604_PUNTERO: puntero por hardware. El controlador pinta el puntero por su cuenta, encima de la imagen: moverlo no toca la
+ * memoria de la pantalla ni espera al escritorio. La forma es la de SOMA (0xAARRGGBB, alfa sin premultiplicar) y (x, y) la esquina de
+ * arriba a la izquierda de la forma, en puntos de pantalla. Si alguna de las dos dice que no puede (forma grande, sitio que no admite),
+ * fb.c pinta ese cuadro el puntero como siempre. */
+struct pantalla_puntero {
+    const char *nombre;
+    int (*forma)(const uint32_t *argb, int32_t ancho, int32_t alto, int32_t punta_x, int32_t punta_y);   /* 0 = puesta */
+    int (*mueve)(int32_t x, int32_t y, int visible);                                                       /* 0 = hecho */
+};
 #endif

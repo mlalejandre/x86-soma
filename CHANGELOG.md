@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1604_PUNTERO -->
+### Puntero por hardware (1604)
+
+- Capacidad nueva en la interfaz de pantalla: el controlador pinta el puntero por su cuenta y moverlo no toca la memoria de la pantalla. La usa el controlador de virtio-gpu; es la que usará la gráfica Intel.
+- Con escala, filtros de color o lupa, o si el controlador no puede con una forma o un sitio, lo pinta SOMA como siempre. Nunca se ven dos punteros.
+- Orden `pantalla puntero on|off`; interruptor `soma.puntero=off`. En el portátil y con `-vga std` no cambia nada.
+- Ver [docs/PARCHE_1604_PUNTERO.md](docs/PARCHE_1604_PUNTERO.md).
+
 <!-- SOMA_1603_VIRTIO_GPU -->
 ### SOMA lleva la pantalla con un controlador propio: virtio-gpu (1603)
 

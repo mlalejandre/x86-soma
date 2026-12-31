@@ -1404,6 +1404,31 @@ static const struct pantalla_salida *sal_ctl; static int sal_on; static uint32_t
 static struct pc_zona sal_z[FB_MAX_DIRTY_RECTS + 2 + 4 * FB_HALOS]; static int sal_n;
 void fb_salida_pon(const struct pantalla_salida *s) { if (!sal_on) sal_ctl = s; }
 static const char *sal_nombre(void) { return sal_on && sal_ctl ? (sal_ctl->nombre ? sal_ctl->nombre : "?") : 0; }
+/* SOMA_1604_PUNTERO: puntero por hardware (pantalla_ctl.h). pun_on = ahora mismo el puntero lo pinta el controlador y SOMA no lo
+ * pinta en la memoria de la pantalla. Con la escala de Ajustes, los filtros o la lupa de accesibilidad (que tambien cambian el puntero)
+ * y con el logo del arranque, lo pinta SOMA como siempre. */
+static const struct pantalla_puntero *pun_ctl; static int pun_quiere = 1, pun_on, pun_forma_ok;
+static const uint32_t *pun_img; static int32_t pun_w, pun_h, pun_hx, pun_hy; static uint32_t pun_suma;
+static uint32_t pun_mov, pun_formas, pun_soma;
+void fb_puntero_pon(const struct pantalla_puntero *c) { pun_ctl = c; pun_img = 0; }
+static void pun_fuera(void) { if (pun_on) { (void)pun_ctl->mueve(0, 0, 0); pun_on = 0; } }
+/* 1 = el puntero de este cuadro, con su esquina en (x, y), lo pone el controlador */
+static int pun_lleva(int32_t x, int32_t y)
+{
+    if (!pun_ctl || !pun_quiere || !fb_backbuffer || !cursor_visible || !cursor_overlay_img || cursor_overlay_w <= 0 || cursor_overlay_h <= 0 ||
+        cursor_overlay_w > 256 || cursor_overlay_h > 256 || fb_sc_on || fb_acc_filtro || fb_acc_lupa || fb_tr_espera) { pun_fuera(); return 0; }
+    uint32_t suma = 0;                                                /* la forma puede cambiar sin cambiar de sitio en memoria */
+    for (int32_t i = 0, n = cursor_overlay_w * cursor_overlay_h; i < n; i++) suma = suma * 31u + cursor_overlay_img[i];
+    if (pun_img != cursor_overlay_img || pun_w != cursor_overlay_w || pun_h != cursor_overlay_h || pun_hx != cursor_hot_x || pun_hy != cursor_hot_y || pun_suma != suma) {
+        pun_img = cursor_overlay_img; pun_w = cursor_overlay_w; pun_h = cursor_overlay_h; pun_hx = cursor_hot_x; pun_hy = cursor_hot_y; pun_suma = suma;
+        pun_forma_ok = pun_ctl->forma(pun_img, pun_w, pun_h, pun_hx, pun_hy) == 0; pun_formas++;
+    }
+    if (!pun_forma_ok || pun_ctl->mueve(x, y, 1) != 0) { pun_soma++; pun_fuera(); return 0; }
+    pun_on = 1; pun_mov++;
+    return 1;
+}
+/* pantalla puntero [on|off]: 0 o 1 lo apaga o lo enciende; otro valor solo consulta. Devuelve 1 si ahora lo lleva el controlador */
+int fb_puntero_orden(int on) { if (on == 0 || on == 1) pun_quiere = on; return pun_on; }
 static void sal_mas(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     if (w <= 0 || h <= 0 || sal_n >= (int)(sizeof sal_z / sizeof sal_z[0])) return;
@@ -1478,12 +1503,16 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
 {
     static const char *const nom[PC_N] = { "volcar zonas por CPU", "esperar al barrido", "cambio de bufer", "puntero por hardware", "aviso de retrazado",
                                            "planos con escala", "escala de salida", "ahorro con la pantalla quieta", "componer superficies", "salida propia con envio por zonas" };
-    uint32_t p = 0, caps = PC_VOLCAR | (fb_barrido_espera ? PC_RETRAZADO : 0u) | (cb_ctl && !sal_on ? PC_CAMBIO : 0u) | (sal_on ? PC_ENVIO : 0u);
+    uint32_t p = 0, caps = PC_VOLCAR | (fb_barrido_espera ? PC_RETRAZADO : 0u) | (cb_ctl && !sal_on ? PC_CAMBIO : 0u) | (sal_on ? PC_ENVIO : 0u) | (pun_ctl ? PC_PUNTERO : 0u);
     struct fb_info fi; fb_get_info(&fi);
     if (!cap) return 0;
     ct_s(o, cap, &p, "pantalla controlador: "); ct_s(o, cap, &p, fi.driver ? fi.driver : "?"); ct_s(o, cap, &p, ", "); ct_n(o, cap, &p, fi.w); ct_s(o, cap, &p, "x"); ct_n(o, cap, &p, fi.h); ct_s(o, cap, &p, "\n");
     for (int i = 0; i < PC_N; i++) {
         ct_s(o, cap, &p, "  "); ct_s(o, cap, &p, nom[i]); ct_s(o, cap, &p, caps & (1u << i) ? ": si" : ": no");
+        if ((1u << i) == PC_PUNTERO && pun_ctl) {
+            ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, pun_ctl->nombre ? pun_ctl->nombre : "?"); ct_s(o, cap, &p, !pun_quiere ? "): apagado (pantalla puntero on); " : pun_on ? "): en uso; " : "): ahora lo pinta SOMA; ");
+            ct_n(o, cap, &p, pun_mov); ct_s(o, cap, &p, " movimientos, "); ct_n(o, cap, &p, pun_formas); ct_s(o, cap, &p, " formas, "); ct_n(o, cap, &p, pun_soma); ct_s(o, cap, &p, " veces no pudo");
+        }
         if ((1u << i) == PC_ENVIO && sal_on) { ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, sal_ctl->nombre ? sal_ctl->nombre : "?"); ct_s(o, cap, &p, "): "); ct_n(o, cap, &p, sal_envios); ct_s(o, cap, &p, " envios"); }
         if ((1u << i) == PC_CAMBIO && cb_ctl && !sal_on) {
             ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, cb_ctl->nombre ? cb_ctl->nombre : "?"); ct_s(o, cap, &p, "): ");
@@ -1534,14 +1563,20 @@ static void fb_present_real(void)
     if (halos) halo_repone();
 #if defined(__x86_64__)
 #ifndef SOMA_WEBSVC
+    if (!fb_backbuffer || fb_sc_on) pun_fuera();                      /* SOMA_1604_PUNTERO: aqui el puntero lo pinta SOMA */
     if (fb_backbuffer && fb_sc_on && cb_modo > 0) { cb_directo(&cb_e); cb_directos++; }   /* SOMA_1602_CAMBIO_BUFER: la escala va a la que se ve */
     if (fb_backbuffer && fb_sc_on && sal_on) { fb_present_scaled(); if (halos) halo_pinta_todos(1); sal_envios++; sal_ctl->envia(0, 0); return; }   /* SOMA_1603: con escala, entera */
 #endif
     if (fb_backbuffer && fb_sc_on) { fb_present_scaled(); if (halos) halo_pinta_todos(1); return; }   /* SOMA_225_AJUSTES */
 #endif
     if (fb_backbuffer) {
+#ifndef SOMA_WEBSVC
+        const int pun = pun_lleva(cursor_pos_x, cursor_pos_y);       /* SOMA_1604_PUNTERO: 1 = este cuadro el puntero lo pone el controlador */
+#else
+        const int pun = 0;
+#endif
         /* Si el cursor cambió de posición o visibilidad, restaurar el fondo viejo en VRAM */
-        if (cursor_drawn_visible && (cursor_drawn_x != cursor_pos_x || cursor_drawn_y != cursor_pos_y || !cursor_visible)) {
+        if (cursor_drawn_visible && (cursor_drawn_x != cursor_pos_x || cursor_drawn_y != cursor_pos_y || !cursor_visible || pun)) {
             vg_calla++; fb_damage(cursor_drawn_x, cursor_drawn_y, cursor_overlay_w, cursor_overlay_h); vg_calla--;   /* SOMA_804 */
         }
 #ifndef SOMA_WEBSVC
@@ -1590,7 +1625,8 @@ static void fb_present_real(void)
         if (halos) halo_pinta_todos(0);                   /* SOMA_452_BORDE_VIVO: debajo del puntero */
         if (fb_acc_lupa && !fb_sin_capas()) lupa_pinta(0, cursor_pos_x + cursor_hot_x, cursor_pos_y + cursor_hot_y);   /* SOMA_601 */
         /* 2. Superponer el cursor en VRAM sin tocar el backbuffer */
-        if (cursor_visible && cursor_overlay_img && cursor_overlay_w > 0 && cursor_overlay_h > 0) {
+        if (pun) { cursor_drawn_x = cursor_pos_x; cursor_drawn_y = cursor_pos_y; cursor_drawn_visible = 0; cur_bajo_ok = 0; }   /* SOMA_1604: no se pinta */
+        else if (cursor_visible && cursor_overlay_img && cursor_overlay_w > 0 && cursor_overlay_h > 0) {
             int guarda = cursor_overlay_w <= CUR_BAJO_MAX && cursor_overlay_h <= CUR_BAJO_MAX;   /* SOMA_852 */
             cur_bajo_ok = 0;
             if (guarda) {
@@ -1725,6 +1761,12 @@ int fb_cursor_rescate(int32_t x, int32_t y)
 #ifndef SOMA_WEBSVC
     const int32_t sal_vx = cursor_drawn_x, sal_vy = cursor_drawn_y; const int sal_visto = cursor_drawn_visible;   /* SOMA_1603: donde estaba */
 #endif
+#ifndef SOMA_WEBSVC
+    if (pun_on) {                                                     /* SOMA_1604_PUNTERO: lo lleva el controlador: moverlo es una orden */
+        if (pun_ctl->mueve(nx, ny, 1) == 0) { cursor_pos_x = cursor_drawn_x = nx; cursor_pos_y = cursor_drawn_y = ny; pun_mov++; goto pun_fin; }
+        pun_soma++; pun_fuera();                                      /* ahi no puede: se pinta como siempre, aqui abajo */
+    }
+#endif
     /* SOMA_852_RASTRO_RATON: con la copia de lo que habia debajo (y la pantalla con formato propio), nada sale del bufer de atras */
     int bajo = FB_HW_NATIVE() && cur_bajo_ok && cursor_drawn_visible && cur_bajo_x == cursor_drawn_x && cur_bajo_y == cursor_drawn_y &&
                cur_bajo_w == cursor_overlay_w && cur_bajo_h == cursor_overlay_h;
@@ -1782,6 +1824,9 @@ int fb_cursor_rescate(int32_t x, int32_t y)
         if (i >= 0 && i < cb_e.nsobre[f]) { cb_e.sobre[f][i].x0 = nx; cb_e.sobre[f][i].y0 = ny; cb_e.sobre[f][i].x1 = nx + cursor_overlay_w; cb_e.sobre[f][i].y1 = ny + cursor_overlay_h; }
         else { const int n = cb_e.nsobre[f]; cb_sobre(&cb_e, f, nx, ny, cursor_overlay_w, cursor_overlay_h); cb_ipunt[f] = cb_e.nsobre[f] > n ? n : -1; }
     }
+#endif
+#ifndef SOMA_WEBSVC
+pun_fin:
 #endif
     fb_rescates++;
     vram_suelta();
