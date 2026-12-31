@@ -91,6 +91,26 @@ static void km_suelta(void *p)
     if (cur && (uint8_t *)b + b->size == (uint8_t *)cur) { b->size += cur->size; b->tag = cur->tag; }
     if (prev && (uint8_t *)prev + prev->size == (uint8_t *)b) { prev->size += b->size; prev->tag = b->tag; }
 }
+/* SOMA_1345_DEVUELVE: lo grande que lleva un rato libre, al sistema. Cerrar una pestana soltaba su memoria dentro del proceso, pero el proceso no la devolvia nunca: con las horas ocupaba lo de su
+ * peor momento. De cada bloque libre se queda la primera pagina, que tiene su cabecera. Con ayudantes en marcha no se hace: pueden estar pidiendo memoria */
+#define H_DEVUELTO 0x4F544C4555564544ULL
+static void wh_recoge(void);
+static uint64_t h_dev, h_dev_t;
+static void h_devuelve(uint64_t t)
+{
+    const uint64_t libre = h_brk - W3_HEAP_VA - h_used; if (libre < h_dev) h_dev = libre;
+    if (libre - h_dev < (24u << 20) || t - h_dev_t < 1500) return;
+    wh_recoge(); if (wh_vivos) return;
+    static uint32_t (*L)[2]; if (!L && !(L = kmalloc(W3_DEVUELVE_N * sizeof *L))) return;
+    uint32_t n = 0; h_dev_t = t;
+    for (struct hblk *b = h_big; b && n < W3_DEVUELVE_N; b = (struct hblk *)b->tag) {
+        uint64_t *marca = (uint64_t *)(b + 1); if (*marca == (H_DEVUELTO ^ b->size)) continue;      /* ya se devolvio */
+        const uint64_t a = ((uint64_t)(marca + 1) + 4095u) >> 12, e = ((uint64_t)b + b->size) >> 12; *marca = H_DEVUELTO ^ b->size;
+        if (e > a) { L[n][0] = (uint32_t)(a - (W3_HEAP_VA >> 12)); L[n++][1] = (uint32_t)(e - a); }
+    }
+    if (n) (void)ws3(SYS_WEB_POST, W3P_DEVUELVE, (long)(uintptr_t)L, (long)n);
+    if (n < W3_DEVUELVE_N) h_dev = libre;                    /* si no, quedan: a la siguiente */
+}
 size_t kheap_max_bytes(void) { return (size_t)(h_end - W3_HEAP_VA); }
 volatile uint8_t kheap_owner;
 
@@ -779,6 +799,7 @@ static void ws_main(void)
         const uint64_t t_vuelve = timer_get_uptime_ms();         /* SOMA_1297_RITMO: "vuelve en 16 ms" se cuenta desde aqui, no desde que se acaba de pintar */
         wn_keepalive_prune();                                    /* SOMA_343_DESCARGAS: cierra las conexiones guardadas que caducaron */
         publish(0); save_state();
+        h_devuelve(timer_get_uptime_ms());      /* SOMA_1345 */
         { const uint64_t g = timer_get_uptime_ms() - t_vuelve; next = (uint64_t)next > g ? next - (int)g : 1; }      /* SOMA_1297: una animacion que tardaba 10 ms en pintarse iba a 37 por segundo */
         if (s_paint_due && P) { const uint64_t w = timer_get_uptime_ms(), t = w - s_paint_t; const uint32_t m = pinta_min(w); int falta = t < m ? (int)(m - t) : 1; if (next > falta) next = falta; }   /* SOMA_342 */
         if (s_falta_margen && next > 8) next = now_falta();      /* SOMA_1033: el margen que falta, en este rato */

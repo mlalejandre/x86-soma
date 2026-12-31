@@ -61,6 +61,9 @@ static inline uint32_t w3_heap_bytes(uint64_t free_bytes)
 enum { W3P_MEDIO = 3 /* SOMA_1032_VIDEO: que = 3 | gen << 8; a = direccion en el monton, b = octetos (0: se acabo) -> cuantos han cabido */ };
 enum { W3P_PAGINAS = 4 /* SOMA_1343_A_LA_VEZ: que = 4 | solo_borrar << 8; a = direccion en el monton (de pagina), b = cuantas paginas -> cuantas se han escrito desde la ultima vez;
                         * cuales, un bit cada una, en W3_IN_VA + W3_FILE_OFF */ };
+enum { W3P_DEVUELVE = 5 /* SOMA_1345_DEVUELVE: a = direccion en el monton de una lista de parejas de uint32 (pagina del monton, cuantas), b = cuantas parejas: esas paginas no guardan nada y se devuelven
+                         * al sistema (si se vuelven a usar, vendran a cero) -> cuantas */ };
+#define W3_DEVUELVE_N 1024u
 enum { W3P_STATE = 0, W3P_FRAME = 1, W3P_SAVE = 2 /* SOMA_203: a = direccion en el monton, b = longitud */ };
 #define W3F_FIXED 1u         /* frame_flags: la pagina tiene elementos fijos o pegajosos: el fotograma no se puede mostrar corrido */
 /* SOMA_525_CAPAS: el fotograma va en dos capas: el fondo (frame_h filas, sin fijos ni pegajosos), que se muestra corrido, y detras,

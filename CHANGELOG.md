@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1345_DEVUELVE -->
+### Cerrar pestañas libera memoria (1345)
+
+- Al cerrar una pestaña pesada, su memoria vuelve al sistema en un par de segundos. Antes el navegador se la quedaba hasta cerrarlo.
+
 <!-- SOMA_1344_MENOS_MEMORIA -->
 ### El navegador gasta menos memoria (1344)
 

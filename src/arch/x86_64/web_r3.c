@@ -10,6 +10,7 @@
 #include "usermode.h"
 #include "sandbox.h"
 #include "vmm.h"
+#include "smp.h"
 #include "pmm.h"
 #include "mem.h"
 #include "thread.h"
@@ -662,6 +663,26 @@ static int64_t paginas_escritas(int solo_borrar, uint64_t a, uint64_t n)
     memset(b, 0, oct); int r = vmm_as_sucias(as, a, (uint32_t)n, b);
     return r >= 0 && in_write(W3_FILE_OFF, b, oct) == 0 ? r : -1;
 }
+/* SOMA_1345_DEVUELVE: paginas del monton que el navegador ya no usa, de vuelta al sistema. Un proceso solo puede devolver las suyas y, si miente, el que pierde es el: la pagina siguiente
+ * vendra a cero. De 256 en 256: se quitan de sus tablas, se vacia la TLB de los nucleos que lo ejecutan y solo entonces se sueltan los marcos */
+static int64_t devuelve(uint64_t a, uint64_t n)
+{
+    if ((a & 7) || a < W3_HEAP_VA || !n || n > W3_DEVUELVE_N || a - W3_HEAP_VA > (uint64_t)r_heap.npages * 4096u - n * 8u) return -1;
+    uint64_t as = usermode_proc_as(g_idx); if (!as) return -1;
+    static uint32_t L[W3_DEVUELVE_N][2]; reg_read(&r_heap, a - W3_HEAP_VA, L, n * 8u);
+    static uintptr_t fr[256]; int nf = 0; int64_t r = 0;
+    for (uint64_t i = 0; i < n; i++) {
+        if (L[i][0] >= r_heap.npages || L[i][1] > r_heap.npages - L[i][0]) return -1;
+        for (uint32_t k = L[i][0], e = k + L[i][1]; k < e; k++) {
+            if (!r_heap.frames[k]) continue;
+            (void)vmm_as_unmap_nucleo(as, W3_HEAP_VA + (uint64_t)k * 4096u);
+            fr[nf++] = (uintptr_t)r_heap.frames[k]; r_heap.frames[k] = 0; r_heap.used--; r++;
+            if (nf == 256) { smp_tlb_proceso(as); while (nf) pmm_free_frame(fr[--nf]); }
+        }
+    }
+    if (nf) { smp_tlb_proceso(as); while (nf) pmm_free_frame(fr[--nf]); }
+    return r;
+}
 int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
 {
     if (!mine(proc_idx)) return -1;
@@ -725,6 +746,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         return 0;
     }
     if ((what & 255) == W3P_PAGINAS) return paginas_escritas(what >> 8 != 0, a, b);      /* SOMA_1343 */
+    if (what == W3P_DEVUELVE) return devuelve(a, b);      /* SOMA_1345 */
     if ((what & 255) == W3P_MEDIO) return tubo_mete((uint32_t)(what >> 8), a, b);      /* SOMA_1032_VIDEO */
     if (what == W3P_SAVE) {                         /* SOMA_203: copia de cookies y almacenamiento; el nucleo la guarda sin mirarla */
         uint64_t now = timer_get_uptime_ms();
