@@ -195,6 +195,9 @@ void fb_cambio_pon(const struct pantalla_cambio *c);
 int  fb_cambio_orden(int on);                      /* 0 o 1: lo apaga o lo enciende; otro valor: solo consulta. Devuelve 1 si esta en uso */
 uint32_t fb_ctl_texto(char *o, uint32_t cap);      /* pantalla controlador */
 uint32_t fb_cambio_comprueba(void);                /* puntos de la memoria que se ve distintos del bufer de dibujo (sin puntero ni destellos) */
+/* SOMA_1603_VIRTIO_GPU: un controlador con salida propia (pone el modo y la memoria; se le envian las zonas que cambian) */
+struct pantalla_salida;
+void fb_salida_pon(const struct pantalla_salida *s);
 void fb_juego_cuadro(void);
 int32_t fb_linea_fisica(int32_t y);                /* SOMA_905_ATAR_RETRAZADO: y del escritorio -> linea del panel (si Ajustes lo estira) */
 void fb_medida_cero(void);

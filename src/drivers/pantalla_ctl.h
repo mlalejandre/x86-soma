@@ -21,7 +21,8 @@
 #define PC_ESCALA     (1u << 6)     /* escala de salida */
 #define PC_AHORRO     (1u << 7)     /* ahorro con la pantalla quieta */
 #define PC_COMPONER   (1u << 8)     /* componer superficies (motor 3D) */
-#define PC_N          9
+#define PC_ENVIO      (1u << 9)     /* la memoria la pone el controlador y hay que enviarle lo que cambia (virtio-gpu) */
+#define PC_N          10
 
 /* Cambio de bufer. Las dos memorias tienen el ancho, el alto y el paso de la pantalla; la primera es la que se esta viendo. */
 struct pantalla_cambio {
@@ -30,5 +31,14 @@ struct pantalla_cambio {
     void (*ensena)(int cual);       /* pide ensenar la 0 o la 1 (puede no verse hasta el retrazado siguiente) */
     int  (*listo)(void);            /* 1 = lo ultimo pedido ya se ve: se puede escribir en la otra. 0 = aun no. Sin funcion: siempre */
     void (*deja)(void);             /* vuelve a ensenar la primera */
+};
+
+/* SOMA_1603_VIRTIO_GPU: salida propia. El controlador pone el modo y la memoria de la pantalla (no la del firmware ni la de la tarjeta
+ * Bochs) y, como esa memoria no es la que se ve, hay que decirle que zonas han cambiado despues de copiarlas. */
+struct pc_zona { int32_t x0, y0, x1, y1; };
+struct pantalla_salida {
+    const char *nombre;
+    int  (*modo)(uint32_t ancho, uint32_t alto, volatile uint32_t **mem, uint32_t *paso);   /* 0 = puesto; la memoria es de ancho x alto a 32 bits */
+    void (*envia)(const struct pc_zona *z, int n);   /* esas zonas de la memoria ya estan al dia: que se vean. n = 0: toda la pantalla */
 };
 #endif

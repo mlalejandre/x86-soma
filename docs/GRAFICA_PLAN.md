@@ -118,4 +118,5 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | A. Sonda de la gráfica | [1600](PARCHE_1600_GPU_SONDA.md) | Hecho. Falta pasarla en el T480s |
 | A. Banco del escritorio | [1601](PARCHE_1601_BANCO.md) | Hecho. Falta pasarlo en el T480s: ese informe será la línea base |
 | B. Interfaz de pantalla: controlador con capacidades | [1602](PARCHE_1602_CAMBIO_BUFER.md) | Empezado: la capacidad de cambio de búfer. Las demás entran con el parche que las use |
-| D. QEMU, tarjeta Bochs: cambio de búfer | [1602](PARCHE_1602_CAMBIO_BUFER.md) | Hecho y probado en QEMU. Falta virtio-gpu |
+| D. QEMU, tarjeta Bochs: cambio de búfer | [1602](PARCHE_1602_CAMBIO_BUFER.md) | Hecho y probado en QEMU |
+| B y D. Salida propia con envío por zonas; controlador virtio-gpu | [1603](PARCHE_1603_VIRTIO_GPU.md) | Hecho y probado en QEMU. Falta el puntero por hardware |

@@ -365,6 +365,7 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 #if defined(__x86_64__)
 #include "barrido.h"                                                 /* SOMA_904_LEER_BARRIDO */
 #include "gpu_sonda.h"                                               /* SOMA_1600_GPU_SONDA */
+#include "virtio_gpu.h"                                              /* SOMA_1603_VIRTIO_GPU */
 /* SOMA_154_T480S: "pantalla" */
 static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
 {
@@ -380,7 +381,8 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     if (args && args[0] == 'c' && args[1] == 'o' && args[2] == 'n' && args[3] == 't') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla controlador" */
-        static char d[900]; (void)fb_ctl_texto(d, sizeof d);
+        static char d[1300]; uint32_t n = fb_ctl_texto(d, sizeof d);
+        if (n < sizeof d) (void)virtio_gpu_texto(d + n, (uint32_t)sizeof d - n);   /* SOMA_1603_VIRTIO_GPU */
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     if (args && args[0] == 'c' && args[1] == 'a' && args[2] == 'm' && args[3] == 'b') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla cambio [on|off]" */

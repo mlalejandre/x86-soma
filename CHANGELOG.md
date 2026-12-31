@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1603_VIRTIO_GPU -->
+### SOMA lleva la pantalla con un controlador propio: virtio-gpu (1603)
+
+- Capacidad nueva en la interfaz de pantalla: un controlador puede poner él el modo y la memoria, y recibir de `fb.c` las zonas que cambian en cada cuadro. Es lo que hace falta para otras gráficas.
+- Primer controlador que la usa: virtio-gpu, la gráfica virtual de QEMU, con un transporte virtio moderno nuevo. SOMA arranca y se usa en una máquina sin ninguna tarjeta VGA (`-vga none -device virtio-gpu-pci`).
+- La imagen es igual punto a punto que con la tarjeta de siempre. Con `-vga std` y en el portátil no cambia nada. Interruptor: `soma.virtiogpu=off`.
+- Ver [docs/PARCHE_1603_VIRTIO_GPU.md](docs/PARCHE_1603_VIRTIO_GPU.md).
+
 <!-- SOMA_1602_CAMBIO_BUFER -->
 ### Cambio de búfer y primer controlador de pantalla (1602)
 

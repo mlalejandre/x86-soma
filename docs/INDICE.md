@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1115 documentos.
+1116 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1603 | [SOMA lleva la pantalla con un controlador propio (virtio-gpu)](PARCHE_1603_VIRTIO_GPU.md) |
 | 1602 | [cambio de búfer, y el primer controlador de pantalla](PARCHE_1602_CAMBIO_BUFER.md) |
 | 1601 | [el banco del escritorio](PARCHE_1601_BANCO.md) |
 | 1600 | [la sonda de la gráfica](PARCHE_1600_GPU_SONDA.md) |
