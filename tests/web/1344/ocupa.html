@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>1344 lo que ocupa cada cosa</title>
+<script>
+var G = null, F = [() => ({}), i => ({ a: i, b: i }), () => [], i => function () { return i; }, i => JSON.parse('{"x":1}')];
+function haz(q) { G = new Array(100000); for (var i = 0; i < 100000; i++) G[i] = q == 3 ? function () { } : F[q](i); return "hecho"; }
+</script>

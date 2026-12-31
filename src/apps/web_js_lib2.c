@@ -18,7 +18,7 @@ enum { IT_VALUES, IT_KEYS, IT_ENTRIES };
 static jv make_iter(struct jrt *rt, jv src, int kind)
 {
     jobj *it = js_obj_new(rt, rt->p_iter); it->el = (jv *)js_alloc(rt, 3 * (uint32_t)sizeof(jv)); it->alen = 3; it->el[0] = src; it->el[1] = jint(0); it->magic = (int16_t)kind;
-    if (src.t == JT_OBJ && (src.u.o->cls == JC_MAP || src.u.o->cls == JC_SET)) it->u.host.p = js_map_mira(rt, src.u.o);   /* SOMA_968 */
+    if (src.t == JT_OBJ && (src.u.o->cls == JC_MAP || src.u.o->cls == JC_SET)) it->u.it.c = js_map_mira(rt, src.u.o);   /* SOMA_968 */
     return jobjv(it);
 }
 static jv iter_next(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
@@ -34,8 +34,8 @@ static jv iter_next(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return js_make_iter_result(rt, v, 0);
     }
     if (src.t == JT_OBJ && (src.u.o->cls == JC_MAP || src.u.o->cls == JC_SET)) {   /* SOMA_968 */
-        jobj *m = src.u.o; uint32_t st = m->cls == JC_MAP ? 2 : 1; struct jhueco *c = (struct jhueco *)it->u.host.p;
-        i = js_map_sitio(rt, m, &c, i); it->u.host.p = c;
+        jobj *m = src.u.o; uint32_t st = m->cls == JC_MAP ? 2 : 1; struct jhueco *c = it->u.it.c;
+        i = js_map_sitio(rt, m, &c, i); it->u.it.c = c;
         if (i >= m->alen / st) { it->el[0] = jundef(); return js_make_iter_result(rt, jundef(), 1); }
         it->el[1] = jint(i + 1); jv k = m->el[i * st], v = st == 2 ? m->el[i * 2 + 1] : k;
         if (kind == IT_KEYS) return js_make_iter_result(rt, k, 0);

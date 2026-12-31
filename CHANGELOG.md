@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1344_MENOS_MEMORIA -->
+### El navegador gasta menos memoria (1344)
+
+- Las webs pesadas ocupan menos: fifa.com pasa de 679 a 430 MB. Y una página ya no puede cerrar el navegador llamando a una función de estilos con un objeto que no es suyo.
+
 <!-- SOMA_1343_A_LA_VEZ -->
 ### Menos tirones en las webs pesadas (1343)
 

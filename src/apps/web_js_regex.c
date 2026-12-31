@@ -53,7 +53,7 @@ jobj *js_regex_new(struct jrt *rt, jstr *src, jstr *flags)
 {
     int fl = parse_flags(rt, flags);
     struct wre *re = compile_cached(rt, src, fl);
-    jobj *o = js_obj_new(rt, rt->p_regexp); o->cls = JC_REGEXP;
+    jobj *o = js_obj_cls(rt, rt->p_regexp, JC_REGEXP);
     o->u.re.prog = re; o->u.re.src = src; o->u.re.flags = flags_str(rt, fl);
     js_def(rt, o, LI(rt), jint(0), 0);
     return o;

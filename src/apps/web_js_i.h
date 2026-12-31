@@ -52,20 +52,27 @@ struct jn;
 struct jhueco { struct jhueco *sig; uint32_t *q; uint32_t n; };   /* q: que entradas (en orden) se quitaron; n = ~0: todas (clear) */
 #define JT_HUECO 0x7F
 struct jobj {
-    uint8_t cls, frozen, extensible, flag; int16_t magic;
+    uint8_t cls, frozen, extensible, flag; int16_t magic; uint16_t lee;   /* lee (JC_NATIVE): SOMA_1009: 1 lee una propiedad, 2 la escribe: la misma funcion, segun traiga argumento */
     jobj *proto; struct jforma *fo; jv *pv; uint32_t np, cap;            /* SOMA_1004: pv: los np valores, en el orden de fo */
     jv *el; uint32_t alen, acap;                         /* array / map entries / args */
     union {
-        struct { struct jn *node; struct scope *env; jobj *home; jv bthis; struct jn *cls; } fn;
-        struct { jnative f; int lee; } nat;      /* lee: SOMA_1009: 1 lee una propiedad, 2 la escribe: la misma funcion, segun traiga argumento */
-        struct { void *p; int kind; uint32_t gen; } host;   /* gen: SOMA_971, listas vivas del documento */
+        struct { struct jn *node; struct scope *env; struct jfx *x; } fn;       /* x: casi nunca: FN_CASA y FN_CLASE */
+        struct { jnative f; } nat;
+        struct { int kind; uint32_t gen; void *p; } host;   /* gen: SOMA_971, listas vivas del documento */
+        struct { struct jhueco *c; } it;                    /* un iterador de Map o Set (SOMA_968) */
         struct { f64 t; } date;
         struct { uint32_t *h; struct jhueco *cam; uint32_t hcap, hcount, huecos; } map;   /* SOMA 189: indice de claves de Map/Set (hcount = entradas indexadas; ~0 = rehacer) */
-        struct { uint32_t *d; uint32_t n; int neg; } big;   /* SOMA_968: BigInt sin limite (web_js_big.c) */
+        struct { uint32_t n; int neg; uint32_t *d; } big;   /* SOMA_968: BigInt sin limite (web_js_big.c) */
         struct { void *prog; jstr *src; jstr *flags; } re;
-        struct { int state; jv value; void *react; int handled; } prom;
+        struct { int state, handled; jv value; } prom;
     } u;
 };
+/* SOMA_1344_MENOS_MEMORIA: un objeto ocupa segun lo que es (js_obj_cls): 64 octetos los corrientes, las listas y las funciones del navegador; 80 las funciones; 96 los mapas; eran 112 todos. En los de 64 solo
+ * existen los ocho primeros octetos de u, a cero: por eso en cada uno va delante lo que se mira sin saber todavia que es (kind, node, state) */
+struct jfx { jobj *home; struct jn *cls; };
+#define FN_CASA(o) ((o)->u.fn.x ? (o)->u.fn.x->home : 0)
+#define FN_CLASE(o) ((o)->u.fn.x ? (o)->u.fn.x->cls : 0)
+void js_fn_x(struct jrt *rt, jobj *f, jobj *home, struct jn *cls);
 
 /* ---------- AST ---------- */
 enum {
@@ -114,11 +121,13 @@ enum { B_ADD = 1, B_SUB, B_MUL, B_DIV, B_MOD, B_EXP, B_EQ, B_NE, B_SEQ, B_SNE, B
 /* ---------- ambito ---------- */
 /* SOMA_1028_AMBITOS: capt = alguna funcion creada dentro lo tiene (o tiene a uno de dentro): vive lo que ella. Sin capt, al acabar la llamada o el bloque no lo tiene nadie */
 struct scope {
-    struct scope *parent; struct jvar *vars; uint32_t n, cap; uint8_t is_fn, arrow, heap, capt;   /* SOMA 189: 32 bits (el modulo principal de YouTube declara mas de 65535 nombres en una funcion) */
-    uint32_t *hidx; uint32_t hcap;   /* SOMA 189: indice por nombre para ambitos grandes (la busqueda lineal era el 23 % del tiempo en Google) */
-    jv this_v; jobj *callee; jv *argv; int argc; jobj *newtarget; jobj *home;
-    jobj *with_obj; uint8_t has_with, con_args;   /* con_args (SOMA_1131): 2 = usa arguments y todavia no se ha creado. SOMA_188: sentencia with (el bit se hereda: sin with en la cadena no cuesta nada) */
+    struct scope *parent; struct jvar *vars; uint32_t *hidx;      /* hidx, hcap: SOMA 189: indice por nombre para ambitos grandes (la busqueda lineal era el 23 % del tiempo en Google) */
+    uint32_t n, cap, hcap;                                        /* SOMA 189: 32 bits (el modulo principal de YouTube declara mas de 65535 nombres en una funcion) */
+    uint8_t is_fn, arrow, heap, capt, has_with, con_args, corto;  /* con_args (SOMA_1131): 2 = usa arguments y todavia no se ha creado. has_with: SOMA_188: sentencia with (el bit se hereda: sin with en la cadena no cuesta nada) */
+    uint32_t tam;                                                 /* SOMA_1344: lo que se pidio para el, con sus variables detras. corto: es de un bloque o de una flecha y lo que sigue no existe */
+    jv this_v; jobj *callee; jv *argv; int argc; jobj *newtarget; jobj *home; jobj *with_obj;
 };
+#define SCOPE_CORTO ((uint32_t)offsetof(struct scope, this_v))
 
 struct jtimer { struct jtimer *next; int id; uint64_t due; uint32_t interval; int repeat; jv fn; jv *args; int nargs; };
 struct jmicro { struct jmicro *next; jv fn; jv a, b; int kind; jobj *prom; };
@@ -329,7 +338,7 @@ jstr *js_str_concat(struct jrt *rt, jstr *a, jstr *b);
 uint32_t js_str_hash(jstr *s);   /* SOMA_344_JS: huella de la cadena (se calcula la primera vez y se guarda) */
 int   js_str_eq(const jstr *a, const jstr *b);
 /* objetos */
-jobj *js_obj_new(struct jrt *rt, jobj *proto);
+jobj *js_obj_new(struct jrt *rt, jobj *proto); jobj *js_obj_cls(struct jrt *rt, jobj *proto, int cls); void js_justo(struct jrt *rt, jobj *o);
 jobj *js_arr_new(struct jrt *rt, uint32_t cap);
 void  js_arr_push(struct jrt *rt, jobj *a, jv v);
 int js_pos(const jobj *o, jstr *key);                                     /* SOMA_1004: el sitio de una propiedad suya, o -1 (key, internada) */

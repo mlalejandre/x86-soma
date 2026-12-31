@@ -210,12 +210,12 @@ static jv jval1(struct jp *p)
             jv v = jval(p); js_def_sig(p->rt, o, js_intern(p->rt, k), v);
             jskip(p); if (p->s < p->e && *p->s == ',') { p->s++; continue; } if (p->s < p->e && *p->s == '}') { p->s++; break; } jerr(p);
         }
-        return jobjv(o);
+        js_justo(p->rt, o); return jobjv(o);
     }
     if (c == '[') {
-        p->s++; jobj *a = js_arr_new(p->rt, 4); jskip(p); if (p->s < p->e && *p->s == ']') { p->s++; return jobjv(a); }
+        p->s++; jobj *a = js_arr_new(p->rt, 0); jskip(p); if (p->s < p->e && *p->s == ']') { p->s++; return jobjv(a); }
         for (;;) { js_arr_push(p->rt, a, jval(p)); jskip(p); if (p->s < p->e && *p->s == ',') { p->s++; continue; } if (p->s < p->e && *p->s == ']') { p->s++; break; } jerr(p); }
-        return jobjv(a);
+        js_justo(p->rt, a); return jobjv(a);
     }
     if (c == '"') return jstrv(jstring(p, 0));
     if (p->e - p->s >= 4 && !memcmp(p->s, "true", 4)) { p->s += 4; return jbool(1); }

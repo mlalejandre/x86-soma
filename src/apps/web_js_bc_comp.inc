@@ -885,7 +885,7 @@ otra:;
     }
     s->mat = o->con_sc;
     if (!arrow && !o->deriv && o->usa_this) o->rthis = (uint16_t)bc_reg(c, 1); else if (arrow && o->usa_this) {
-        struct scope *f = fn_scope(env); c->thisdin = f && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) != 0 : f->callee->u.fn.cls && (f->callee->u.fn.cls->fl & NF_DERIVED));
+        struct scope *f = fn_scope(env); c->thisdin = f && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) != 0 : FN_CLASE(f->callee) && (FN_CLASE(f->callee)->fl & NF_DERIVED));
         if (!c->thisdin) { o->rthis = (uint16_t)bc_reg(c, 1); }
     } else o->rthis = 0xFFFF;
     if (arrow || o->deriv) { if (arrow && o->usa_this && !c->thisdin) bc_pon(c, O_THISA, o->rthis, 0, 0); if (!arrow || c->thisdin) o->rthis = 0xFFFF; o->usa_this = 0; }

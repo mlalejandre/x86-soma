@@ -51,7 +51,7 @@ struct jgc {
     struct gpar *par;                      /* SOMA_1031_NUCLEOS: durante una recogida repartida */
     struct gpar *cc; int ronda, cc_no; uint8_t *suc; size_t csuc;      /* SOMA_1343_A_LA_VEZ: los ayudantes que marcan mientras la pagina sigue, cuantas rondas van, y las paginas escritas desde la anterior */
     struct gmar *mlib, *losas;             /* SOMA_1343 */
-    int barre, alavez; uint32_t bi; uint8_t ep;    /* SOMA_1343: queda por barrer, desde el trozo bi */
+    int barre, alavez, vez; uint32_t bi; uint8_t ep;    /* SOMA_1343: queda por barrer, desde el trozo bi */
     struct gchunk **mapa; uintptr_t mapa0; uint32_t mapan;       /* SOMA_1004: durante una recogida: por cada 64 KiB de memoria, el trozo que empieza ahi */
 
 };
@@ -707,7 +707,7 @@ static void gc_ronda(struct jrt *rt, struct jgc *g, int a_la_vez)
     if (rt->al_podar) rt->al_podar(rt);
     js_codigo_poda(rt); js_formas_poda(rt); censo_quita(rt);
     mapa_quita(g); avanza_cierra(g); if (g->ronda && !g->par) barre_empieza(g); else sweep(g);
-    g->collections++; g->alloc_since = 0; g->ronda = 0;
+    g->vez = g->ronda != 0; g->collections++; g->alloc_since = 0; g->ronda = 0;
 #if defined(SOMA_HILOS)
     if (s_cc == g) s_cc = 0;
 #endif
@@ -739,6 +739,8 @@ static int cc_vale(const struct jgc *g)
 }
 static uint64_t gc_tope(struct jrt *rt, struct jgc *g)
 {
+    /* SOMA_1344: recogiendo a la vez que la pagina cuesta poco, y lo que se deja sin recoger es memoria ocupada: la mitad de lo vivo, y no menos de 48 MB. Con todo parado, como antes */
+    if (!g->stress && (g->vez || g->live_last < (16u << 20))) { uint64_t t = g->live_last / 2, m = rt->heap_cap / 16; if (m > (48u << 20)) m = 48u << 20; if (t < m) t = m; return t; }
     uint64_t pr = g->threshold, mn = rt->heap_cap / 16; if (mn > (96u << 20)) mn = 96u << 20;   /* SOMA_974: con memoria de sobra, menos recogidas (cada una recorre todo lo vivo); SOMA_1004: eran 32 */
     if (g->live_last * 5 < rt->heap_cap) pr += g->live_last * 8 < rt->heap_cap ? pr + pr / 2 : pr / 2;   /* SOMA_1038: con ocho veces lo vivo por delante, se espera a dos veces y media */
     if (!g->stress && pr < mn) pr = mn;
@@ -759,6 +761,7 @@ static void gc_mira(struct jrt *rt, struct jgc *g, uint32_t want)
 #if defined(SOMA_HILOS)
     if (g->cc) { if (g->alloc_since >= pr && (cc_acaba(g) || g->alloc_since >= pr + pr / 2) && gc_puede(rt, g)) gc_ronda(rt, g, cc_acaba(g)); return; }      /* si no, entre tarea y tarea (js_gc_paso) */
     if (g->alloc_since >= pr - pr / 4 && cc_vale(g)) { if (gc_puede(rt, g)) gc_ronda(rt, g, 1); return; }
+    if (s_cc && s_cc != g && g->live_last >= GP_MIN / 4 && g->alloc_since < pr * 2) return;      /* SOMA_1344: otro marco esta en ello: se espera el turno antes que parar la pagina */
 #endif
     if (g->alloc_since >= pr) js_gc_collect(rt);
 }

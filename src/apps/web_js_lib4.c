@@ -104,7 +104,7 @@ void js_run_micro(struct jrt *rt)
 }
 
 /* ------------------------------ Promise ------------------------------ */
-jobj *js_promise_new(struct jrt *rt) { jobj *p = js_obj_new(rt, rt->p_promise); p->cls = JC_PROMISE; return p; }
+jobj *js_promise_new(struct jrt *rt) { jobj *p = js_obj_cls(rt, rt->p_promise, JC_PROMISE); return p; }
 static void settle(struct jrt *rt, jobj *p, int state, jv v)
 {
     if (p->u.prom.state) return;
@@ -389,7 +389,7 @@ static jv mapset_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)  
 {
     if (!rt->new_target) js_throw_err(rt, E_TYPE, "El constructor requiere 'new'");
     jobj *proto = (magic & 1) ? rt->p_set : rt->p_map; { jv pr = js_get(rt, jobjv(rt->new_target), rt->s_prototype); if (pr.t == JT_OBJ) proto = pr.u.o; rt->new_target = 0; }
-    jobj *m = js_obj_new(rt, proto); m->cls = (magic & 1) ? JC_SET : JC_MAP; m->flag = (uint8_t)(magic >> 1);
+    jobj *m = js_obj_cls(rt, proto, (magic & 1) ? JC_SET : JC_MAP); m->flag = (uint8_t)(magic >> 1);
     if (!IS_NULLISH(ARG(0))) { struct mapinit mi; mi.m = m; mi.is_map = !(magic & 1); js_iterate(rt, args[0], mapinit_cb, &mi); }
     return jobjv(m);
 }

@@ -141,7 +141,7 @@ static jobj *buf_make(struct jrt *rt, jobj *proto, uint32_t len, uint32_t maxlen
         struct wshared *sh = js_sab_nuevo(rt, cap); sh->len = len;
         jobj *o = js_sab_objeto(rt, sh, len); o->proto = proto; return o;
     }
-    jobj *o = js_obj_new(rt, proto); o->cls = JC_ABUF;
+    jobj *o = js_obj_cls(rt, proto, JC_ABUF);
     struct jbuf *b = (struct jbuf *)js_alloc(rt, sizeof *b); b->d = cap ? (uint8_t *)js_alloc(rt, cap) : 0; b->len = len; b->maxlen = cap; b->shared = (uint8_t)shared; b->resizable = (uint8_t)resizable;
     o->u.host.p = b; return o;
 }
@@ -185,7 +185,7 @@ void js_sab_suelta_todo(struct jrt *rt)
 jobj *js_sab_objeto(struct jrt *rt, struct wshared *s, uint32_t len)
 {
     js_sab_retiene(rt, s);
-    jobj *o = js_obj_new(rt, rt->p_sabuf ? rt->p_sabuf : rt->p_abuf); o->cls = JC_ABUF;
+    jobj *o = js_obj_cls(rt, rt->p_sabuf ? rt->p_sabuf : rt->p_abuf, JC_ABUF);
     struct jbuf *b = (struct jbuf *)js_alloc(rt, sizeof *b);
     b->d = s->d; b->len = len > s->cap ? s->cap : len; b->maxlen = b->len; b->shared = 1; b->resizable = 0; b->blk = s;
     o->u.host.p = b; return o;
@@ -195,14 +195,14 @@ jobj *js_bin_buffer_new(struct jrt *rt, uint32_t len) { return buf_make(rt, rt->
 jobj *js_bin_buffer_atomic(struct jrt *rt, uint32_t len)
 {
     if ((uint64_t)js_gc_live(rt) + len + (512u << 10) > rt->heap_cap) js_throw_err(rt, E_RANGE, "No se pudo reservar la memoria de WebAssembly (%u bytes)", (unsigned)len);
-    jobj *o = js_obj_new(rt, rt->p_abuf); o->cls = JC_ABUF;
+    jobj *o = js_obj_cls(rt, rt->p_abuf, JC_ABUF);
     struct jbuf *b = (struct jbuf *)js_alloc(rt, sizeof *b); b->d = len ? (uint8_t *)js_alloc_atomic(rt, len) : 0; if (b->d) memset(b->d, 0, len);
     b->len = len; b->maxlen = len;
     o->u.host.p = b; return o;
 }
 static jobj *view_make(struct jrt *rt, jobj *proto, int kind, jobj *bufobj, uint32_t off, uint32_t len, int track)
 {
-    jobj *o = js_obj_new(rt, proto); o->cls = kind == TA_N ? JC_DVIEW : JC_TYPED; o->u.host.kind = kind;
+    jobj *o = js_obj_cls(rt, proto, kind == TA_N ? JC_DVIEW : JC_TYPED); o->u.host.kind = kind;
     struct jta *t = (struct jta *)js_alloc(rt, sizeof *t); t->bufobj = bufobj; t->buf = (struct jbuf *)bufobj->u.host.p; t->off = off; t->len = len; t->kind = (uint8_t)kind; t->track = (uint8_t)track;
     o->u.host.p = t; return o;
 }

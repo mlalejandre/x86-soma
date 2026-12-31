@@ -330,9 +330,37 @@ void js_step(struct jrt *rt)
 }
 
 /* ------------------------------ objetos ------------------------------ */
+#define JOBJ_CORTO ((uint32_t)offsetof(jobj, u) + 8u)
+/* SOMA_1344: OBJ_PRUEBA=1 (HOST_CFLAGS del banco): los objetos y ambitos cortos llevan basura donde acaban: quien lea lo que no tienen se nota */
+#ifndef OBJ_PRUEBA
+#define OBJ_PRUEBA 0
+#endif
+static inline jobj *obj_corto(struct jrt *rt) { if (!OBJ_PRUEBA) return (jobj *)js_alloc(rt, JOBJ_CORTO); jobj *o = (jobj *)js_alloc(rt, sizeof *o); __builtin_memset((char *)o + JOBJ_CORTO, 0x5A, sizeof *o - JOBJ_CORTO); return o; }
 jobj *js_obj_new(struct jrt *rt, jobj *proto)
 {
-    jobj *o = (jobj *)js_alloc(rt, sizeof *o); o->proto = proto; o->extensible = 1; return o;
+    jobj *o = obj_corto(rt); o->proto = proto; o->extensible = 1; return o;
+}
+/* SOMA_1344: de una clase que guarda algo mas que propiedades y elementos */
+static const uint8_t JOBJ_MAS[JC_BIGINT + 1] = { [JC_FUNC] = 24, [JC_REGEXP] = 24, [JC_PROMISE] = 24, [JC_MAP] = 40, [JC_SET] = 40, [JC_HOST] = 16, [JC_GEN] = 16, [JC_ABUF] = 16, [JC_TYPED] = 16, [JC_DVIEW] = 16, [JC_BIGINT] = 16, [JC_ARGS] = 16 };
+_Static_assert(sizeof(((jobj *)0)->u.fn) <= 24 && sizeof(((jobj *)0)->u.re) <= 24 && sizeof(((jobj *)0)->u.prom) <= 24 && sizeof(((jobj *)0)->u.map) <= 40 && sizeof(((jobj *)0)->u.host) <= 16 && sizeof(((jobj *)0)->u.big) <= 16, "JOBJ_MAS");
+jobj *js_obj_cls(struct jrt *rt, jobj *proto, int cls)
+{
+    jobj *o = JOBJ_MAS[cls] ? (jobj *)js_alloc(rt, (uint32_t)offsetof(jobj, u) + JOBJ_MAS[cls]) : obj_corto(rt); o->proto = proto; o->extensible = 1; o->cls = (uint8_t)cls; return o;
+}
+void js_fn_x(struct jrt *rt, jobj *f, jobj *home, struct jn *cls)
+{
+    if (!f->u.fn.x) { if (!home && !cls) return; f->u.fn.x = (struct jfx *)js_alloc(rt, sizeof(struct jfx)); }
+    f->u.fn.x->home = home; if (cls) f->u.fn.x->cls = cls;
+}
+/* un objeto recien hecho del todo (lo leido de un JSON): se queda con el sitio que usa. Nadie mas tiene todavia sus listas */
+void js_justo(struct jrt *rt, jobj *o)
+{
+    for (int k = 0; k < 2; k++) {
+        jv *v = k ? o->el : o->pv; const uint32_t n = k ? o->alen : o->np, c = k ? o->acap : o->cap; if (c < n + 2 + (n >> 3) || c * sizeof(jv) > 2048) continue;
+        jv *q = 0; if (n) { q = (jv *)js_alloc(rt, n * (uint32_t)sizeof *q); memcpy(q, v, n * sizeof *q); }
+        if (k) { o->el = q; o->acap = n; } else { o->pv = q; o->cap = n; }
+        js_gc_free(rt, v, c * (uint32_t)sizeof *v);
+    }
 }
 jobj *js_arr_new(struct jrt *rt, uint32_t cap)
 {
@@ -344,7 +372,7 @@ static void arr_reserve(struct jrt *rt, jobj *a, uint32_t need)
 {
     if (need <= a->acap) return;
     if (need > (8u << 20)) js_throw_err(rt, E_RANGE, "array demasiado grande");
-    uint32_t nc = a->acap ? a->acap * 2 : 8; while (nc < need) nc *= 2;
+    uint32_t nc = a->acap ? a->acap * 2 : 4; while (nc < need) nc *= 2;
     jv *ne = (jv *)js_alloc(rt, nc * (uint32_t)sizeof(jv)); if (a->alen) memcpy(ne, a->el, a->alen * sizeof(jv));
     a->el = ne; a->acap = nc;
 }
@@ -514,7 +542,7 @@ void js_def_acc(struct jrt *rt, jobj *o, jstr *key, jv getter, jv setter, int fl
 void js_set_c(struct jrt *rt, jobj *o, const char *key, jv val) { js_def(rt, o, js_intern_c(rt, key), val, JP_ENUM); }
 jobj *js_native(struct jrt *rt, const char *name, jnative f, int nargs, int magic)
 {
-    jobj *o = js_obj_new(rt, rt->p_function); o->cls = JC_NATIVE; o->u.nat.f = f; o->magic = (int16_t)magic; o->flag = (uint8_t)nargs;
+    jobj *o = js_obj_cls(rt, rt->p_function, JC_NATIVE); o->u.nat.f = f; o->magic = (int16_t)magic; o->flag = (uint8_t)nargs;
     if (name) js_def(rt, o, rt->s_name, jstrv(js_str_cstr(rt, name)), JP_RO);
     return o;
 }
@@ -522,8 +550,8 @@ void js_method(struct jrt *rt, jobj *o, const char *name, jnative f, int nargs, 
 void js_getter(struct jrt *rt, jobj *o, const char *name, jnative get, jnative set, int magic)
 {
     char b[80]; memcpy(b, "get ", 4); wu_copy(b + 4, name, sizeof b - 4); jobj *G = get ? js_native(rt, b, get, 0, magic) : 0; memcpy(b, "set ", 4); jobj *S = set ? js_native(rt, b, set, 1, magic) : 0;
-    if (G) G->u.nat.lee = 1;      /* SOMA_1009: descriptor.get.call(nodo, otra cosa) escribia (x.com) */
-    if (S) S->u.nat.lee = 2;
+    if (G) G->lee = 1;      /* SOMA_1009: descriptor.get.call(nodo, otra cosa) escribia (x.com) */
+    if (S) S->lee = 2;
     jv g = G ? jobjv(G) : jundef(), s = S ? jobjv(S) : jundef();
     js_def_acc(rt, o, js_intern_c(rt, name), g, s, 0);
 }
@@ -541,7 +569,7 @@ jstr *js_num_to_str(struct jrt *rt, f64 n)
 }
 static jstr *func_src(struct jrt *rt, jobj *f)
 {
-    if (f->cls == JC_FUNC && f->u.fn.cls && f->u.fn.cls->p) { struct jfi *ci = f->u.fn.cls->p; if (ci->src) return js_str_new(rt, ci->src, ci->srclen); }   /* SOMA 188B: una clase devuelve su texto completo */
+    if (f->cls == JC_FUNC && FN_CLASE(f) && FN_CLASE(f)->p) { struct jfi *ci = FN_CLASE(f)->p; if (ci->src) return js_str_new(rt, ci->src, ci->srclen); }   /* SOMA 188B: una clase devuelve su texto completo */
     if (f->cls == JC_FUNC && f->u.fn.node && f->u.fn.node->p) { struct jfi *fi = f->u.fn.node->p; if (fi->src) return js_str_new(rt, fi->src, fi->srclen); }
     return js_str_cstr(rt, "function () { [native code] }");
 }
@@ -935,7 +963,7 @@ static inline struct jvar *scope_find(struct scope *s, jstr *name)
 }
 static void scope_index(struct jrt *rt, struct scope *s)
 {
-    uint32_t hc = 128; while (hc < s->n * 4u) hc *= 2;
+    uint32_t hc = 64; while (hc < s->n * 2u) hc *= 2;      /* SOMA_1344: eran cuatro sitios por nombre */
     uint32_t *h = (uint32_t *)js_alloc(rt, hc * (uint32_t)sizeof(uint32_t)); uint32_t m = hc - 1;
     for (uint32_t i = 0; i < s->n; i++) { uint32_t k = nm_hash(s->vars[i].name) & m; while (h[k]) k = (k + 1) & m; h[k] = i + 1; }
     s->hidx = h; s->hcap = hc;
@@ -945,17 +973,17 @@ struct jvar *js_scope_lookup(struct scope *s, jstr *name)
     for (; s; s = s->parent) { struct jvar *v = scope_find(s, name); if (v) return v; }
     return 0;
 }
-static struct scope *new_scope(struct jrt *rt, struct scope *parent, int cap, int on_stack)
+/* SOMA_1344: el ambito y sus variables, de una vez. entero: el de una funcion que no es flecha (this, arguments...) o el de un with */
+static inline __attribute__((always_inline)) struct scope *scope_nuevo(struct jrt *rt, struct scope *parent, int cap, int on_stack, int entero)
 {
-    struct scope *s; struct jvar *vars;
-    if (on_stack) {
-        uint32_t need = ((uint32_t)sizeof(struct scope) + (uint32_t)cap * (uint32_t)sizeof(struct jvar) + 15u) & ~15u;
-        if (rt->stop + need > rt->send) on_stack = 0;
-        else { s = (struct scope *)rt->stop; rt->stop += need; s->is_fn = s->arrow = s->heap = s->capt = 0; s->this_v = jundef(); s->callee = 0; s->argv = 0; s->argc = 0; s->newtarget = s->home = 0; vars = (struct jvar *)(s + 1); }   /* SOMA_533_JS: las variables por encima de n no se leen nunca: no hace falta borrarlas */
-    }
-    if (!on_stack) { s = (struct scope *)js_alloc(rt, (uint32_t)sizeof *s); vars = cap ? (struct jvar *)js_alloc(rt, (uint32_t)cap * (uint32_t)sizeof(struct jvar)) : 0; s->heap = 1; }
-    s->parent = parent; s->vars = vars; s->cap = (uint32_t)cap; s->n = 0; s->hidx = 0; s->hcap = 0; s->with_obj = 0; s->con_args = 0; s->has_with = parent ? parent->has_with : 0; return s;
+    const uint32_t h = entero || OBJ_PRUEBA ? (uint32_t)sizeof(struct scope) : SCOPE_CORTO, need = h + (uint32_t)cap * (uint32_t)sizeof(struct jvar); struct scope *s;
+    if (on_stack && rt->stop + need <= rt->send) { s = (struct scope *)rt->stop; rt->stop += need; __builtin_memset(s, 0, h); }      /* SOMA_533_JS: las variables por encima de n no se leen nunca: no hace falta ponerlas a cero */
+    else { s = (struct scope *)js_alloc(rt, need); s->heap = 1; }
+    if (OBJ_PRUEBA && !entero) __builtin_memset((char *)s + SCOPE_CORTO, 0x5A, sizeof *s - SCOPE_CORTO);
+    s->parent = parent; s->vars = cap ? (struct jvar *)(void *)((char *)s + h) : 0; s->cap = (uint32_t)cap; s->corto = !entero; s->tam = need; s->has_with = parent ? parent->has_with : 0; return s;
 }
+static struct scope *new_scope(struct jrt *rt, struct scope *parent, int cap, int on_stack) { return scope_nuevo(rt, parent, cap, on_stack, 0); }
+static struct scope *new_scope_fn(struct jrt *rt, struct scope *parent, int cap, int on_stack) { return scope_nuevo(rt, parent, cap, on_stack, 1); }
 static struct jvar *scope_add(struct jrt *rt, struct scope *s, jstr *name, jv v, int kind)
 {
     { struct jvar *e = scope_find(s, name); if (e) { e->v = v; e->kind = (uint8_t)kind; return e; } }
@@ -986,8 +1014,8 @@ static inline void scope_suelta(struct jrt *rt, struct scope *s)
 {
     if (!s->heap || s->capt) return;
     if (s->hidx) js_gc_free(rt, s->hidx, s->hcap * (uint32_t)sizeof(uint32_t));
-    if (s->vars) js_gc_free(rt, s->vars, s->cap * (uint32_t)sizeof(struct jvar));
-    js_gc_free(rt, s, (uint32_t)sizeof *s);
+    if (s->vars && (uintptr_t)s->vars - (uintptr_t)s >= s->tam) js_gc_free(rt, s->vars, s->cap * (uint32_t)sizeof(struct jvar));
+    js_gc_free(rt, s, s->tam);
 }
 
 /* ------------------------------ evaluacion ------------------------------ */
@@ -1002,7 +1030,7 @@ static jobj *with_target(struct jrt *rt, struct scope *s, jstr *name)
 {
     for (; s; s = s->parent) {
         for (int i = s->n - 1; i >= 0; i--) if (s->vars[i].name == name) return 0;
-        if (s->with_obj && js_has(rt, s->with_obj, name)) return s->with_obj;
+        if (!s->corto && s->with_obj && js_has(rt, s->with_obj, name)) return s->with_obj;
         if (!s->has_with) return 0;
     }
     return 0;
@@ -1547,10 +1575,10 @@ static __attribute__((noinline)) jv eval_call_raro(struct jrt *rt, struct jn *n,
         jv r = construct_obj(rt, jobjv(parent), args, argc, f->newtarget ? f->newtarget : f->callee);
         f->this_v = r;
         /* campos de instancia de esta clase */
-        if (f->callee->u.fn.cls && r.t == JT_OBJ) {
+        if (FN_CLASE(f->callee) && r.t == JT_OBJ) {
             struct scope *cs = f->callee->u.fn.env;
-            for (struct jn *m = f->callee->u.fn.cls->b; m; m = m->next) if ((m->fl & NF_FIELD) && !(m->fl & NF_STATIC)) {
-                struct scope *fs = new_scope(rt, cs, 0, 0); fs->is_fn = 1; fs->arrow = 0; fs->this_v = r; fs->home = f->callee->u.fn.home;
+            for (struct jn *m = FN_CLASE(f->callee)->b; m; m = m->next) if ((m->fl & NF_FIELD) && !(m->fl & NF_STATIC)) {
+                struct scope *fs = new_scope_fn(rt, cs, 0, 0); fs->is_fn = 1; fs->arrow = 0; fs->this_v = r; fs->home = FN_CASA(f->callee);
                 jstr *key = (m->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, m->a, cs)) : m->a->str;
                 js_def(rt, r.u.o, js_intern(rt, key), m->b ? eval(rt, m->b, fs) : jundef(), CAMPO_FL(m, key));
             }
@@ -1616,7 +1644,7 @@ static __attribute__((noinline)) jv eval_call(struct jrt *rt, struct jn *n, stru
     rt->cur_col = n->col;
 #endif
     if (f->cls == JC_FUNC && f->u.fn.node && ((struct jfi *)f->u.fn.node->p)->facil == 1 && !rt->co_body) { web_fault_point(2); r = call_facil(rt, f, f->u.fn.node, (struct jfi *)f->u.fn.node->p, thisv, args, argc); }
-    else if (f->cls == JC_NATIVE && !f->u.nat.lee) { js_check_stack(rt); rt->new_target = 0; rt->cur_native = f; r = f->u.nat.f(rt, thisv, args, argc, f->magic); }   /* SOMA_1131 */
+    else if (f->cls == JC_NATIVE && !f->lee) { js_check_stack(rt); rt->new_target = 0; rt->cur_native = f; r = f->u.nat.f(rt, thisv, args, argc, f->magic); }   /* SOMA_1131 */
     else r = js_call(rt, fn, thisv, args, argc);
     rt->sc_flag = 0; return r;
 }
@@ -1874,9 +1902,9 @@ APARTE jv eval_resto(struct jrt *rt, struct jn *n, struct scope *sc)
     }
     case N_REGEX: return jobjv(js_regex_new(rt, n->str, (jstr *)n->p));
     case N_ARGS: return args_ve(rt, n, sc);   /* SOMA_971 */
-    case N_THIS: { struct scope *f = fn_scope(sc); if (!f) return jobjv(rt->global); if (f->this_v.t == JT_UNDEF && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) : f->callee->u.fn.cls && (f->callee->u.fn.cls->fl & NF_DERIVED)) && f->newtarget) js_throw_err(rt, E_REFERENCE, "Debe llamar a super() antes de usar 'this'"); return f->this_v; }
+    case N_THIS: { struct scope *f = fn_scope(sc); if (!f) return jobjv(rt->global); if (f->this_v.t == JT_UNDEF && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) : FN_CLASE(f->callee) && (FN_CLASE(f->callee)->fl & NF_DERIVED)) && f->newtarget) js_throw_err(rt, E_REFERENCE, "Debe llamar a super() antes de usar 'this'"); return f->this_v; }
     case N_ARRAY: {
-        jobj *a = js_arr_new(rt, 4);
+        jobj *a = js_arr_new(rt, 0);
         for (struct jn *e = n->a; e; e = e->next) {
             if (e->t == N_HOLE) js_arr_push_raw(rt, a, jhole());
             else if (e->t == N_SPREAD) js_iterate(rt, eval(rt, e->a, sc), spread_cb, a);
@@ -1981,11 +2009,11 @@ uint32_t g_bc_llamadas, g_bc_arbol, g_bc_funs, g_bc_nofuns; uint64_t g_bc_bytes;
 /* ------------------------------ closures y llamadas ------------------------------ */
 static __attribute__((noinline)) jv make_closure(struct jrt *rt, struct jn *fn, struct scope *sc, jobj *home)
 {
-    jobj *f = js_obj_new(rt, (fn->fl & NF_GEN) && rt->p_genfn ? ((fn->fl & NF_ASYNC) ? rt->p_agenfn : rt->p_genfn) : ((fn->fl & NF_ASYNC) && rt->p_asyncfn) ? rt->p_asyncfn : rt->p_function);   /* SOMA_531: AsyncFunction */
+    jobj *f = js_obj_cls(rt, (fn->fl & NF_GEN) && rt->p_genfn ? ((fn->fl & NF_ASYNC) ? rt->p_agenfn : rt->p_genfn) : ((fn->fl & NF_ASYNC) && rt->p_asyncfn) ? rt->p_asyncfn : rt->p_function, JC_FUNC);   /* SOMA_531: AsyncFunction */
     if (fn->next) {                                                      /* SOMA_1326: una funcion hecha recorriendo el arbol llevaba detras el resto de el: la suya, suelta */
         struct jfi *fi = (struct jfi *)fn->p; if (!fi->solo) { fi->solo = (struct jn *)js_alloc(rt, sizeof *fn); *fi->solo = *fn; fi->solo->next = 0; } fn = fi->solo;
     }
-    f->cls = JC_FUNC; f->u.fn.node = fn; f->u.fn.env = sc; f->u.fn.home = home; scope_capta(sc);   /* SOMA_1028_AMBITOS */
+    f->u.fn.node = fn; f->u.fn.env = sc; if (home) js_fn_x(rt, f, home, 0); scope_capta(sc);   /* SOMA_1028_AMBITOS */
     return jobjv(f);
 }
 jv js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc)
@@ -1995,7 +2023,7 @@ jv js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc)
     jobj *f = fn.u.o;
     js_check_stack(rt);
     switch (f->cls) {
-    case JC_NATIVE: rt->new_target = 0; rt->cur_native = f; if (f->u.nat.lee) { jv nada = jundef(); return f->u.nat.f(rt, thisv, argc ? args : &nada, f->u.nat.lee == 1 ? 0 : argc ? argc : 1, f->magic); } return f->u.nat.f(rt, thisv, args, argc, f->magic);
+    case JC_NATIVE: rt->new_target = 0; rt->cur_native = f; if (f->lee) { jv nada = jundef(); return f->u.nat.f(rt, thisv, argc ? args : &nada, f->lee == 1 ? 0 : argc ? argc : 1, f->magic); } return f->u.nat.f(rt, thisv, args, argc, f->magic);
     case JC_FUNC: { jv r = call_closure(rt, f, thisv, args, argc, 0);
         rt->sc_flag = 0;   /* SOMA_858_CHATGPT: un "?." que se corto dentro de la funcion no corta la expresion de quien la llamo (zod:
                             * en x.loose().extend(y) el params?.parent de clone() dejaba la marca puesta y .extend daba undefined) */
@@ -2013,10 +2041,10 @@ jv js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc)
 }
 static void init_fields(struct jrt *rt, jobj *ctor, jv self)
 {
-    if (!ctor->u.fn.cls || self.t != JT_OBJ) return;
+    if (!FN_CLASE(ctor) || self.t != JT_OBJ) return;
     struct scope *cs = ctor->u.fn.env;
-    for (struct jn *m = ctor->u.fn.cls->b; m; m = m->next) if ((m->fl & NF_FIELD) && !(m->fl & NF_STATIC)) {
-        struct scope *fs = new_scope(rt, cs, 0, 0); fs->is_fn = 1; fs->this_v = self; fs->home = ctor->u.fn.home;
+    for (struct jn *m = FN_CLASE(ctor)->b; m; m = m->next) if ((m->fl & NF_FIELD) && !(m->fl & NF_STATIC)) {
+        struct scope *fs = new_scope_fn(rt, cs, 0, 0); fs->is_fn = 1; fs->this_v = self; fs->home = FN_CASA(ctor);
         jstr *key = (m->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, m->a, cs)) : m->a->str;
         js_def(rt, self.u.o, js_intern(rt, key), m->b ? eval(rt, m->b, fs) : jundef(), CAMPO_FL(m, key));
     }
@@ -2039,7 +2067,7 @@ static jv construct_obj(struct jrt *rt, jv fnv, jv *args, int argc, jobj *nt)
     if (f->cls != JC_FUNC) js_throw_err(rt, E_TYPE, "no es un constructor");
     struct jn *node = f->u.fn.node;
     if (node && (node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER)) && !(node->fl & NF_CTOR)) js_throw_err(rt, E_TYPE, "%s no es un constructor", node->str ? node->str->d : "la funcion");
-    int derived = f->u.fn.cls ? (f->u.fn.cls->fl & NF_DERIVED) != 0 : 0;
+    int derived = FN_CLASE(f) ? (FN_CLASE(f)->fl & NF_DERIVED) != 0 : 0;
     if (!node) {   /* constructor por defecto de una clase */
         if (derived) {
             jobj *parent = f->proto; if (!parent || !js_is_callable(jobjv(parent))) js_throw_err(rt, E_TYPE, "La clase padre no es un constructor");
@@ -2100,11 +2128,11 @@ static __attribute__((noinline)) jv call_facil(struct jrt *rt, jobj *fo, struct 
     BC_CUENTA(g_bc_arbol);
     if (fi->pz) js_analiza(rt, fn);
     fi->uso = rt->epoca; const struct jlx *lx = fi->lx; struct jn *cuerpo = fn->b; const int nv = fi->nvn;      /* SOMA_1123: si una recogida suelta el analisis de una funcion a medio llamar, la llamada sigue con el suyo */
-    char *tope = rt->stop; struct scope *sc = new_scope(rt, fo->u.fn.env, fi->ncap + fi->nparams + 3, !fi->has_closure);
+    char *tope = rt->stop; struct scope *sc = scope_nuevo(rt, fo->u.fn.env, fi->ncap + fi->nparams + 3, !fi->has_closure, !(fn->fl & NF_ARROW));
     if (fn->fl & NF_ARROW) sc->arrow = 1;
     else {
         if (thisv.t != JT_OBJ && !fi->strict) thisv = this_suelto(rt, thisv, fi);
-        sc->is_fn = 1; sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->home = fo->u.fn.home; if (fi->uses_args) sc->con_args = 2;
+        sc->is_fn = 1; sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->home = FN_CASA(fo); if (fi->uses_args) sc->con_args = 2;
     }
     int d = rt->depth++; if (d >= 0 && d < JS_TRAZA) { rt->fstk[d] = fi->name; rt->fline[d] = rt->cur_line; rt->fsrc[d] = fi->casa ? 0 : fi->src; }
     struct jvar *q = sc->vars; jstr *const *vn = fi->vn; int i = 0; jv r = jundef();
@@ -2122,7 +2150,7 @@ static __attribute__((noinline)) jv call_facil(struct jrt *rt, jobj *fo, struct 
 static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, jobj *newtarget)
 {
     struct jn *fn = fo->u.fn.node;
-    if (!fn) { if (newtarget) return construct_obj(rt, jobjv(fo), args, argc, newtarget); js_throw_err(rt, E_TYPE, "El constructor de clase %s no puede llamarse sin 'new'", fo->u.fn.cls && fo->u.fn.cls->str ? fo->u.fn.cls->str->d : ""); }
+    if (!fn) { if (newtarget) return construct_obj(rt, jobjv(fo), args, argc, newtarget); js_throw_err(rt, E_TYPE, "El constructor de clase %s no puede llamarse sin 'new'", FN_CLASE(fo) && FN_CLASE(fo)->str ? FN_CLASE(fo)->str->d : ""); }
     struct jfi *fi = (struct jfi *)fn->p; if (fi->pz) js_analiza(rt, fn);   /* SOMA_973 */
     if (!fi->bc) bc_de(rt, fn, fi, fo);                                 /* SOMA_1314_INSTRUCCIONES */
     if ((uintptr_t)fi->bc > 1) {
@@ -2155,10 +2183,10 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
     int arrow = (fn->fl & NF_ARROW) != 0; int is_async = (fn->fl & NF_ASYNC) != 0 && !in_body;
     int on_stack = !fi->has_closure && !is_async;
     char *save_top = rt->stop;
-    struct scope *sc = new_scope(rt, fo->u.fn.env, fi->ncap + fi->nparams + 3, on_stack);
+    struct scope *sc = scope_nuevo(rt, fo->u.fn.env, fi->ncap + fi->nparams + 3, on_stack, !arrow);
     sc->is_fn = 1; sc->arrow = (uint8_t)arrow; if (fi->dinamico) sc->has_with = 1;   /* SOMA_974 */
     if (arrow) sc->is_fn = 0; /* las flechas heredan this/arguments del ambito exterior */
-    if (!arrow) { sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->newtarget = newtarget; sc->home = fo->u.fn.home; }
+    if (!arrow) { sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->newtarget = newtarget; sc->home = FN_CASA(fo); }
     jobj *promise = 0;
     if (is_async) promise = js_promise_new(rt);
     if (rt->depth >= 0 && rt->depth < JS_TRAZA) { rt->fstk[rt->depth] = fi->name; rt->fline[rt->depth] = rt->cur_line; rt->fsrc[rt->depth] = fi->casa ? 0 : fi->src; }   /* SOMA_188 */
@@ -2205,8 +2233,8 @@ jobj *a = args_crea(rt, args, argc, fo, fi->strict);
         return jobjv(promise);
     }
     if (newtarget && result.t != JT_OBJ) {
-        if (fn->fl & NF_DERIVED || (fo->u.fn.cls && (fo->u.fn.cls->fl & NF_DERIVED))) {
-            if (sc->this_v.t == JT_UNDEF && sc->is_fn) js_throw_err(rt, E_REFERENCE, "El constructor derivado debe llamar a super()");
+        if (fn->fl & NF_DERIVED || (FN_CLASE(fo) && (FN_CLASE(fo)->fl & NF_DERIVED))) {
+            if (sc->is_fn && sc->this_v.t == JT_UNDEF) js_throw_err(rt, E_REFERENCE, "El constructor derivado debe llamar a super()");
             result = sc->this_v;
         } else result = thisv;
     }
@@ -2227,7 +2255,7 @@ static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc)
     jobj *proto = js_obj_new(rt, protoparent);
     struct scope *cs = new_scope(rt, sc, 2, 0);
     struct jn *ctor_node = 0; for (struct jn *m = n->b; m; m = m->next) if (m->fl & NF_CTOR) ctor_node = m->b;
-    jobj *ctor = js_obj_new(rt, parent ? parent : rt->p_function); ctor->cls = JC_FUNC; ctor->u.fn.node = ctor_node; ctor->u.fn.env = cs; scope_capta(cs); ctor->u.fn.home = proto; ctor->u.fn.cls = n;
+    jobj *ctor = js_obj_cls(rt, parent ? parent : rt->p_function, JC_FUNC); ctor->u.fn.node = ctor_node; ctor->u.fn.env = cs; scope_capta(cs); js_fn_x(rt, ctor, proto, n);
     if (ctor_node) { ctor_node->str = n->str; ctor_node->fl |= NF_CTOR; }
     ctor->flag = 1;
     js_def(rt, ctor, rt->s_prototype, jobjv(proto), JP_NOCONF | JP_RO);
@@ -2246,7 +2274,7 @@ static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc)
     for (struct jn *m = n->b; m; m = m->next) {
         if (!(m->fl & NF_FIELD) || !(m->fl & NF_STATIC)) continue;
         if (!m->a) { jv f = make_closure(rt, m->b, cs, ctor); js_call(rt, f, jobjv(ctor), 0, 0); continue; }   /* static { ... } */
-        struct scope *fs = new_scope(rt, cs, 0, 0); fs->is_fn = 1; fs->this_v = jobjv(ctor); fs->home = ctor;
+        struct scope *fs = new_scope_fn(rt, cs, 0, 0); fs->is_fn = 1; fs->this_v = jobjv(ctor); fs->home = ctor;
         jstr *key = (m->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, m->a, cs)) : m->a->str;
         js_def(rt, ctor, js_intern(rt, key), m->b ? eval(rt, m->b, fs) : jundef(), CAMPO_FL(m, key));
     }
@@ -2447,7 +2475,7 @@ APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
         jv o = eval(rt, n->a, sc);
         if (o.t == JT_UNDEF || o.t == JT_NULL) js_throw_err(rt, E_TYPE, "with sobre %s", o.t == JT_NULL ? "null" : "undefined");
         if (o.t != JT_OBJ) { jobj *bx = js_obj_new(rt, proto_of_prim(rt, o).u.o); o = jobjv(bx); }   /* primitivo: sus metodos via prototipo */
-        struct scope *ws = new_scope(rt, sc, 0, 0); ws->with_obj = o.u.o; ws->has_with = 1;
+        struct scope *ws = new_scope_fn(rt, sc, 0, 0); ws->with_obj = o.u.o; ws->has_with = 1;
         return exec(rt, n->b, ws);
     }
     case N_WHILE: {

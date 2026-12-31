@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>1344 con quien no les toca</title><p id=o>...</p>
+<!-- SOMA_1344_MENOS_MEMORIA: los objetos ya no guardan todos el mismo sitio. Cada funcion del navegador, llamada con un objeto que no es de los suyos: puede dar error o undefined, pero no leer lo que no hay -->
+<script>
+var n = 0, ULT = "", NO = /^(alert|confirm|prompt|print|close|open|stop|reload|replace|assign|back|forward|go|debugger|write|writeln|submit|requestSubmit|showModal|click|wait|importScripts|postMessage|setTimeout|setInterval|requestAnimationFrame|requestIdleCallback|location|href|navigate|eval|Function)$/;
+var AJENOS = () => { var D = document.createElement("div"); D.innerHTML = '<p class=a>x</p><canvas width=4 height=4></canvas>'; document.documentElement.appendChild(D); return [{}, [], function () {}, () => 1, new Date(0), /x/g, new Map, new Set, Promise.resolve(1), new Uint8Array(2), new ArrayBuffer(4), new DataView(new ArrayBuffer(4)), new Error("x"), new Proxy({}, {}), Object(1n), Object("s"), Object(Symbol()),
+  D, D.style, D.classList, D.dataset, D.childNodes, D.querySelectorAll("p"), localStorage, document.createRange(), D.lastChild.getContext("2d"), (function* () {})(), [1][Symbol.iterator](), new Map([[1, 2]]).entries(), (function () { return arguments; })(1), class { }, new (class extends Map { }), Math.max.bind(null, 1)]; };
+var vistas = new Set, fns = [], mira = (o, de, h) => {
+  if (!o || (typeof o != "object" && typeof o != "function") || vistas.has(o) || h > 4) return; vistas.add(o); var ks; try { ks = Reflect.ownKeys(o); } catch (e) { return; }
+  for (var k of ks) { if (typeof k == "string" && NO.test(k)) continue; var d; try { d = Reflect.getOwnPropertyDescriptor(o, k); } catch (e) { continue; } if (!d) continue;
+    for (var f of [d.value, d.get, d.set]) if (typeof f == "function" && !vistas.has(f)) { fns.push([de + "." + String(k), f, f === d.set]); mira(f, de + "." + String(k), h + 1); mira(f.prototype, de + "." + String(k) + ".prototype", h + 1); } else if (f && typeof f == "object") mira(f, de + "." + String(k), h + 1); }
+  try { mira(Object.getPrototypeOf(o), de + ".proto", h + 1); } catch (e) { } };
+function prueba(de, a_) {
+  for (var a of AJENOS()) mira(Object.getPrototypeOf(a), "p", 0);
+  mira(window, "window", 0); mira(document, "document", 0); mira(document.body, "body", 0);
+  var L = fns.filter(x => /\[native code\]/.test(Function.prototype.toString.call(x[1])));
+  for (var [nom, f, pone] of L.slice(de || 0, a_ || 1e9)) for (a of AJENOS()) { if (a === window) continue; n++; ULT = nom; try { f.call(a); } catch (e) { } if (!pone) try { f.call(a, 0, 1); } catch (e) { } try { f.call(a, "x", {}, a); } catch (e) { } }
+  return L.length > 300 && n > 9000 ? "bien" : "pocas " + L.length + " " + n;
+}
+</script>

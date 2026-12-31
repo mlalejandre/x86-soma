@@ -31,7 +31,7 @@ def reparte(j):
     print("test_motor_web_959: %d bien, %d mal" % (b, m)); sys.exit(1 if m else 0)
 J_ = int(os.environ.get("SOMA_WEB_J") or 4 * (os.cpu_count() or 1))
 if not SOLO and not arg and J_ > 1 and not [a for a in sys.argv[1:] if a.startswith("--")]: reparte(J_)
-MOTOR = R / ("build/banco_san/motor" if os.environ.get("SAN") else "build/banco/motor")        # SAN=1: con los comprobadores de memoria
+MOTOR = R / ("build/banco_san/motor" if os.environ.get("SAN") else "build/banco_objp/motor" if os.environ.get("OBJP") else "build/banco/motor")        # SAN=1: con los comprobadores de memoria
 class H(http.server.SimpleHTTPRequestHandler):
     veces = {}
     def __init__(self, *a, **k): super().__init__(*a, directory=str(R / "tests/web"), **k)
@@ -364,6 +364,11 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1344"):                                                        # SOMA_1344_MENOS_MEMORIA: cada objeto con el sitio que necesita; las funciones del navegador, con objetos que no son de los suyos; y lo que ocupa
+    for de in range(0, 4900, 700): r = motor("1344/ajenos.html", "-w", "800", "-h", "600", "-t", "500", "-q", "-e", "prueba(%d,%d)+' '+ULT" % (de, de + 700)).strip().split("\n")[-1]; di(r.startswith("bien "), "nada lee lo que un objeto ajeno no tiene, desde la %d" % de, r[-200:])
+    def vivo(e): m = re.search(r"(\d+) KB vivos de JavaScript", subprocess.run([str(MOTOR), B + "1344/ocupa.html", "-q", "-t", "300", "-e", e], capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_MIDE="1", ASAN_OPTIONS="detect_leaks=0")).stderr); return int(m[1]) if m else -1
+    b = vivo("1"); k = [(vivo("haz(%d)" % i) - b) * 1024 / 100000 for i in range(5)]      # {}, {a,b}, [], una funcion y { x: 1 } leido de un JSON, cien mil de cada
+    di(b > 0 and all(x < y for x, y in zip(k, (115, 147, 115, 131, 147))), "lo que ocupa cada uno, con su hueco en la lista (eran 154, 186, 154, 154 y 186)", str([round(x) for x in k]))
 if toca("1343"):                                                        # SOMA_1343_A_LA_VEZ: recoger la memoria de JavaScript con la pagina en marcha; cada recogida se repite parada y lo que falte por marcar se cuenta (HL_GC_FALTA)
     def vez(pag, espera, expr, **e):
         os.environ.update(e, BANCO_MIDE="1"); r = motor(pag, "-w", "900", "-h", "400", "-t", espera, "-q", "-e", expr); [os.environ.pop(k) for k in list(e) + ["BANCO_MIDE"]]

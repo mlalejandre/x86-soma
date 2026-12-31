@@ -67,8 +67,8 @@ static __attribute__((noinline, noreturn)) void bc_no_fun(struct jrt *rt, jv f, 
 }
 static __attribute__((noinline)) void bc_ambito(struct jrt *rt, struct bcf *n)
 {
-    const struct bcfn *f = n->f; const struct bcblq *b = f->fsc; uint32_t nv = b ? b->n : 0; struct scope *s = new_scope(rt, n->fo->u.fn.env, (int)nv + (f->guarda ? 1 : 0), f->sc_pila);
-    if (f->arrow) { s->arrow = 1; s->is_fn = 0; } else { s->is_fn = 1; s->this_v = f->deriv && n->nt ? jundef() : n->thisv; s->callee = n->fo; s->argv = n->argv; s->argc = n->argc; s->newtarget = n->nt; s->home = n->fo->u.fn.home; }
+    const struct bcfn *f = n->f; const struct bcblq *b = f->fsc; uint32_t nv = b ? b->n : 0; struct scope *s = scope_nuevo(rt, n->fo->u.fn.env, (int)nv + (f->guarda ? 1 : 0), f->sc_pila, !f->arrow);
+    if (f->arrow) { s->arrow = 1; s->is_fn = 0; } else { s->is_fn = 1; s->this_v = f->deriv && n->nt ? jundef() : n->thisv; s->callee = n->fo; s->argv = n->argv; s->argc = n->argc; s->newtarget = n->nt; s->home = FN_CASA(n->fo); }
     if (nv) { memcpy(s->vars, b->v, nv * sizeof(struct jvar)); s->n = nv; if (nv > 24) scope_index(rt, s); }
     n->sc = s;
 }
@@ -119,7 +119,7 @@ static __attribute__((noinline)) jv bc_sube(struct jrt *rt, jv v, int d) { if (j
 static jv this_de(struct jrt *rt, struct scope *sc)
 {
     struct scope *f = fn_scope(sc); if (!f) return jobjv(rt->global);
-    if (f->this_v.t == JT_UNDEF && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) : f->callee->u.fn.cls && (f->callee->u.fn.cls->fl & NF_DERIVED)) && f->newtarget) js_throw_err(rt, E_REFERENCE, "Debe llamar a super() antes de usar 'this'");
+    if (f->this_v.t == JT_UNDEF && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) : FN_CLASE(f->callee) && (FN_CLASE(f->callee)->fl & NF_DERIVED)) && f->newtarget) js_throw_err(rt, E_REFERENCE, "Debe llamar a super() antes de usar 'this'");
     return f->this_v;
 }
 static __attribute__((noinline)) jv bc_ldsc(struct jrt *rt, struct jvar *v)
@@ -173,7 +173,7 @@ static __attribute__((noinline)) jv bc_objl(struct jrt *rt, struct bclit *l, jv 
     jobj *o = js_obj_new(rt, rt->p_object); const uint32_t n = l->n;
     if (l->fo) { jv *p = (jv *)js_alloc(rt, n * (uint32_t)sizeof *p); memcpy(p, v, n * sizeof *p); o->pv = p; o->cap = n; o->fo = l->fo; o->np = n; }
     else { for (uint32_t i = 0; i < n; i++) js_def(rt, o, l->p[i].k, v[i], JP_ENUM); if (o->np == n && !o->fo->propia && o->fo->n == n) l->fo = o->fo; }
-    if (l->met) for (uint32_t i = 0; i < n; i++) if (l->p[i].met) v[i].u.o->u.fn.home = o;
+    if (l->met) for (uint32_t i = 0; i < n; i++) if (l->p[i].met) js_fn_x(rt, v[i].u.o, o, 0);
     return jobjv(o);
 }
 static __attribute__((noinline)) void bc_tostr(struct jrt *rt, jv *v, int clave)
@@ -259,7 +259,7 @@ static __attribute__((noinline)) jv bc_del(struct jrt *rt, jv o, jstr *k) { retu
 /* el objeto nuevo de new F() (F corriente o clase que no hereda) */
 static __attribute__((noinline)) jv bc_nuevo(struct jrt *rt, jobj *f)
 {
-    int i = js_pos(f, rt->s_prototype); jv pr = i >= 0 && !(js_fl(f, i) & JP_ACC) ? f->pv[i] : js_get(rt, jobjv(f), rt->s_prototype); jv s = jobjv(js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object)); if (f->u.fn.cls) init_fields(rt, f, s); return s;
+    int i = js_pos(f, rt->s_prototype); jv pr = i >= 0 && !(js_fl(f, i) & JP_ACC) ? f->pv[i] : js_get(rt, jobjv(f), rt->s_prototype); jv s = jobjv(js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object)); if (FN_CLASE(f)) init_fields(rt, f, s); return s;
 }
 static __attribute__((noinline)) jv bc_fin_new(struct jrt *rt, struct bcf *fr)      /* un constructor que no devuelve un objeto */
 {
@@ -440,7 +440,7 @@ static __attribute__((noinline)) int bc_corre(struct jrt *rt, int armado, jv *sa
             if (o->cls == JC_FUNC && o->u.fn.node) {
                 struct bcfn *g = ((struct jfi *)o->u.fn.node->p)->bc;
                 if (__builtin_expect((uintptr_t)g > 1, 1)) { if (__builtin_expect(++rt->steps > rt->step_limit, 0)) js_step(rt); fr = bc_mete(rt, o, g, b[1], __builtin_expect(fr->cima != 0, 0) ? bc_aparte(rt, fr, b + 2, n) : b + 2, n, 0, i->a, 0); if (g->nex && !armado) return BC_ARMA; CARGA(); SIGUE; }
-            } else if (o->cls == JC_NATIVE && !o->u.nat.lee) { js_check_stack(rt); rt->new_target = 0; rt->cur_native = o; jv v = o->u.nat.f(rt, b[1], b + 2, n, o->magic); rt->sc_flag = 0; if (v.t == JT_UNDEF) v.u.n = 0; A = v; SIGUE; }      /* pop() de un hueco: aqui es undefined */
+            } else if (o->cls == JC_NATIVE && !o->lee) { js_check_stack(rt); rt->new_target = 0; rt->cur_native = o; jv v = o->u.nat.f(rt, b[1], b + 2, n, o->magic); rt->sc_flag = 0; if (v.t == JT_UNDEF) v.u.n = 0; A = v; SIGUE; }      /* pop() de un hueco: aqui es undefined */
             if (js_is_callable(q)) { jv v = js_call(rt, q, b[1], b + 2, n); if (v.t == JT_UNDEF) v.u.n = 0; A = v; SIGUE; }
         }
         bc_no_fun(rt, q, "%s no es una funcion");
@@ -449,7 +449,7 @@ static __attribute__((noinline)) int bc_corre(struct jrt *rt, int armado, jv *sa
     OP(NEW) {
         jv *b = &B; GUARDA(); if (!js_is_callable(b[0])) bc_no_fun(rt, b[0], "%s no es un constructor");
         jobj *o = b[0].u.o; struct jn *q = o->cls == JC_FUNC ? o->u.fn.node : 0; struct bcfn *g = q ? ((struct jfi *)q->p)->bc : 0;
-        if ((uintptr_t)g > 1 && !g->deriv && !(o->u.fn.cls && (o->u.fn.cls->fl & NF_DERIVED)) && (!(q->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER)) || (q->fl & NF_CTOR))) {
+        if ((uintptr_t)g > 1 && !g->deriv && !(FN_CLASE(o) && (FN_CLASE(o)->fl & NF_DERIVED)) && (!(q->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER)) || (q->fl & NF_CTOR))) {
             const int n = i->c, a = i->a; b[1] = bc_nuevo(rt, o); fr = bc_mete(rt, o, g, b[1], fr->cima ? bc_aparte(rt, fr, b + 2, n) : b + 2, n, o, a, 0); if (g->nex && !armado) return BC_ARMA; CARGA(); SIGUE;
         }
         jv v = js_construct(rt, b[0], b + 2, i->c, 0); A = v; SIGUE;

@@ -507,7 +507,7 @@ static uint64_t pop64(uint64_t x) { return pop32((uint32_t)x) + pop32((uint32_t)
 
 /* ------------------------------------------------------------ objetos de JS que envuelven lo de C */
 enum { HW_MOD = 0x5701, HW_MEM, HW_TAB, HW_GLOB, HW_INST };
-static jv hnew(struct jrt *rt, int kind, void *p) { jobj *o = js_obj_new(rt, rt->p_object); o->cls = JC_HOST; o->u.host.kind = kind; o->u.host.p = p; return jobjv(o); }
+static jv hnew(struct jrt *rt, int kind, void *p) { jobj *o = js_obj_cls(rt, rt->p_object, JC_HOST); o->u.host.kind = kind; o->u.host.p = p; return jobjv(o); }
 static void *hget(jv v, int kind) { return v.t == JT_OBJ && v.u.o->cls == JC_HOST && v.u.o->u.host.kind == kind ? v.u.o->u.host.p : 0; }
 
 /* ------------------------------------------------------------ memoria lineal: un ArrayBuffer del motor */
@@ -664,7 +664,7 @@ static jv exc_nueva(struct jrt *rt, struct wtagobj *tg, const uint64_t *v, const
     e->v = (uint64_t *)js_alloc_atomic(rt, (e->n ? e->n : 1) * 8); if (e->n) memcpy(e->v, v, (size_t)e->n * 8);
     e->vh = (uint64_t *)js_alloc_atomic(rt, (e->n ? e->n : 1) * 8); memset(e->vh, 0, (e->n ? e->n : 1) * 8); if (e->n && vh) memcpy(e->vh, vh, (size_t)e->n * 8);
     jv w = js_get_c(rt, jobjv(rt->global), "__wasm"); jv pr = w.t == JT_OBJ ? js_get_c(rt, w, "__xp") : jundef();
-    jobj *o = js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object); o->cls = JC_HOST; o->u.host.kind = HW_EXC; o->u.host.p = e;
+    jobj *o = js_obj_cls(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object, JC_HOST); o->u.host.kind = HW_EXC; o->u.host.p = e;
     return jobjv(o);
 }
 static int es_trampa(struct jrt *rt, jv e)                     /* un WebAssembly.RuntimeError (__e2): las trampas no se atrapan */

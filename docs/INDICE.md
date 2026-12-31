@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1065 documentos.
+1066 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1344 | [los objetos de JavaScript ocupan lo que necesitan](PARCHE_1344_MENOS_MEMORIA.md) |
 | 1343 | [recoger la memoria de JavaScript sin parar la página](PARCHE_1343_A_LA_VEZ.md) |
 | 1342 | [lo que paraba la página sin ser JavaScript: expresiones regulares, dibujos SVG y degradados](PARCHE_1342_DETRAS.md) |
 | 1341 | [una caída al leer una página que todavía se está bajando](PARCHE_1341_AMEDIAS.md) |

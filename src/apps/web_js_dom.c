@@ -115,10 +115,13 @@ void js_dom_protege(struct jrt *rt)                                     /* para 
 void js_dom_env_fuera(struct jrt *rt) { struct dom *d = DOM(rt); if (d && d->env) { kfree(d->env); d->env = 0; d->nenv = d->capenv = 0; } }
 static jv hostobj(struct jrt *rt, jobj *proto, int kind, void *p, int dynamic)
 {
-    jobj *o = js_obj_new(rt, proto); o->cls = JC_HOST; o->u.host.kind = kind; o->u.host.p = p; if (dynamic) o->flag |= 1;
+    jobj *o = js_obj_cls(rt, proto, JC_HOST); o->u.host.kind = kind; o->u.host.p = p; if (dynamic) o->flag |= 1;
     if (kind != HK_STORAGE && kind != HK_RANGO) env_mete(rt, o);
     return jobjv(o);
 }
+/* SOMA_1344: de que clase es (0: no es del navegador). Con lo de otra clase, u.host.p es otra cosa: no se mira */
+static int host_k(jv v) { return v.t == JT_OBJ && v.u.o->cls == JC_HOST ? v.u.o->u.host.kind : 0; }
+static void *host_p(jv v, int kind) { return host_k(v) == kind ? v.u.o->u.host.p : 0; }
 static struct wnode *node_or_null(jv v) { return (v.t == JT_OBJ && v.u.o->cls == JC_HOST && v.u.o->u.host.kind == HK_NODE) ? (struct wnode *)v.u.o->u.host.p : 0; }
 static struct wnode *tonode(struct jrt *rt, jv v)
 {
@@ -219,7 +222,7 @@ static jv nodelist_free(struct jrt *rt, struct wnode **ns, int n);
  * rehacen si el documento ha cambiado (wd_gen) desde la ultima vez que se miraron */
 static jv nodelist(struct jrt *rt, struct wnode **ns, int n)
 {
-    jobj *a = js_arr_new(rt, (uint32_t)n); a->cls = JC_ARGS; a->flag |= 4; a->proto = DOM(rt)->p_nodelist; a->u.host.kind = 0; a->u.host.p = 0;
+    jobj *a = js_obj_cls(rt, DOM(rt)->p_nodelist, JC_ARGS); a->flag |= 4; if (n) { a->el = (jv *)js_alloc(rt, (uint32_t)n * (uint32_t)sizeof(jv)); a->acap = (uint32_t)n; }
     for (int i = 0; i < n; i++) js_arr_push(rt, a, W(rt, ns[i]));
     return jobjv(a);
 }
@@ -1366,13 +1369,13 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             while (q) { struct wnode *r = q; while (r && !wd_is_shadow_root(r)) r = r->parent; if (!r || r == n) break; q = r->parent; }      /* SOMA_1008: desde fuera, un arbol sombra es su anfitrion */
             return W(rt, q ? q : DOC(rt)->html ? DOC(rt)->html : DOC(rt)->body); }
         return W(rt, DOC(rt)->body);
-    case M_NAMEDITEM: { jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); jstr *s = js_tostr(rt, ARG(0)); if (a->cls == JC_ARGS && a->u.host.kind == HK_L_CONTROLES && a->u.host.p) { struct wnode *b[512]; int c = 0, f = 0; controles_de((struct wnode *)a->u.host.p, b, &c, 512); jv v = control_varios(rt, b, c, s, &f); if (f) return v; } for (uint32_t i = 0; i < a->alen; i++) { struct wnode *e = node_or_null(a->el[i]); if (e) { const char *id = wd_attr(e, "id"), *nm = wd_attr(e, "name"); if ((id && wu_streq(id, s->d)) || (nm && wu_streq(nm, s->d))) return a->el[i]; } } return jnull(); }
+    case M_NAMEDITEM: { jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); jstr *s = js_tostr(rt, ARG(0)); if (a->cls == JC_ARGS && (a->flag & 4) && a->u.host.kind == HK_L_CONTROLES && a->u.host.p) { struct wnode *b[512]; int c = 0, f = 0; controles_de((struct wnode *)a->u.host.p, b, &c, 512); jv v = control_varios(rt, b, c, s, &f); if (f) return v; } for (uint32_t i = 0; i < a->alen; i++) { struct wnode *e = node_or_null(a->el[i]); if (e) { const char *id = wd_attr(e, "id"), *nm = wd_attr(e, "name"); if ((id && wu_streq(id, s->d)) || (nm && wu_streq(nm, s->d))) return a->el[i]; } } return jnull(); }
     case M_ITEM: { if (thisv.t != JT_OBJ) return jnull(); jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); return (i >= 0 && (uint32_t)i < a->alen) ? a->el[i] : jnull(); }
     default: break;
     }
     /* style */
     if (magic >= M_STYLE_GET && magic <= M_STYLE_REMOVE) {
-        if (thisv.t != JT_OBJ || thisv.u.o->u.host.kind == 0) js_throw_err(rt, E_TYPE, "Objeto de estilo no valido");
+        if (host_k(thisv) != HK_STYLE && host_k(thisv) != HK_CSTYLE) js_throw_err(rt, E_TYPE, "Illegal invocation");
         struct wnode *sn = (struct wnode *)thisv.u.o->u.host.p; jstr *k = js_tostr(rt, ARG(0)); char prop[120], buf[600];
         if (k->len && k->d[0] == '-' && k->d[1] == '-') wu_copy(prop, k->d, sizeof prop); else hyphenate(k->d, prop, sizeof prop);
         if (magic == M_STYLE_GET) {
@@ -1391,7 +1394,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jv_wb(rt, &o);
     }
     if (magic == M_CSSTEXT || magic == M_STYLE_LENGTH || magic == M_STYLE_ITEM) {
-        if (thisv.t != JT_OBJ || !thisv.u.o->u.host.kind) return jundef();
+        if (host_k(thisv) != HK_STYLE && host_k(thisv) != HK_CSTYLE) return jundef();
         if (thisv.u.o->u.host.kind == HK_CSTYLE) { if (magic == M_STYLE_LENGTH) return jint(css_n_calc()); if (magic == M_CSSTEXT) return S(rt, ""); const char *c = css_calc_i(f64_to_i32(js_tonum(rt, ARG(0)))); return S(rt, c ? c : ""); }
         struct wnode *sn = (struct wnode *)thisv.u.o->u.host.p; const char *cur = wd_attr(sn, "style");
         if (magic == M_CSSTEXT) { if (argc > 0) { jstr *s = js_tostr(rt, args[0]); const char *old = wd_attr(sn, "style");
@@ -1405,7 +1408,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     /* classList */
     if (magic >= M_CL_ADD && magic <= M_CL_ITER) {
-        struct wnode *cn = (struct wnode *)thisv.u.o->u.host.p; const char *cur = wd_attr(cn, "class");
+        struct wnode *cn = (struct wnode *)host_p(thisv, HK_CLASSLIST); const char *cur = wd_attr(cn, "class");
         switch (magic) {
         case M_CL_ADD: case M_CL_REMOVE: for (int i = 0; i < argc; i++) { jstr *t = js_tostr(rt, args[i]); check_token(rt, t); cl_edit(rt, cn, t->d, t->len, magic == M_CL_ADD); } return jundef();
         case M_CL_TOGGLE: { jstr *t = js_tostr(rt, ARG(0)); check_token(rt, t); int has = cl_has(cur, t->d, t->len), want = argc > 1 && !IS_UNDEF(args[1]) ? js_truthy(args[1]) : !has; if (want != has) cl_edit(rt, cn, t->d, t->len, want); return jbool(want); }
@@ -1422,7 +1425,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jundef();
     }
     if (magic == M_CL_LENGTH || magic == M_CL_VALUE) {
-        struct wnode *cn = (struct wnode *)thisv.u.o->u.host.p; const char *cur = wd_attr(cn, "class");
+        struct wnode *cn = (struct wnode *)host_p(thisv, HK_CLASSLIST); const char *cur = wd_attr(cn, "class");
         if (magic == M_CL_VALUE) { if (argc > 0) { jstr *s = js_tostr(rt, args[0]); const char *old = wd_attr(cn, "class");
             wd_set_attr(DOC(rt), cn, "class", dupn(rt, s->d, s->len));
             mo148_emit(rt, cn, "attributes", "class", old); if (mo148_diff(old, wd_attr(cn, "class"))) touch_on(rt, cn);
@@ -1430,7 +1433,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jint(cl_num(cur, -1, 0, 0));
     }
     /* almacenamiento */
-    jobj *so = thisv.t == JT_OBJ ? thisv.u.o : 0; if (!so || so->u.host.kind != HK_STORAGE) js_throw_err(rt, E_TYPE, "Objeto Storage no valido");
+    jobj *so = thisv.t == JT_OBJ ? thisv.u.o : 0; if (host_k(thisv) != HK_STORAGE) js_throw_err(rt, E_TYPE, "Illegal invocation");
     int loc = is_local(so);
     switch (magic) {
     case M_ST_GETITEM: { const char *v = storage_op(rt, loc, js_tostr(rt, ARG(0))->d, 0, 0); return v ? S(rt, v) : jnull(); }

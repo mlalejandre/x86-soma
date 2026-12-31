@@ -317,7 +317,7 @@ jv js_gen_create(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc)
     struct jco *co = co_new(rt, async ? 2 : 0, fo, thisv, args, argc);
     jobj *gp = async ? rt->p_asyncgen : rt->p_generator;
     { struct jprop pv, *pp = js_ve(fo, rt->s_prototype, &pv); if (pp && pp->val.t == JT_OBJ) gp = pp->val.u.o; }   /* SOMA_968: function* f() {}; f.prototype.x = ... */
-    jobj *g = js_obj_new(rt, gp); g->cls = JC_GEN; g->u.host.p = co; g->u.host.kind = co->kind; co->self = g;
+    jobj *g = js_obj_cls(rt, gp, JC_GEN); g->u.host.p = co; g->u.host.kind = co->kind; co->self = g;
     return jobjv(g);
 }
 static jv gen_resume(struct jrt *rt, struct jco *co, int mode, jv v)
@@ -382,7 +382,7 @@ int js_async_try(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, jv *out
     if (!SOMA_CO) return 0;
     struct jco *co = co_new(rt, 1, fo, thisv, args, argc);
     jobj *p = js_promise_new(rt); co->prom = p;
-    jobj *g = js_obj_new(rt, 0); g->cls = JC_GEN; g->u.host.p = co; g->u.host.kind = 1; co->self = g;
+    jobj *g = js_obj_cls(rt, 0, JC_GEN); g->u.host.p = co; g->u.host.kind = 1; co->self = g;
     if (!co_alloc_stack(rt, co)) return 0;
     co_enter(rt, co, 0, jundef());
     async_after(rt, co);

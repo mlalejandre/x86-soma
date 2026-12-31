@@ -317,10 +317,10 @@ static jv func_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case F_TOSTRING: {
         jobj *f = thisv.u.o;
-        int casa = f->cls == JC_FUNC && ((f->u.fn.cls && f->u.fn.cls->p && ((struct jfi *)f->u.fn.cls->p)->casa) || (f->u.fn.node && f->u.fn.node->p && ((struct jfi *)f->u.fn.node->p)->casa)); if (casa) goto nativa;
-        if (f->cls == JC_FUNC && f->u.fn.cls && f->u.fn.cls->p) { struct jfi *ci = (struct jfi *)f->u.fn.cls->p; if (ci->src) return jstrv(js_str_new(rt, ci->src, ci->srclen)); }   /* SOMA 188B */
+        int casa = f->cls == JC_FUNC && ((FN_CLASE(f) && FN_CLASE(f)->p && ((struct jfi *)FN_CLASE(f)->p)->casa) || (f->u.fn.node && f->u.fn.node->p && ((struct jfi *)f->u.fn.node->p)->casa)); if (casa) goto nativa;
+        if (f->cls == JC_FUNC && FN_CLASE(f) && FN_CLASE(f)->p) { struct jfi *ci = (struct jfi *)FN_CLASE(f)->p; if (ci->src) return jstrv(js_str_new(rt, ci->src, ci->srclen)); }   /* SOMA 188B */
         if (f->cls == JC_FUNC && f->u.fn.node && f->u.fn.node->p) { struct jfi *fi = (struct jfi *)f->u.fn.node->p; if (fi->src) return jstrv(js_str_new(rt, fi->src, fi->srclen)); }
-        if (f->cls == JC_FUNC && f->u.fn.cls) return jstrv(js_str_cstr(rt, "class { }"));
+        if (f->cls == JC_FUNC && FN_CLASE(f)) return jstrv(js_str_cstr(rt, "class { }"));
 nativa:; jv nm = js_get(rt, thisv, rt->s_name); char b[120]; wu_copy(b, "function ", sizeof b); uint32_t n = wu_strlen(b); if (nm.t == JT_STR) n += wu_copy(b + n, nm.u.s->d, sizeof b - n); wu_copy(b + n, "() { [native code] }", sizeof b - n); return jstrv(js_str_cstr(rt, b));
     }
     case F_HASINST: return jbool(js_is_callable(thisv) && js_instancia(rt, ARG(0), thisv));
@@ -596,8 +596,8 @@ static void inspect_into(struct jrt *rt, struct wb *b, jv v, int depth, int top,
     jobj *o = v.u.o;
     for (int i = 0; i < nseen; i++) if (seen[i] == o) { wb_add(b, "[Circular]"); return; }
     if (js_is_callable(v)) {
-        jv nm = js_get(rt, v, rt->s_name); wb_add(b, (o->cls == JC_FUNC && o->u.fn.cls) ? "[class " : "[Function"); 
-        if (nm.t == JT_STR && nm.u.s->len) { if (o->cls != JC_FUNC || !o->u.fn.cls) wb_addc(b, ':'), wb_addc(b, ' '); else {} wb_addn(b, nm.u.s->d, nm.u.s->len); } else if (o->cls != JC_FUNC || !o->u.fn.cls) wb_add(b, " (anonymous)"); wb_addc(b, ']'); return;
+        jv nm = js_get(rt, v, rt->s_name); wb_add(b, (o->cls == JC_FUNC && FN_CLASE(o)) ? "[class " : "[Function"); 
+        if (nm.t == JT_STR && nm.u.s->len) { if (o->cls != JC_FUNC || !FN_CLASE(o)) wb_addc(b, ':'), wb_addc(b, ' '); else {} wb_addn(b, nm.u.s->d, nm.u.s->len); } else if (o->cls != JC_FUNC || !FN_CLASE(o)) wb_add(b, " (anonymous)"); wb_addc(b, ']'); return;
     }
     if (o->cls == JC_ERROR) { jv st = js_get(rt, v, rt->s_stack); if (st.t == JT_STR) wb_addn(b, st.u.s->d, st.u.s->len); else { jstr *s = js_tostr(rt, v); wb_addn(b, s->d, s->len); } return; }
     if (o->cls == JC_REGEXP) { jstr *s = js_tostr(rt, v); wb_addn(b, s->d, s->len); return; }
@@ -690,7 +690,7 @@ void js_lib_init(struct jrt *rt)
     rt->s_number = js_intern_c(rt, "number"); rt->s_string = js_intern_c(rt, "string"); rt->s_boolean = js_intern_c(rt, "boolean"); rt->s_nan = js_intern_c(rt, "NaN");
     rt->s_stack = js_intern_c(rt, "stack"); rt->s_then = js_intern_c(rt, "then"); rt->s_value = js_intern_c(rt, "value"); rt->s_done = js_intern_c(rt, "done"); rt->s_next = js_intern_c(rt, "next");
     rt->s_index = js_intern_c(rt, "index"); rt->s_input = js_intern_c(rt, "input"); rt->s_get = js_intern_c(rt, "get"); rt->s_set = js_intern_c(rt, "set"); rt->s_iter = js_intern_c(rt, "\377\376iterator"); rt->s_arguments = js_intern_c(rt, "arguments"); rt->s_callee = js_intern_c(rt, "callee");
-    rt->p_object = js_obj_new(rt, 0); rt->p_function = js_obj_new(rt, rt->p_object); rt->p_function->cls = JC_NATIVE; rt->p_function->u.nat.f = func_nada;      /* SOMA_1316_VIVO: es una funcion que no hace nada, y hay quien la usa asi (Google Maps, vscode.dev) */
+    rt->p_object = js_obj_new(rt, 0); rt->p_function = js_obj_cls(rt, rt->p_object, JC_NATIVE); rt->p_function->u.nat.f = func_nada;      /* SOMA_1316_VIVO: es una funcion que no hace nada, y hay quien la usa asi (Google Maps, vscode.dev) */
     rt->p_array = js_obj_new(rt, rt->p_object); rt->p_array->cls = JC_ARRAY;
     rt->p_string = js_obj_new(rt, rt->p_object); rt->p_number = js_obj_new(rt, rt->p_object); rt->p_boolean = js_obj_new(rt, rt->p_object);
     { jobj *P[3] = { rt->p_string, rt->p_number, rt->p_boolean }; const jv V[3] = { jstrv(rt->s_empty), jnum(0), jbool(0) }; const uint8_t K[3] = { JC_STRING, JC_NUMBER, JC_BOOL }; for (int i = 0; i < 3; i++) { P[i]->cls = K[i]; P[i]->el = (jv *)js_alloc(rt, sizeof(jv)); P[i]->el[0] = V[i]; } }      /* SOMA_1318: String.prototype es un String vacio, etc. */

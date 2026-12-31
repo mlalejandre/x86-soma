@@ -22,7 +22,7 @@ static struct bn bpide(struct jrt *rt, uint32_t n)
 static jv bnew(struct jrt *rt, struct bn x)
 {
     while (x.n && !x.d[x.n - 1]) x.n--;
-    jobj *o = js_obj_new(rt, rt->p_bigint ? rt->p_bigint : rt->p_object); o->cls = JC_BIGINT;
+    jobj *o = js_obj_cls(rt, rt->p_bigint ? rt->p_bigint : rt->p_object, JC_BIGINT);
     o->u.big.d = x.d; o->u.big.n = x.n; o->u.big.neg = x.n ? x.neg : 0; return jobjv(o);
 }
 static struct bn bu64(uint32_t *d, uint64_t v, int neg) { d[0] = (uint32_t)v; d[1] = (uint32_t)(v >> 32); struct bn r = { d, d[1] ? 2u : d[0] ? 1u : 0u, neg }; return r; }

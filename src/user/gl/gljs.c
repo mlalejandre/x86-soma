@@ -30,7 +30,7 @@ static jv ov(void *p) { struct glo *o = (struct glo *)p; if (!o) return jnull();
 static void *nuevo(struct jrt *rt, struct gl *g, int tipo, size_t tam, jv *v)
 {
     struct glo *o = (struct glo *)kmalloc(tam); if (!o) { gl_error(g, E_MEM); *v = jnull(); return 0; } memset(o, 0, tam); o->tipo = (uint8_t)tipo; o->g = g; o->sig = g->objs; g->objs = o;
-    jv pr = js_getv(rt, ((jobj *)g->jo)->el[1], jint(tipo)); jobj *j = js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object); j->cls = JC_HOST; j->u.host.kind = HK_GLO; j->u.host.p = o; *v = jobjv(j);
+    jv pr = js_getv(rt, ((jobj *)g->jo)->el[1], jint(tipo)); jobj *j = js_obj_cls(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object, JC_HOST); j->u.host.kind = HK_GLO; j->u.host.p = o; *v = jobjv(j);
     if (tipo != GO_LOC) { jobj *l = lista(g); int k = -1; for (uint32_t i = l->alen > 64 ? l->alen - 64 : 0; i < l->alen; i++) if (l->el[i].t == JT_NULL) k = (int)i; if (k < 0) { js_arr_push(rt, l, *v); k = (int)l->alen - 1; } else l->el[k] = *v; o->ix = k; } return o;
 }
 static void *obj(struct jrt *rt, struct gl *g, jv v, int tipo, const char *f)           /* null -> 0; otro tipo -> TypeError; de otro contexto -> error */
@@ -398,7 +398,7 @@ static jv g_crea(struct jrt *rt, jv t, jv *args, int argc, int magic)
     (void)t; if (magic == 1) { jv p = ARG(0); if (p.t == JT_OBJ) for (int i = 1; i < M_FIN; i++) if (MT[i].v <= (js_truthy(ARG(1)) ? 2 : 1) || (MT[i].n[0] == '_')) js_def(rt, p.u.o, js_intern_c(rt, MT[i].n[0] == '_' ? MT[i].n : MT[i].n), jobjv(js_native(rt, MT[i].n, g_gl, MT[i].a, i)), MT[i].n[0] == '_' ? 0 : JP_ENUM); return jundef(); }
     if (magic == 2) { jstr *s = js_tostr(rt, ARG(0)); for (int i = 1; i < M_FIN; i++) if (!strcmp(MT[i].n, s->d)) return jobjv(js_native(rt, MT[i].n, g_gl, MT[i].a, i)); return jnull(); }
     struct cvgl c; wcv_gl_libera = libera; wcv_gl_pinta = pinta; if (!wcv_gl(rt, ARG(0), &c)) return jnull(); int w = 1, h = 1; wcv_medidas(rt, ARG(0), &w, &h); if (w > 8192 || h > 8192) return jnull(); struct gl *g = gl_nuevo(w, h, B(1), B(2), B(3), B(4), B(5)); if (!g) return jnull(); g->premul = B(6); g->conserva = B(7); *c.gl = g;
-    jobj *o = js_obj_new(rt, ARG(8).u.o); o->cls = JC_HOST; o->u.host.kind = HK_GL; o->u.host.p = g; jobj *l = js_arr_new(rt, 64), *dentro = js_arr_new(rt, 4); js_arr_push(rt, dentro, jobjv(l)); js_arr_push(rt, dentro, ARG(9)); js_arr_push(rt, dentro, ARG(0)); js_arr_push(rt, dentro, jundef()); js_def(rt, o, js_intern_c(rt, "\377\376glo"), jobjv(dentro), 0); g->jo = dentro; return jobjv(o);
+    jobj *o = js_obj_cls(rt, ARG(8).u.o, JC_HOST); o->u.host.kind = HK_GL; o->u.host.p = g; jobj *l = js_arr_new(rt, 64), *dentro = js_arr_new(rt, 4); js_arr_push(rt, dentro, jobjv(l)); js_arr_push(rt, dentro, ARG(9)); js_arr_push(rt, dentro, ARG(0)); js_arr_push(rt, dentro, jundef()); js_def(rt, o, js_intern_c(rt, "\377\376glo"), jobjv(dentro), 0); g->jo = dentro; return jobjv(o);
 }
 void wgl_js_register(struct jrt *rt)
 {
