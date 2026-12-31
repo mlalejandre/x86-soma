@@ -64,7 +64,7 @@ def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, palet
         q += 1
     mueve_plano(n, 0, 0)
 
-def quita_delante():                # SOMA_1438_NEOGEO_CAPAS
+def quita_delante():                # SOMA_1438_NEOGEO_CAPAS: sin el plano de delante
     if _tope == 381: return
     planos[DELANTE].puesto = 0
     _olvida(&planos[DELANTE])
@@ -75,7 +75,7 @@ def quita_delante():                # SOMA_1438_NEOGEO_CAPAS
     _tope = 381
     _antes = 381                    # al acabar este cuadro se quitan de la pantalla
 
-def quita_planos():
+def quita_planos():                 # sin fondos
     quita_delante()
     for p in planos:
         p.puesto = 0

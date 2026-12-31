@@ -96,7 +96,7 @@ def pantalla_creditos():
     han_pulsado = 0
 
 _DIFICIL: const u16[3] = [TX_FACIL, TX_NORMAL, TX_DIFICIL]
-def pantalla_opciones():
+def pantalla_opciones():            # dificultad, vidas, idioma y sonido
     cual: u8 = 0
     cancion: u8 = 0
     while True:

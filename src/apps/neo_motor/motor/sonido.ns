@@ -11,13 +11,13 @@ def manda(orden: u8):               # una orden cualquiera para el Z80
         _sonidos[_son_e] = orden
         _son_e = sig
 
-def suena(efecto: u8):
+def suena(efecto: u8):              # un efecto: S_ y su nombre
     manda(efecto)
 
 _son_mus: u8
-def musica(cancion: u8):
+def musica(cancion: u8):            # una cancion: M_ y su nombre. 0 la para
     _son_mus = cancion
     manda(cancion)
 
-def calla():
+def calla():                        # para la musica
     musica(1)

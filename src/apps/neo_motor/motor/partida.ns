@@ -53,7 +53,7 @@ def recuerda():                     # al empezar
     idioma = guardado.idioma
     dificultad = min(guardado.dificultad, 2)
 
-def guarda():
+def guarda():                       # lo que haya en guardado, a la tarjeta de memoria
     guardado.idioma = idioma
     guardado.dificultad = dificultad
     guardado.marca = _MARCA

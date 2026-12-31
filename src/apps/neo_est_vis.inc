@@ -296,6 +296,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_cop.inc"
 #include "neo_est_idx.inc"
 #include "neo_est_bus.inc"
+#include "neo_est_sug.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
     rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); { int q = tw("Que lo arregle la IA", 12, 0) + 40; if (!g_desm) (void)boton(x + w - 42 - q, y + 5, q, 26, I_IA, "Que lo arregle la IA", 0, A_IA, 11, "Se lo pide al ayudante, y te ense\303\261a el cambio antes de hacerlo"); }
@@ -383,6 +384,7 @@ static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int f
         if (!g_ayuda && ay && 0) g_ayuda = ay;
         pinta_barra(x, y, w);
     }
+    if (hay_proy() && !g_grande) pinta_sug();                             /* SOMA_1440_NEOGEO_SUGIERE */
     g_pint_ver = g_ver; g_pint[0] = x; g_pint[1] = y; g_pint[2] = w; g_pint[3] = h; g_pint[4] = g_j.jugando;
     g_nz_pop = g_nz; if (g_pop.si) pinta_pop(); if (g_dlg.si) pinta_dlg(); if (selector_activo(&g_selc)) selector_dibuja(&g_selc, x, y, w, h, g_mx, g_my);
     if (g_foco_z >= g_nz) g_foco_z = -1;

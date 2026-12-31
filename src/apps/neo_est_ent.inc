@@ -23,6 +23,7 @@ static void dlg_acepta(void)
     case D_BUSCA: busca_todo(t); break;                                  /* SOMA_1439_NEOGEO_BUSCA */
     case D_BUSC2: bus_cambia(t); break;
     case D_BREN: bus_ren(t); break;
+    case D_QUEES: if (g_su_ir != 0xFFFFFFFFu) (void)bus_def(g_su_ir); break;   /* SOMA_1440_NEOGEO_SUGIERE */
     case D_FILAS: { const char *p = t; int v; if (entero(&p, &v)) can_filas(v); break; }
     case D_PRUN: pru_guarda(t); break;
     case D_COPIA: if (cop_guarda(t)) avisa("Copia guardada."); break;
@@ -125,6 +126,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
+    case A_SUG: su_pon(v); break;
     default: if (!bus_accion(a, v) && !gol_accion(a, v) && !mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
     }
 }
@@ -206,9 +208,10 @@ static int est_key(char ch)
     if (c == 27 && g_grande) { g_grande = 0; return 1; }
     if (hay_proy() && atajo(c)) return 1;
     if (hay_proy() && !g_grande && (g_pest == PE_TEXTO || g_pest == PE_GEN)) {
+        if (g_pest == PE_TEXTO && g_sel.tipo == N_COD && !ce_barra() && su_tecla(c, ctrl, shift)) return 1;   /* SOMA_1440_NEOGEO_SUGIERE */
         if (c == 27) { if (ce_escape()) return 1; if (g_ha_que) { g_ha_que = 0; return 1; } return 0; }
         if (c == 6 && ctrl && shift && teclado_pulsada(0x21)) { bus_pide(); return 1; }                    /* SOMA_1439_NEOGEO_BUSCA: con la F; con la flecha es otra cosa */
-        int r = ce_key(ch, ctrl, shift); if (r == CE_ACT_SAVE) { texto_cierra(); monta(g_j.jugando ? M_VIVO : M_JUGAR); } else if (r == CE_ACT_RUN) accion(A_JUGAR, 0, 0, 0); return 1;
+        int r = ce_key(ch, ctrl, shift); if (g_pest == PE_TEXTO && g_sel.tipo == N_COD) su_tras(c, ctrl); if (r == CE_ACT_SAVE) { texto_cierra(); monta(g_j.jugando ? M_VIVO : M_JUGAR); } else if (r == CE_ACT_RUN) accion(A_JUGAR, 0, 0, 0); return 1;
     }
     if (hay_proy() && !g_grande && ((g_pest == PE_MAPA && mapa_tecla(c, ctrl, shift)) || (g_pest == PE_DIB && pix_tecla(c, ctrl, shift)) || (EN_ANIM && !ctrl && ani_tecla(c)) || (g_pest == PE_SON && son_tecla(c, ctrl, shift)))) return 1;
     if (c == 27) return 0;

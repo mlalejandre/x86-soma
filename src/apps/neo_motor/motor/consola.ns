@@ -30,7 +30,7 @@ def espera_cuadro():
         pass
     abre_pantalla()
 
-def espera(n: u16):
+def espera(n: u16):                 # espera n cuadros (60 son un segundo)
     for i in range(n):
         espera_cuadro()
 
@@ -41,7 +41,7 @@ def sin_interrupciones():
         move    #$2700,sr
 
 @inline
-def con_interrupciones():
+def con_interrupciones():           # las deja pasar otra vez
     asm:
         move    #$2000,sr
 
@@ -56,12 +56,12 @@ def guarda_interrupciones() -> u16:         # SOMA_1422_NEOGEO_LINEAS
     return s
 
 @inline
-def deja_interrupciones(s: u16):
+def deja_interrupciones(s: u16):    # las deja como estaban: s, lo que dio guarda_interrupciones()
     asm:
         move.w  {s},d0
         move    d0,sr
 
-def copia(a: ptr[u8], de: ptr[u8], n: u16):
+def copia(a: ptr[u8], de: ptr[u8], n: u16): # copia n bytes
     for i in range(n):
         a[0] = de[0]
         a += 1
@@ -75,7 +75,7 @@ al_linea: func()                    # lo que se hace al llegar; tiene que ser co
 
 # Llamar a f cuando el haz llegue a la linea y (de 0 a 223), en cada cuadro
 _animadas: u16 = 0x0700             # lo que se escribio en los bits 8-15 de VRAM_MODO: no se puede leer (SOMA_1421_NEOGEO_CALIBRA)
-def en_linea(y: u16, f: func()):
+def en_linea(y: u16, f: func()):    # que se llame a f cuando la pantalla llegue a la linea y
     sin_interrupciones()
     al_linea = f
     t = (u32(y) + 40) * 384 - 200
@@ -89,6 +89,6 @@ def anima_cada(n: u16):
     _animadas = (n - 1) << 8
     VRAM_MODO = _animadas | (0x50 if al_linea else 0)
 
-def sin_linea():
+def sin_linea():                    # deja de avisar
     VRAM_MODO = _animadas
     al_linea = None

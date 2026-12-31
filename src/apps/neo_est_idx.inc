@@ -4,7 +4,7 @@ enum { SI_FUN = 1, SI_STRUCT, SI_ENUM, SI_CONST, SI_VAR, SI_CAMPO, SI_LOCAL, SI_
 struct simb { char n[40], due[40]; uint8_t que, arch, seguro; int l, l2; uint32_t p, tp, tl, fp, fl; };   /* due: su funcion o su estructura. p: donde esta el nombre; tp: su tipo (o lo que se le da: seguro 0);
                                                                                                          * fp: lo que se ensena de el, hasta el final de la firma. l2: donde acaba la funcion */
 #define IX_ARCH 100
-static struct simb *g_ix; static int g_nix, g_cix; static char g_ixf[IX_ARCH][96]; static int g_nixf; static uint32_t g_ix_ver;
+static struct simb *g_ix; static int g_nix, g_cix; static char g_ixf[IX_ARCH][96]; static int g_nixf; static uint32_t g_ix_ver; static uint8_t g_ixv[IX_ARCH];   /* g_ixv: entra en el programa: es del juego, o lo importa alguien que entra */
 static int id_c(char c) { uint8_t u = (uint8_t)c; return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9') || u == '_' || u >= 0x80; }
 static int id_ini(char c) { return id_c(c) && !cifra(c); }
 static int es_id(const char *p, uint32_t n, const char *q) { uint32_t i = 0; while (i < n && q[i] && q[i] == p[i]) i++; return i == n && !q[i]; }
@@ -60,7 +60,10 @@ static void ix_dentro(const char *t, uint32_t p, uint32_t e, int arch, int l, co
         p = blancos(t, p, e); uint32_t a = p; if (p >= e || !id_ini(t[p])) return;
         while (p < e && id_c(t[p])) p++;
         uint32_t b = p; int k = es_clave(t + a, b - a);
-        if (k && es_id(t + a, b - a, "for")) { a = blancos(t, p, e); p = a; while (p < e && id_c(t[p])) p++; struct simb *s = ix_mas(t + a, p - a, SI_LOCAL, arch, l, a); b = blancos(t, p, e); if (s) { cpy(s->due, due, sizeof s->due); s->fp = a; uint32_t z = b; int d = 0; while (z < e && !(t[z] == ':' && !d) && t[z] != '#') { d += t[z] == '(' || t[z] == '['; d -= t[z] == ')' || t[z] == ']'; z++; } s->fl = z - a; if (b + 3 < z && t[b] == 'i' && t[b + 1] == 'n') { s->tp = blancos(t, b + 2, z); s->tl = z - s->tp; s->seguro = 2; } } }
+        if (k && es_id(t + a, b - a, "for")) {
+            a = blancos(t, p, e); p = a; while (p < e && id_c(t[p])) p++;
+            { uint32_t c = blancos(t, p, e); if (c < e && t[c] == ',') { struct simb *i = ix_mas(t + a, p - a, SI_LOCAL, arch, l, a); if (i) { cpy(i->due, due, sizeof i->due); i->fp = a; i->fl = p - a; } a = blancos(t, c + 1, e); p = a; while (p < e && id_c(t[p])) p++; } }   /* for i, b in enumerate(balas) */
+            struct simb *s = ix_mas(t + a, p - a, SI_LOCAL, arch, l, a); b = blancos(t, p, e); if (s) { cpy(s->due, due, sizeof s->due); s->fp = a; uint32_t z = b; int d = 0; while (z < e && !(t[z] == ':' && !d) && t[z] != '#') { d += t[z] == '(' || t[z] == '['; d -= t[z] == ')' || t[z] == ']'; z++; } s->fl = z - a; if (b + 3 < z && t[b] == 'i' && t[b + 1] == 'n') { s->tp = blancos(t, b + 2, z); if (empieza(t + s->tp, "enumerate(")) s->tp += 10; s->tl = z - s->tp; s->seguro = 2; } } }
         else if (!k) {
             uint32_t q = blancos(t, p, e); int tipo = q < e && t[q] == ':', da = q + 1 < e && t[q] == '=' && t[q + 1] != '='; if (!tipo && !da) return;
             struct simb *s = ix_mas(t + a, b - a, SI_LOCAL, arch, l, a); if (!s) return;
@@ -116,7 +119,9 @@ static void ix_haz(void)
     for (int i = 0; i < g_nixf; i++) { struct fich *f = fi(g_ixf[i]); v = v * 31 + (f ? f->ver : 0) + 1; }
     if (v == g_ix_ver) return;
     g_ix_ver = v; g_nix = 0; for (int i = 0; i < g_nixf; i++) { struct fich *f = fi(g_ixf[i]); if (!f) continue; if (acaba_en(g_ixf[i], ".asm")) ix_asm((const char *)f->d, f->n, i); else ix_ns((const char *)f->d, f->n, i); }
-    if (g_desm) return;
+    if (g_desm) { memset(g_ixv, 1, sizeof g_ixv); return; }
+    for (int i = 0; i < g_nixf; i++) g_ixv[i] = empieza(g_ixf[i], "codigo/") || acaba_en(g_ixf[i], ".asm");
+    for (int v = 0, mas = 1; mas && v < 12; v++) { mas = 0; for (int i = 0; i < g_nixf; i++) { if (g_ixv[i] != 1) continue; g_ixv[i] = 2; struct fich *f = fi(g_ixf[i]); if (!f) continue; for (const char *p = (const char *)f->d; *p; ) { if (empieza(p, "import ") || empieza(p, "from ")) { p = salta(p + (p[0] == 'i' ? 7 : 5)); while (id_ini(*p)) { char r[96] = "motor/"; uint32_t k = 6; while (id_c(*p) && k + 4 < sizeof r) r[k++] = *p++; r[k] = 0; cat(r, ".ns", sizeof r); for (int j = 0; j < g_nixf; j++) if (!g_ixv[j] && igual(g_ixf[j], r)) g_ixv[j] = 1, mas = 1; p = salta(p); if (*p == ',') p = salta(p + 1); else break; } } while (*p && *p != '\n') p++; if (*p) p++; } } }
     int k = 0; for (int i = 0; i < g_nix; i++) { struct simb *s = &g_ix[i]; int fuera = 0; if (s->que == SI_LOCAL) { if (s->seguro != 1) for (int j = 0; j < g_nix && !fuera; j++) fuera = g_ix[j].que == SI_VAR && igual(g_ix[j].n, s->n); for (int j = k - 1; j >= 0 && !fuera && g_ix[j].que >= SI_LOCAL && g_ix[j].arch == s->arch && igual(g_ix[j].due, s->due); j--) fuera = igual(g_ix[j].n, s->n); } if (!fuera) { if (k != i) g_ix[k] = *s; k++; } }
     g_nix = k;
 }

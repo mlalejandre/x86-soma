@@ -61,11 +61,11 @@ _mapa_l: u8                         # el escenario tiene casillas puestas
 luchadores: u8[LUCHADORES]
 nluchadores: u8
 
-def pon(l: Luchador, est: u8):
+def pon(l: Luchador, est: u8):      # lo pone en ese estado, desde el principio
     l.est = est
     l.t = 0
 
-def en_suelo(l: Luchador) -> bool: return l.y >= 0
+def en_suelo(l: Luchador) -> bool: return l.y >= 0 # esta pisando
 
 # ---------------------------------------------------------------- lo que se ve
 def paso_anim(p: Personaje, a: u8, t: u16) -> u8:       # el dibujo de una animacion al cabo de t cuadros
@@ -82,7 +82,7 @@ def paso_anim(p: Personaje, a: u8, t: u16) -> u8:       # el dibujo de una anima
         i_ += 1
     return c[i_ * 2]
 
-def dibujo_de(l: Luchador) -> u8:
+def dibujo_de(l: Luchador) -> u8:   # el dibujo que le toca ahora
     p = l.p
     match l.est:
         case LIBRE: return paso_anim(p, A_ANDA if l.vx else A_QUIETO, cuadros)
@@ -105,7 +105,7 @@ def pinta_dib(p: Personaje, d: u8, x: i16, y: i16, pal: u8, espejo: u8):    # x,
     pinta_encogido(p.imagen + u16(d) * p.cf, x - i16(p.w >> 1), y - i16(p.h), p.cols, p.filas, pal, espejo, p.tam)
     _pinta_tabla = None
 
-def pinta_luchador(l: Luchador):
+def pinta_luchador(l: Luchador):    # el y lo que ha lanzado
     x = int(l.x) - camara_x
     if l.est == HERIDO and l.t < 6: x += 2 if l.t & 2 else -2
     pinta_dib(l.p, dibujo_de(l), x, SUELO_Y + int(l.y), l.pal, ESPEJO if l.mira < 0 else NORMAL)
@@ -113,7 +113,7 @@ def pinta_luchador(l: Luchador):
         q = &PERSONAJES[l.ola]
         pinta_dib(q, paso_anim(q, A_QUIETO, cuadros), l.ola_x - camara_x, l.ola_y + i16(q.h >> 1), q.paleta, ESPEJO if l.ola_v < 0 else NORMAL)
 
-def barra(col: u16, fila: u16, n: i16, tope: i16, al_reves: bool, pal: u16):
+def barra(col: u16, fila: u16, n: i16, tope: i16, al_reves: bool, pal: u16): # una barra hecha con letras
     for i in range(tope): pon_letra(col + (tope - 1 - i if al_reves else i), fila, letra + (219 if i < n else 177), pal if i < n else 4)
 
 def _barra_vida(l: Luchador, col: u16, al_reves: bool):
@@ -146,7 +146,7 @@ def pinta_marcador_():
                 escribe(5 + i * 27, 6, "SEGUIDOS", 1)
             elif not l.combo_t: borra_trozo(2 + i * 27, 6, 11)
 
-def pinta_todo():
+def pinta_todo():                   # el escenario, los dos y la chispa
     c = (int(quien[0].x) + int(quien[1].x)) // 2 - 160
     c = max(0, min(c, camara_max))
     camara_x += max(-3, min(c - camara_x, 3))
@@ -217,7 +217,7 @@ def recibe(o: Luchador, l: Luchador, g: Golpe, de: i16, y: i16) -> bool:    # de
         suena(S_GOLPE)
     return True
 
-def ataca(l: Luchador, cual: u8):
+def ataca(l: Luchador, cual: u8):   # empieza ese golpe suyo
     g = &l.p.golpes[cual]
     pon(l, PEGA)
     l.golpe = cual
@@ -231,7 +231,7 @@ def ataca(l: Luchador, cual: u8):
         if g.sube: l.vy = -g.sube
     suena(g.suena)
 
-def mira_a(l: Luchador, o: Luchador): l.mira = 1 if o.x >= l.x else -1
+def mira_a(l: Luchador, o: Luchador): l.mira = 1 if o.x >= l.x else -1 # se vuelve hacia el otro
 
 # Ha hecho lo que pide ese golpe antes del boton? Las direcciones se buscan hacia atras en lo apuntado
 def _ha_hecho(l: Luchador, g: Golpe) -> bool:
@@ -340,7 +340,7 @@ def _pega(l: Luchador, o: Luchador):
             l.quiere = 0
             ataca(l, k - 1)
 
-def mueve_luchador(l: Luchador, o: Luchador):
+def mueve_luchador(l: Luchador, o: Luchador): # un cuadro de un luchador
     l.t = min(l.t + 1, 250)
     _apunta_dir(l)
     p = l.p
@@ -430,7 +430,7 @@ def _elige_golpe(l: Luchador, d: i16, donde: u8) -> u8:                     # un
         if k >= p.ngolpes: k = 0
     return 0
 
-def piensa(l: Luchador, o: Luchador):
+def piensa(l: Luchador, o: Luchador): # la maquina: que botones pulsa
     d = abs(int(o.x) - int(l.x))
     ade = DERECHA if o.x >= l.x else IZQUIERDA
     atr = ade ^ (DERECHA | IZQUIERDA)
@@ -458,7 +458,7 @@ def piensa(l: Luchador, o: Luchador):
     elif l.est == PEGA and l.dado and not l.quiere and nivel_ + 2 > azar_hasta(10): l.quiere = azar_hasta(l.p.ngolpes) + 1
     elif l.est != LIBRE and l.est != AGACHA and l.est != PEGA and l.est != SALTA: l.quiere = 0
 
-def lee(l: Luchador, m: u8, n: u8):
+def lee(l: Luchador, m: u8, n: u8): # los botones de un mando
     l.m = m if habla_ else 0
     l.n = n if habla_ else 0
 
@@ -477,7 +477,7 @@ def un_cuadro_():
     espera_cuadro()
 
 # ---------------------------------------------------------------- el escenario: un nivel del proyecto
-def pon_escena(i: u16):
+def pon_escena(i: u16):             # pone el nivel i de escenario
     n = &NIVELES[i]
     escena_ = n
     quita_planos()
@@ -504,14 +504,14 @@ def pon_escena(i: u16):
     pon_lineas(n.cielo, n.ondas, n.ondas_y)
     camara_max = n.ancho * 16 - 320
 
-def mueve_escena(x: i16):
+def mueve_escena(x: i16):           # x: donde esta la camara
     n = escena_
     if n.fondo: mueve_plano(0, i32(x) * n.fvelocidad >> 8, 0)
     if n.suelo: mueve_suelo(x)
     if _mapa_l: mueve_plano(1 if n.fondo else 0, x, 0)
     if n.delante: mueve_plano(DELANTE, x, -i16(n.dfila) * 16)
 
-def pon_colores():
+def pon_colores():                  # las paletas de los dos
     pon_paletas_personajes()
     a = quien[0]
     b = quien[1]
@@ -521,12 +521,12 @@ def pon_colores():
         b.pal = PAL_SEGUNDO
         pon_paletas(PAL_SEGUNDO, PALETA2_DE[b.p.paleta - PAL_PERSONAJES], b.p.npal)
 
-def viste(l: Luchador, cual: u8):
+def viste(l: Luchador, cual: u8):   # ese luchador es el personaje cual
     l.cual = cual
     l.p = &PERSONAJES[cual]
 
 # ---------------------------------------------------------------- el combate
-def coloca():
+def coloca():                       # cada uno en su sitio, con toda la vida
     camara_x = camara_max >> 1
     for i in range(2):
         l = quien[i]
@@ -618,7 +618,7 @@ def _descansa(l: Luchador):
     if l.est == LIBRE and l.t > 60: l.vida = l.p.vida
     quien[0].fuerza = FUERZA_MAX
 
-def entrena(cual: u8):
+def entrena(cual: u8):              # solo, para probar golpes. No vuelve
     entrena_ = 1
     viste(quien[0], cual)
     viste(quien[1], luchadores[1] if nluchadores > 1 and luchadores[0] == cual else luchadores[0])
@@ -640,7 +640,7 @@ def _muestra(cual: u8, x: i16, espejo: u8, pal: u8, anda_: bool):
     p = &PERSONAJES[cual]
     pinta_dib(p, paso_anim(p, A_ANDA if anda_ else A_QUIETO, cuadros), x, SUELO_Y - 8, pal, espejo)
 
-def elige(titulo: ptr[u8]) -> u8:
+def elige(titulo: ptr[u8]) -> u8:   # el titulo y elegir luchador. Da quien ha pulsado Start
     a: u8 = 0
     b: u8 = 1 if nluchadores > 1 else 0
     musica(escena_.musica)

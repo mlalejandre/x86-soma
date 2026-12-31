@@ -4,7 +4,7 @@ struct hall { char r[96]; int l; uint32_t p, n; char t[140]; int m; };    /* n: 
 #define HALL_MAX 500
 static struct hall *g_ha; static int g_nha, g_ha_tot, g_ha_que, g_ha_desp; static char g_ha_t[64];   /* g_ha_que: 0 no se ve, 1 buscar, 2 donde se usa, 3 varias definiciones */
 static struct rc g_rha; static struct { char r[96]; uint32_t p; } g_vu[24]; static int g_nvu;        /* g_vu: de donde se ha saltado */
-static uint32_t g_bmp;                                                      /* donde se ha pulsado con el boton derecho */
+static void su_explica(uint32_t p); static uint32_t g_bmp;                                                      /* donde se ha pulsado con el boton derecho */
 static int ha_mas(const char *r, const char *t, uint32_t n, uint32_t p, uint32_t k)
 {
     g_ha_tot++; if (g_nha >= HALL_MAX) return 0;
@@ -54,7 +54,8 @@ static int que_es(const struct pal_ *w, int *s, char *st)
 {
     *s = -1; st[0] = 0; if (w->arch < 0) return 0;
     if (w->as && w->ant == '.') return 4;
-    if (!w->as && w->ant == '.') { if (tipo_antes(w->t, w->a - 1, w->fun, st)) { *s = ix_campo(st, w->n); if (*s >= 0) return 3; st[0] = 0; } int n = 0; for (int i = 0; i < g_nix; i++) if (g_ix[i].que == SI_CAMPO && igual(g_ix[i].n, w->n)) { n++; *s = i; } if (n == 1) cpy(st, g_ix[*s].due, 40); else *s = -1; return n ? 3 : 0; }
+    if (!w->as && w->ant == '.') { if (tipo_antes(w->t, w->a - 1, w->fun, st)) { *s = ix_campo(st, w->n); if (*s >= 0) return 3; st[0] = 0; } if (w->t[w->b] == '(') { *s = ix_global(w->n); if (*s >= 0 && g_ix[*s].que == SI_FUN) return 1; *s = -1; }   /* b.mueve(3) es mueve(b, 3) */
+        int n = 0; for (int i = 0; i < g_nix; i++) if (g_ix[i].que == SI_CAMPO && igual(g_ix[i].n, w->n)) { n++; *s = i; } if (n == 1) cpy(st, g_ix[*s].due, 40); else *s = -1; return n ? 3 : 0; }
     for (int i = 0; i < g_nix; i++) if (g_ix[i].que == SI_CAMPO && g_ix[i].arch == w->arch && g_ix[i].p == w->a) { *s = i; cpy(st, g_ix[i].due, 40); return 3; }
     if (!w->as) { *s = ix_local(w->fun, w->n); if (*s >= 0) { uint32_t q = blancos(w->t, w->b, w->tn); int d = 0; for (uint32_t i = w->a; i && w->t[i - 1] != '\n'; i--) { char c = w->t[i - 1]; d += c == '('; d -= c == ')'; } if (!(d > 0 && w->t[q] == '=' && w->t[q + 1] != '=')) return 2; } }
     /* "Golpe(dano=5)": el campo de la estructura que se esta haciendo */
@@ -99,7 +100,7 @@ static int usos(const struct pal_ *w, int q, int s, const char *st, uso_f F)   /
                 if (ens) continue;
                 struct pal_ v; v.t = t; v.tn = f->n; v.a = a; v.b = b; v.arch = i; v.l = l; v.as = 0; v.ant = c; memcpy(v.n, w->n, sizeof v.n); v.fun = ix_funcion(i, l); int z; char s2[40]; if (que_es(&v, &z, s2) != 3) continue;
                 if (s2[0]) sale = igual(s2, st); else if (!empieza(g_ixf[i], "motor/")) g_dudas++;
-            } else if (c != '.') {
+            } else if (c != '.' || (q == 1 && t[b] == '(' && !ens)) {
                 int g = ix_funcion(i, l), z = -1, c2; char s2[40]; if (ens && !as) c2 = c == '{' && (z = ix_local(g, w->n)) >= 0 ? 2 : 1;   /* en el ensamblador, las de la funcion van entre llaves */
                 else { struct pal_ v; v.t = t; v.tn = f->n; v.a = a; v.b = b; v.arch = i; v.l = l; v.fun = g; v.as = ens; v.ant = c; memcpy(v.n, w->n, sizeof v.n); c2 = que_es(&v, &z, s2); }
                 sale = q == 2 ? c2 == 2 && z == s : c2 < 2;
@@ -217,10 +218,10 @@ static int bus_derecho(int mx, int my)
 {
     uint32_t p; if (g_pest != PE_TEXTO || !es_codigo(g_sel.ruta) || !ce_raton_en(mx, my, &p)) return 0;
     uint32_t n; const char *t = ce_text(&n); if (p >= n || !id_c(t[p])) return 0;
-    uint32_t a = p, b = p; while (a && id_c(t[a - 1])) a--; while (b < n && id_c(t[b])) b++; ce_elige(a, b - a); g_bmp = a; pop_abre(mx, my + 8, 260, A_BUSM, "", ""); pop_mas("Ir a donde se hace|F12"); pop_mas("Ver d\303\263nde se usa|May\303\272s+F12"); pop_mas("Cambiar el nombre|F2"); pop_mas("Buscarlo en todo"); return 1;
+    uint32_t a = p, b = p; while (a && id_c(t[a - 1])) a--; while (b < n && id_c(t[b])) b++; ce_elige(a, b - a); g_bmp = a; pop_abre(mx, my + 8, 260, A_BUSM, "", ""); pop_mas("Ir a donde se hace|F12"); pop_mas("Ver d\303\263nde se usa|May\303\272s+F12"); pop_mas("Cambiar el nombre|F2"); pop_mas("Buscarlo en todo"); pop_mas("Qu\303\251 es"); return 1;
 }
 static int bus_pop(int a, const char *t)
 {
     if (a != A_BUSM) return 0;
-    if (t[0] == 'I') (void)bus_def(g_bmp); else if (t[0] == 'V') bus_usos(g_bmp); else if (t[0] == 'C') bus_ren_pide(g_bmp); else { struct pal_ w; if (palabra(g_bmp, &w)) { char n[40]; cpy(n, w.n, sizeof n); busca_todo(n); } } return 1;
+    if (t[0] == 'I') (void)bus_def(g_bmp); else if (t[0] == 'V') bus_usos(g_bmp); else if (t[0] == 'C') bus_ren_pide(g_bmp); else if (t[0] == 'Q') su_explica(g_bmp); else { struct pal_ w; if (palabra(g_bmp, &w)) { char n[40]; cpy(n, w.n, sizeof n); busca_todo(n); } } return 1;
 }

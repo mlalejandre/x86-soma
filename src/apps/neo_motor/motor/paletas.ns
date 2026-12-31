@@ -10,7 +10,7 @@ _puestas: ptr[u16][256]             # de donde salio cada paleta, para poder osc
 _luz: u16 = 32
 _luz_de: u16                        # por donde va el fundido
 
-def pon_paleta(n: u16, colores: ptr[u16]):
+def pon_paleta(n: u16, colores: ptr[u16]): # una paleta, de 0 a 255: 16 colores. De la 0 a la 15 son tambien las de las letras
     i: u8 = n
     _puestas[i] = colores
     if not _pend[i]:
@@ -19,7 +19,7 @@ def pon_paleta(n: u16, colores: ptr[u16]):
         _cam_e += 1
         _cam_n += 1
 
-def pon_paletas(n: u16, colores: ptr[u16], cuantas: u16):
+def pon_paletas(n: u16, colores: ptr[u16], cuantas: u16): # varias seguidas
     for i in range(cuantas):
         pon_paleta(n, colores)
         n += 1
@@ -48,12 +48,12 @@ def _oscuro(c: u16, nivel: u16) -> u16:
     b = (u8(c) & 15) * n >> 5
     return r << 8 | g << 4 | b
 
-def funde_a_negro():
+def funde_a_negro():                # apaga la pantalla poco a poco
     for i in range(28, -1, -4):
         pon_luz(i)
         espera_cuadro()
 
-def funde_de_negro():
+def funde_de_negro():               # y la enciende
     for i in range(4, 33, 4):
         pon_luz(i)
         espera_cuadro()

@@ -55,7 +55,7 @@ def pon_suelo(mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, paleta: u8, y
     _antes = max(_antes, _base)
     cambia_suelo(mapa, alto, casilla, paleta, y, arriba, abajo)
 
-def cambia_suelo(mapa: ptr[u16], alto: u16, casilla: u32, paleta: u8, y: u16, arriba: fix, abajo: fix):
+def cambia_suelo(mapa: ptr[u16], alto: u16, casilla: u32, paleta: u8, y: u16, arriba: fix, abajo: fix): # otro suelo en el mismo sitio
     p = &_suelo
     if not p.puesto: return
     y &= 0xFFFC
@@ -89,7 +89,7 @@ def cambia_suelo(mapa: ptr[u16], alto: u16, casilla: u32, paleta: u8, y: u16, ar
     for i in range(145): _su_tab[i] = _su_tab[145 + i]
 
 cam_suelo: i16                      # donde esta la camara para el suelo
-def mueve_suelo(x: i16):
+def mueve_suelo(x: i16):            # x: donde esta la camara
     cam_suelo = x
     if not _suelo.puesto or x == _su_x: return
     _su_x = x
@@ -99,7 +99,7 @@ def mueve_suelo(x: i16):
     _columnas[_suelo.s] = _su_haz[1]    # por si la primera linea se pinta antes de que llegue su aviso
     _su_nueva = 1
 
-def quita_suelo():
+def quita_suelo():                  # sin suelo
     _suelo.puesto = 0
     _su_n = 200
     _hueco = 0
@@ -139,7 +139,7 @@ def luz_lineas(nivel: u16):
         _lin_osc[i] = _oscuro(_lin_de[i], nivel)
     _lin_cielo = _lin_osc
 
-def sin_lineas():
+def sin_lineas():                   # quita el cielo y las ondas
     _lin_de = None
     _lin_on = 0
     if al_linea:

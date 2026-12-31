@@ -1,0 +1,38 @@
+/* SOMA_1440_NEOGEO_SUGIERE: al escribir en el codigo, lo que puede venir detras: las funciones del motor y las del juego, lo de dentro de la funcion, los campos detras de un
+ * punto, los nombres de los datos y lo del lenguaje; lo que va en cada parentesis; y "Que es". FOTO=carpeta */
+#include "ng_est_1411.h"
+static const char *TX(const char *r) { struct fich *f = fi(r); return f ? (const char *)f->d : ""; }
+static const char *AH(void) { uint32_t n; return ce_text(&n); }
+static int su_de(const char *n) { for (int i = 0; i < g_nsu; i++) if (!strcmp(g_su[i].n, n)) return i; return -1; }
+static void fin(void) { uint32_t n; (void)ce_text(&n); ce_elige(n, 0); }
+static void linea_(const char *s) { fin(); ce_cambia(ce_cursor(), ce_cursor(), "\n", 1); escribe_(s); }
+static const char *ult(void) { static char b[200]; uint32_t n; const char *t = ce_text(&n); uint32_t a = n; while (a && t[a - 1] != '\n') a--; snprintf(b, sizeof b, "%s", t + a); return b; }
+int main(void)
+{
+    prepara(); CK(nuevo_proy("plataformas"), "nuevo"); const char *C = "codigo/principal.ns"; g_vista = 1;
+    static const char *const P = "import motor, datos, juego\ncontador: u8\nstruct Bicho:\n    fuerza: u8                      # lo que pega\n    x: i16\nbichos: Bicho[4]\n# Hace crecer al bicho\ndef crecer(b: Bicho, cuanto: u8):\n    b.fuerza += cuanto\n\ndef principal():\n    distancia = 3\n    for bi in bichos: bi.x = distancia\n    distancia = 4";
+    texto_pon(C, P, (uint32_t)strlen(P), 0); vuelca(1); CK(abre_nodo(C), "el codigo"); pinta();
+    /* una del motor: sale, con lo que es, y Tab la pone con sus parentesis */
+    linea_("    pin"); pinta(); CK(su_de("pinta") >= 0 && su_de("pinta_encogido") > su_de("pinta") && su_de("_pinta_actor") < 0 && su_de("pinta_luchador") < 0 && su_de("pinta") == 0, "pinta y las que se le parecen, sin las de lucha.ns, que no se importa: %d", g_nsu); foto("260_lista"); g_su_i = su_de("pinta"); (void)neo_est_key('\t'); CK(!strcmp(ult(), "    pinta()") && AH()[ce_cursor()] == ')', "Tab la pone: %s", ult());
+    { int a, s = su_donde(&a); CK(s >= 0 && !strcmp(g_ix[s].n, "pinta") && a == 0, "dentro de pinta, la primera"); char f[260], d[400]; struct sug u; u.s = s; u.n[0] = 0; su_que(&u, f, sizeof f, d, sizeof d); CK(strstr(f, "pinta(casilla: u32, x: i16") && strstr(d, "Pinta un grafico de cols x filas"), "%s / %s", f, d); pinta(); foto("261_firma"); escribe_("1, 2, "); (void)su_donde(&a); CK(a == 2, "la tercera: %d", a); escribe_("min(3, "); s = su_donde(&a); CK(s < 0 && s > -1000 && !strcmp(LENG[-1 - s][0], "min") && a == 1, "min, dentro"); escribe_("4)"); s = su_donde(&a); CK(s >= 0 && !strcmp(g_ix[s].n, "pinta") && a == 2, "y otra vez en pinta"); }
+    /* las de los datos y las de dentro */
+    linea_("    crea(P_HE"); CK(su_de("P_HEROE") == 0, "P_HEROE"); (void)neo_est_key('\t'); CK(!strcmp(ult(), "    crea(P_HEROE") , "%s", ult()); linea_("    suena(S_SA"); CK(su_de("S_SALTO") >= 0, "S_SALTO"); linea_("    dis"); CK(su_de("distancia") == 0 && su_de("dispara") > 0, "lo de dentro, lo primero: %d %d", su_de("distancia"), su_de("dispara")); linea_("    con"); CK(su_de("contador") >= 0 && su_de("continue") >= 0 && su_de("con_interrupciones") >= 0, "variable, del lenguaje y del motor");
+    /* detras de un punto, los campos; y las funciones que empiezan por uno de esos */
+    linea_("    bichos[2]."); pinta(); foto("262_campos"); CK(su_de("fuerza") >= 0 && su_de("x") >= 0 && su_de("crecer") >= 0 && su_de("contador") < 0 && g_nsu == 3, "bichos[2].: %d", g_nsu); escribe_("f"); CK(g_nsu >= 1 && su_de("x") < 0, "y con la f, menos"); (void)neo_est_key('\t'); CK(!strcmp(ult(), "    bichos[2].fuerza"), "%s", ult()); linea_("    jugador.v"); CK(su_de("vida") >= 0 && su_de("vx") >= 0 && su_de("vivo") >= 0, "un Actor"); linea_("    PERSONAJES[0].ve"); CK(su_de("velocidad") >= 0, "un Personaje"); linea_("    a = 3.5"); CK(!g_nsu, "un numero no"); linea_("    bichos[1].crecer("); { int a, s = su_donde(&a); CK(s >= 0 && a == 1, "b.crecer( empieza por la segunda: %d", a); }
+    { char d[200]; ix_haz(); ix_doc(ix_global("crecer"), d, sizeof d); CK(!strcmp(d, "Hace crecer al bicho"), "%s", d); ix_doc(ix_campo("Bicho", "fuerza"), d, sizeof d); CK(!strcmp(d, "lo que pega"), "%s", d); ix_doc(ix_global("suena"), d, sizeof d); CK(!strcmp(d, "un efecto: S_ y su nombre"), "%s", d); ix_doc(ix_global("guarda_interrupciones"), d, sizeof d); CK(!strstr(d, "SOMA_"), "sin marcas: %s", d); }
+    /* no estorba */
+    linea_("    # pinta un"); CK(!g_nsu, "en un comentario no"); linea_("    escribe(1, 1, \"pin"); CK(!g_nsu, "ni en un texto"); linea_("def pin"); CK(!g_nsu, "ni en un nombre nuevo"); escribe_("tar_():"); linea_("    distancia = 5"); linea_("    p"); CK(!g_nsu, "ni con una letra"); linea_("    dista"); CK(g_nsu > 0, "sale"); (void)neo_est_key(13); CK(strstr(AH(), "    dista\n") != 0 && !g_nsu, "Intro, sin elegir, es Intro"); linea_("    dista"); (void)neo_est_key(14); (void)neo_est_key(16); (void)neo_est_key(13); CK(!strcmp(ult(), "    distancia"), "eligiendo con las flechas, la pone: %s", ult());
+    linea_("    dista"); (void)neo_est_key(27); CK(!g_nsu && !strcmp(ult(), "    dista"), "Esc la quita"); escribe_("n"); CK(g_nsu > 0, "y vuelve al seguir"); (void)neo_est_key(127); CK(g_nsu > 0, "borrando, tambien"); (void)neo_est_key(2); CK(!g_nsu, "al mover el cursor, no"); linea_("    distancia"); CK(!g_nsu, "ya entera, no: %d", g_nsu);
+    linea_("    "); g_ctrl = 1; (void)neo_est_key(' '); g_ctrl = 0; CK(g_nsu > 20 && !strcmp(ult(), "    "), "Ctrl y espacio: %d", g_nsu); pinta(); foto("263_todo"); { int i = su_de("distancia"); CK(i >= 0 && i < 8, "las de dentro, arriba"); } (void)neo_est_key(27);
+    /* con el raton */
+    linea_("    disp"); pinta(); { int i = su_de("dispara"); CK(i >= 0 && pulsa(A_SUG, i) && !strcmp(ult(), "    dispara()"), "pulsando: %s", ult()); }
+    /* se deshace como lo demas, y lo escrito esta en el archivo */
+    texto_cierra(); CK(strstr(TX(C), "    dispara()") != 0, "al archivo"); ctrl(26); CK(!strstr(AH(), "dispara()"), "se deshace");
+    /* que es */
+    { uint32_t n; const char *t = ce_text(&n), *p = strstr(t, "crecer(b:"); su_explica((uint32_t)(p - t) + 2); pinta(); foto("264_quees"); CK(g_dlg.si && strstr(g_dlg.txt, "crecer(b: Bicho, cuanto: u8)") && strstr(g_dlg.txt, "Hace crecer al bicho") && strstr(g_dlg.txt, "codigo/principal.ns"), "%s", g_dlg.txt); g_dlg.si = 0; p = strstr(t, "for bi"); su_explica((uint32_t)(p - t)); CK(g_dlg.si && strstr(g_dlg.txt, "una vez por cada uno"), "for: %s", g_dlg.txt); g_dlg.si = 0; }
+    /* todas las funciones publicas del motor dicen lo que hacen */
+    { int mal = 0; for (int i = 0; i < g_nix; i++) if (g_ix[i].que == SI_FUN && !strncmp(g_ixf[g_ix[i].arch], "motor/", 6) && g_ix[i].n[0] != '_' && g_ix[i].n[sl(g_ix[i].n) - 1] != '_') { char d[200]; ix_doc(i, d, sizeof d); if (!d[0]) { mal++; printf("   sin explicar: %s, %s\n", g_ixf[g_ix[i].arch], g_ix[i].n); } } CK(!mal, "funciones del motor sin explicar: %d", mal); }
+    /* en ensamblador, las etiquetas */
+    { accion(A_CASA, 0, 0, 0); tf_set(&g_ntf, "ens"); pinta(); CK(nuevo_proy("ensamblador"), "ensamblador"); g_vista = 1; CK(abre_nodo("codigo/principal.asm"), "principal.asm"); if (g_pest != PE_TEXTO) elige_pest(PE_TEXTO, 0); ix_haz(); int e = -1; for (int i = 0; i < g_nix && e < 0; i++) if (g_ix[i].que == SI_ETQ && strlen(g_ix[i].n) > 5) e = i; CK(e >= 0, "una etiqueta"); if (e >= 0) { char n[40], l[60]; snprintf(n, sizeof n, "%s", g_ix[e].n); snprintf(l, sizeof l, "        jsr     %.3s", n); linea_(l); CK(su_de(n) >= 0, "sale %s: %d", n, g_nsu); } }
+    printf("%s Neo Geo, sugerencias al escribir (1440): %d comprobaciones, %d fallos\n", fallos ? "MAL" : "ok ", n_ck, fallos); return fallos != 0;
+}

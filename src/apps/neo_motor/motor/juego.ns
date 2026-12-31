@@ -473,7 +473,7 @@ def _estrena(a: Actor, tipo: u8, x: i16, y: i16):
         if dificultad == 2: a.vida += p.vida >> 1
         elif dificultad == 0: a.vida -= p.vida >> 2
 
-def crea(tipo: u8, x: i16, y: i16) -> ptr[Actor]:
+def crea(tipo: u8, x: i16, y: i16) -> ptr[Actor]: # pone un personaje (P_...) en ese punto del nivel. Da el actor, o None si ya no caben
     a = &actores[2]
     for i in range(ACTORES - 2):
         if not a.vivo:
@@ -524,7 +524,7 @@ def _golpea(a: Actor, b: Actor) -> bool:                                # donde 
     by = int(b.y) + q.cy
     return y < by + q.ch and by < y + c.gh
 
-def suma_puntos(n: u16, j: u8 = 0):
+def suma_puntos(n: u16, j: u8 = 0): # da puntos al jugador j, y vida extra si toca
     antes = puntos[j]
     puntos[j] = antes + n
     if VIDA_EXTRA:                  # cada tantos puntos, una vida
@@ -567,7 +567,7 @@ def hiere(a: Actor, dano: u8, quien: u8 = 0):       # quien: el jugador que se l
         a.cuadro = 0
         a.t = 0 if p.encoge else 1000                                   # SOMA_1436: si se encoge, que se vea
 
-def dispara(a: Actor, vx: fix, vy: fix):
+def dispara(a: Actor, vx: fix, vy: fix): # dispara lo que lleve ese actor, con esa velocidad
     p = a.p
     if a.bala == 255:
         return
@@ -1046,7 +1046,7 @@ def _marcador(j: u8, col: u16, todo: bool):
                 pon_letra(col + i, 2, letra + (0x03 if i < v else 0xF9), 1)
         else: escribe_num(col, 2, v, 3, 1)
 
-def pinta_marcador():
+def pinta_marcador():               # los puntos, las vidas y la energia, arriba
     todo = _m_gen != _borrados
     _m_gen = _borrados
     if activo[0]: _marcador(0, 1, todo)
@@ -1073,7 +1073,7 @@ def pinta_marcador():
             for i in range(24):
                 pon_letra(8 + i, 26, letra + (0xDB if i < v else 0xB1), 1)
 
-def borra_trozo(col: u16, fila: u16, n: u16):
+def borra_trozo(col: u16, fila: u16, n: u16): # borra n letras
     q_ = guarda_interrupciones()
     VRAM_PASO = 32
     VRAM_DIR = FIJA + 2 + fila + col * 32
@@ -1346,7 +1346,7 @@ def _pon_nivel(i: u16):
         cam_y = max(0, min(int(jugador.y) - 114, n.alto * 16 - 224))
     _resultado = 0
 
-def pon_paletas_personajes():
+def pon_paletas_personajes():       # los colores de todos los personajes
     for p in PERSONAJES:
         pon_paletas(p.paleta, PALETA_DE[p.paleta - PAL_PERSONAJES], p.npal)
     if JUGADORES > 1 and SEGUNDO == 255 and _tipo_jug != 255:
@@ -1456,7 +1456,7 @@ def juega_nivel(i: u16) -> u8:
     sin_lineas()
     return _resultado
 
-def pantalla_final():
+def pantalla_final():               # el final del juego: la escena y los creditos
     _pantalla_negra()
     if ESCENA_FINAL != 255: cuenta_escena(ESCENA_FINAL)
     else:
@@ -1467,7 +1467,7 @@ def pantalla_final():
         espera(400)
     if len(CREDITOS) > 1: pantalla_creditos()
 
-def pantalla_fin():
+def pantalla_fin():                 # fin de la partida, y seguir si queda alguna vez
     _pantalla_negra()
     calla()
     escribe_centro(12, texto(TX_FIN))
@@ -1490,7 +1490,7 @@ def _empieza(quien: u8):     # quien ha pulsado Start: 0 o 1
         puntos[k] = 0
         vidas[k] = VIDAS if k == j else 0
 
-def una_partida(quien: u8 = 0, i: u16 = 0):
+def una_partida(quien: u8 = 0, i: u16 = 0): # una partida entera, desde el nivel i, con el jugador quien
     _empieza(quien)
     quedan: u8 = CONTINUA
     if not i: cuenta_escena(ESCENA_INICIO)

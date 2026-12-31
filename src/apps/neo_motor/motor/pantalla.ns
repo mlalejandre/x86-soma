@@ -29,7 +29,7 @@ _tope: u16 = 381                    # SOMA_1438_NEOGEO_CAPAS: la primera que no 
 _pinta_tabla: ptr[u8]               # para un dibujo de varias paletas: una por casilla, desde la casilla _pinta_base. Se pone antes de pinta() y se quita despues
 _pinta_base: u32
 
-def prepara_pantalla():
+def prepara_pantalla():             # lo borra todo. La llama el motor al arrancar
     VRAM_PASO = 1
     VRAM_DIR = SCB1
     for i in range(0x7000):
@@ -46,7 +46,7 @@ def prepara_pantalla():
     _antes = 1
     abre_pantalla()
 
-def abre_pantalla():
+def abre_pantalla():                # empieza a pintar un cuadro. Lo hace espera_cuadro()
     _sig = _base
     _ncola = 0
 
@@ -66,7 +66,7 @@ def cierra_pantalla():              # las que sobran del cuadro anterior, sin al
 #   del dibujo, el hueco se recorta y lo que queda de la ultima casilla se deja vacio. Hasta 16 filas; con 16 justas, el alto va de 16 en 16 puntos
 #   De cada tira: cuanto encoge, a que altura y en que columna; y si su casilla, sus filas, su modo o su paleta no son los que tenia, a la cola
 extern def pinta(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8 = 0)
-extern def pinta_encogido(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tamano: u16)
+extern def pinta_encogido(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tamano: u16)      # como pinta, a otro tamano
 asm:
     pinta:
         movem.l d3-d7/a2-a6,-(sp)

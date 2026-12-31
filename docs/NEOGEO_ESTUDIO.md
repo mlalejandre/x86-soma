@@ -231,6 +231,20 @@ Con **Cambiarlo por…**, en la lista de una búsqueda, se cambia ese texto en t
 
 En un juego desmontado sirve para poner nombre a las rutinas: en `L_00A3F2`, F2, y cambia en todo el programa.
 
+## Sugerencias al escribir
+
+<!-- SOMA_1440_NEOGEO_SUGIERE -->
+
+Al escribir dos letras de un nombre sale una lista con lo que puede ser: lo de tu función, lo de tu juego, las funciones del motor, los nombres de los datos (`P_HEROE`,
+`S_SALTO`, `M_CAMPO`) y lo del lenguaje. Al lado, cómo se llama y qué hace. **Tab** pone lo que está elegido; con las flechas se elige otro, y entonces también vale Intro.
+**Esc** la quita, y **Ctrl+espacio** la saca cuando quieras.
+
+Detrás de un punto salen los campos de esa estructura, y las funciones que empiezan por una como ella (`b.mueve(3)` es `mueve(b, 3)`). Dentro de los paréntesis de una
+función se ve lo que va en cada sitio, con el que toca en amarillo.
+
+En el botón derecho, **Qué es** lo explica en un cuadro. Lo que dice sale de los comentarios del programa: escribe uno encima de tu función, o en su misma línea, y saldrá
+también.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:

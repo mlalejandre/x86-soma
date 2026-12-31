@@ -8,7 +8,7 @@ def seno(a: u8) -> i16:
     return _senos[a]
 
 @inline
-def coseno(a: u8) -> i16:
+def coseno(a: u8) -> i16:           # el coseno, de -256 a 256. La vuelta entera son 256
     return _senos[u8(a + 64)]
 
 def azar() -> u16:                  # de 0 a 65535
