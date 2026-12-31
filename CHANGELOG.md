@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1601_BANCO -->
+### El banco del escritorio (1601)
+
+- Orden nueva, `escritorio banco`: pasa sola siete escenas fijas (ventanas quietas, el puntero, arrastrar, transparencias) y deja en un archivo lo que cuesta cada una: fotogramas por segundo, trabajo del escritorio, vatios y memoria de dibujo. Sirve para comparar antes y después de cada cambio, en el equipo de verdad.
+
 <!-- SOMA_1600_GPU_SONDA -->
 ### La sonda de la gráfica (1600)
 

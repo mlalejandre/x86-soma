@@ -568,7 +568,13 @@ extern volatile int gui_rescue_inject;                            /* SOMA_221_RE
 static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 {
     while (args && *args == ' ') args++;
-    if (args && args[0] == 'r' && args[1] != 'u' && !(args[1] == 'a' && args[2] == 't') && !(args[1] == 'e' && args[2] == 's')) {   /* SOMA_816: "rescate" no es reiniciar */ gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
+    if (args && args[0] == 'b' && args[1] == 'a' && args[2] == 'n' && args[3] == 'c') {   /* SOMA_1601_BANCO: escritorio banco [estado] */
+        extern int banco_esc_orden(const char *a, char *o, uint32_t m);
+        const char *q = args; while (*q && *q != ' ') q++;
+        (void)banco_esc_orden(q, out_buf, max_out);
+        return 1;
+    }
+    else if (args && args[0] == 'r' && args[1] != 'u' && !(args[1] == 'a' && args[2] == 't') && !(args[1] == 'e' && args[2] == 's')) {   /* SOMA_816: "rescate" no es reiniciar */ gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
     else if (args && args[0] == 'b' && args[1] == 'o') {     /* SOMA_452_BORDE_VIVO: escritorio borde on|off (SOMA_489: 'ba' es la barra) */
         extern int her_borde_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;

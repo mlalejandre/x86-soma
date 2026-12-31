@@ -1,6 +1,6 @@
 # El escritorio y la gráfica: plan de actuación
 
-<!-- SOMA_1600_GPU_SONDA -->
+<!-- SOMA_1600_GPU_SONDA --> <!-- SOMA_1601_BANCO -->
 
 Línea de trabajo abierta el 31 de diciembre de 2026. Sus parches empiezan en el 1600, para dejar sitio a los del navegador y a los de la suite de videojuegos, que van en paralelo.
 
@@ -57,7 +57,7 @@ Y dos condiciones del proyecto: los archivos de `protected.txt` no se tocan (por
 ### A. Medir
 
 - **Sonda** (`pantalla grafica`, parche 1600): cómo deja el firmware la gráfica. Solo lectura.
-- **Banco**: unas escenas fijas (escritorio vacío, ventanas quietas, arrastrar, desplazar una web, vídeo, un juego, Modelado 3D) y, de cada una, fotogramas por segundo, tiempo por fotograma, reparto entre pintar, componer y volcar, despertares, vatios y memoria de dibujo.
+- **Banco** (`escritorio banco`, parche 1601): siete escenas fijas (escritorio vacío, ventanas quietas, el puntero, arrastrar, transparencias) y, de cada una, fotogramas por segundo, tiempo por fotograma, reparto entre pintar, componer y volcar, vatios y memoria de dibujo. Vídeo, juegos y Modelado 3D entrarán con la fase F.
 - El resultado del T480s se guarda en `docs/` y es la línea base.
 
 ### B. Una sola interfaz de pantalla
@@ -116,3 +116,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | Paso | Parche | Estado |
 |---|---|---|
 | A. Sonda de la gráfica | [1600](PARCHE_1600_GPU_SONDA.md) | Hecho. Falta pasarla en el T480s |
+| A. Banco del escritorio | [1601](PARCHE_1601_BANCO.md) | Hecho. Falta pasarlo en el T480s: ese informe será la línea base |

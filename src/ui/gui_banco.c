@@ -1,0 +1,20 @@
+/* SOMA_1601_BANCO: lo que el banco del escritorio (src/core/banco_esc.c, orden `escritorio banco`) necesita saber y mover del escritorio.
+ * Lo incluye gui.c. Solo lee el estado de las ventanas (desde el hilo del banco, entre cesiones: el planificador es cooperativo) y mueve el
+ * puntero por el camino de siempre, como un raton USB. */
+int gui_banco_listo(void) { return gui_desktop_live ? 1 : 0; }
+int gui_banco_abiertas(void) { return her_num_windows; }
+/* la ventana de delante: r = x, y, ancho, alto, maximizada. Devuelve 0 si no hay ninguna */
+int gui_banco_frente(int32_t r[5])
+{
+    if (her_num_windows <= 0) return 0;
+    const struct her_win_node *w = &her_windows[her_num_windows - 1];
+    r[0] = (int32_t)w->x; r[1] = (int32_t)w->y; r[2] = (int32_t)w->w; r[3] = (int32_t)w->h; r[4] = w->max ? 1 : 0;
+    return 1;
+}
+/* lleva el puntero a (x, y) con el boton izquierdo pulsado o suelto y gira la rueda */
+void gui_banco_raton(int32_t x, int32_t y, int boton, int rueda)
+{
+    int32_t dx = x - g_mouse_x_s, dy = y - g_mouse_y_s;
+    mouse_inject(dx, -dy, boton ? 1u : 0u, rueda);
+}
+int gui_banco_titulo_alto(void) { return HER_TITLE_H; }

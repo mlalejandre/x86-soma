@@ -1,0 +1,238 @@
+/* SOMA_1601_BANCO: el banco del escritorio (orden `escritorio banco`).
+ *
+ * Para saber si un cambio en el escritorio lo mejora o lo empeora hay que medir SIEMPRE LO MISMO, y en el equipo de verdad (en QEMU todo
+ * va mas lento y no hay vatios). `make banco-escritorio` lo hace desde fuera, por la consola serie de QEMU; en el portatil no hay consola
+ * serie. Este banco lo hace SOMA solo, sin tocar nada: pasa unas escenas fijas (src/core/banco_guion.h), mide cada una con lo que ya hay
+ * (`escritorio medir`, `rendimiento`, el consumo de cpupower y la bateria) y deja el informe en un archivo.
+ *
+ *   - Pide el escritorio vacio: no cierra ventanas que no ha abierto el (podrian tener algo sin guardar). Al acabar cierra las suyas.
+ *   - El puntero y el arrastre van por el camino de siempre (mouse_inject, como un raton USB), un paso cada 16 ms.
+ *   - La opacidad de las ventanas se cambia solo mientras dura la escena, sin guardarla, y se deja como estaba.
+ *   - El informe es lo que el banco ha ido escribiendo en el registro del nucleo: se recorta desde su primera linea y se guarda en
+ *     BANCO.TXT del pendrive (x86_64) y en /banco.txt.
+ * Es la linea base del plan docs/GRAFICA_PLAN.md: una fase se acepta comparando este informe antes y despues. */
+#include <stdint.h>
+#include <stddef.h>
+#include "console.h"
+#include "thread.h"
+#include "mem.h"
+#include "fs.h"
+#include "fb.h"
+#include "idt.h"
+#include "shell.h"
+#include "medidas.h"
+#include "settings.h"
+#include "banco_guion.h"
+#include "banco_esc.h"
+#ifdef __x86_64__
+#include "cpupower.h"
+#include "acpi_sys.h"
+#include "usbdisk.h"
+#endif
+
+/* gui.c y gui_banco.c */
+extern uint32_t gui_escritorio_medir(char *out, uint32_t max);
+extern void gui_despierta(void);
+extern void gui_bc_memoria(size_t *usado, size_t *tope, uint32_t *sin_sitio);
+extern int  gui_banco_listo(void);
+extern int  gui_banco_abiertas(void);
+extern int  gui_banco_frente(int32_t r[5]);
+extern void gui_banco_raton(int32_t x, int32_t y, int boton, int rueda);
+extern int  gui_banco_titulo_alto(void);
+
+static volatile int g_busy;
+static const char *g_estado = "no se ha pasado desde que arranco";
+static char g_inf[4096], g_sal[2048];
+
+static void orden(const char *o) { g_sal[0] = 0; (void)dispatch_command(o, g_sal, sizeof g_sal); }
+static void num(const char *antes, uint64_t v, const char *despues)
+{
+    char t[24]; int n = 0;
+    do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v && n < 23);
+    char b[26]; int k = 0;
+    while (n) b[k++] = t[--n];
+    b[k] = 0;
+    kprint(antes); kprint(b); kprint(despues);
+}
+
+/* `escritorio medir` empieza la primera vez y cuenta la segunda. Si alguien habia dejado una medida a medias, se cierra y se empieza otra */
+static void medir_empieza(void)
+{
+    if (gui_escritorio_medir(g_inf, sizeof g_inf)) (void)gui_escritorio_medir(g_inf, sizeof g_inf);
+    thread_sleep(120);                                              /* el escritorio la pone en marcha en su vuelta siguiente */
+}
+static void medir_acaba(void)
+{
+    if (gui_escritorio_medir(g_inf, sizeof g_inf)) { kprint(g_inf); return; }
+    kprint("[BANCO] la medida del escritorio no llego a empezar en esta escena\n");
+    thread_sleep(300); (void)gui_escritorio_medir(g_inf, sizeof g_inf);   /* la que acaba de pedirse, cerrada */
+}
+
+#ifdef __x86_64__
+static struct { struct cpupower_sample s; uint32_t ms; volatile int hecho; int ok; } g_en;
+static void en_hilo(void *a) { (void)a; g_en.ok = cpupower_measure(&g_en.s, g_en.ms) == 0; g_en.hecho = 1; }
+static int energia_empieza(uint32_t ms)
+{
+    g_en.ms = ms; g_en.hecho = 0; g_en.ok = 0;
+    if (!thread_create("banco_w", en_hilo, 0)) { g_en.hecho = 1; return -1; }
+    return 0;
+}
+static void energia_cuenta(void)
+{
+    for (int i = 0; i < 40 && !g_en.hecho; i++) thread_sleep(50);
+    const struct cpupower_info *ci = cpupower_info();
+    if (!g_en.hecho || !g_en.ok) { kprint("[BANCO] consumo: no se pudo medir\n"); }
+    else {
+        kprint("[BANCO] consumo:");
+        if (ci && ci->rapl) num(" paquete ", g_en.s.pkg_mw, " mW,"); else kprint(" sin contador de energia;");
+        if (ci && ci->rapl_pp0) num(" nucleos ", g_en.s.cores_mw, " mW,");
+        if (ci && ci->rapl_pp1) num(" grafica ", g_en.s.gfx_mw, " mW,");
+        kprint(" ocupacion por nucleo (por mil):");
+        for (int i = 0; i < g_en.s.ncores && i < CP_MAXCORE; i++) num(" ", g_en.s.busy_pm[i], "");
+        kprint("\n");
+    }
+    struct acpi_battery b;
+    if (acpi_battery_read(0, &b) == 1 && b.have_state) {
+        kprint("[BANCO] bateria: "); kprint(b.discharging ? "descargando" : b.charging ? "cargando" : "sin carga ni descarga");
+        num(", ritmo ", b.rate, b.unit_ma ? " mA" : " mW"); num(", ", b.voltage, " mV"); num(", ", b.percent, " %\n");
+        if (!b.discharging) kprint("[BANCO] aviso: con el cargador puesto, el consumo de la bateria no vale; el del paquete si\n");
+    }
+}
+#else
+static int energia_empieza(uint32_t ms) { (void)ms; return -1; }
+static void energia_cuenta(void) { }
+#endif
+
+static void memoria_cuenta(void)
+{
+    struct fb_info fi; size_t usado = 0, tope = 0; uint32_t sin_sitio = 0;
+    fb_get_info(&fi); gui_bc_memoria(&usado, &tope, &sin_sitio);
+    num("[BANCO] memoria de dibujo: bufer de pantalla ", fi.backbuffer_bytes / 1024u, " KiB,"); num(" capas de transparencia ", fi.tr_bytes / 1024u, " KiB,");
+    num(" copias de ventanas ", (uint64_t)usado / 1024u, " KiB"); num(" (tope ", (uint64_t)tope / 1024u, " KiB,"); num(" sin sitio ", sin_sitio, " veces)\n");
+}
+
+/* lo que dura la escena: nada, el puntero dando vueltas sobre la ventana de delante, o esa ventana arrastrada en circulo */
+static void accion(const struct bq_escena *e, uint32_t alto_pantalla)
+{
+    const uint32_t pasos = e->ms / BQ_PASO_MS;
+    int32_t r[5] = { 0, 0, 0, 0, 0 }, x, y;
+    int hay = gui_banco_frente(r);
+    if (e->accion == BQ_QUIETO || !hay) {
+        if (e->accion != BQ_QUIETO) kprint("[BANCO] aviso: no hay ninguna ventana delante: la escena se mide quieta\n");
+        thread_sleep(e->ms);
+        return;
+    }
+    if (e->accion == BQ_RATON) {
+        const int32_t cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2, rad = (r[2] < r[3] ? r[2] : r[3]) / 4;
+        for (uint32_t k = 0; k < pasos; k++) {
+            bq_circulo(k, cx + rad, cy, rad, &x, &y);
+            gui_banco_raton(x, y, 0, k % 16u == 8u ? ((k / 64u) & 1u ? 1 : -1) : 0);    /* la rueda, cuatro muescas por segundo, cambiando de sentido */
+            gui_despierta(); thread_sleep(BQ_PASO_MS);
+        }
+        return;
+    }
+    if (r[4]) kprint("[BANCO] aviso: la ventana de delante esta maximizada: al arrastrarla deja de estarlo\n");
+    const int32_t x0 = r[0] + r[2] / 2, y0 = r[1] + gui_banco_titulo_alto() / 2, rad = bq_radio(alto_pantalla);
+    gui_banco_raton(x0, y0, 0, 0); gui_despierta(); thread_sleep(60);
+    gui_banco_raton(x0, y0, 1, 0); gui_despierta(); thread_sleep(60);            /* se coge por la barra del titulo */
+    int32_t lejos = 0, q[5];
+    for (uint32_t k = 1; k <= pasos; k++) {
+        bq_circulo(k, x0, y0, rad, &x, &y);
+        gui_banco_raton(x, y, 1, 0);
+        gui_despierta(); thread_sleep(BQ_PASO_MS);
+        if (k % 8u == 0 && gui_banco_frente(q)) {                              /* que la ventana se mueve de verdad */
+            int32_t dx = q[0] - r[0], dy = q[1] - r[1];
+            if (dx < 0) dx = -dx;
+            if (dy < 0) dy = -dy;
+            if (dx > lejos) lejos = dx;
+            if (dy > lejos) lejos = dy;
+        }
+    }
+    gui_banco_raton(x0, y0, 1, 0); gui_despierta(); thread_sleep(60);            /* de vuelta a donde estaba, y se suelta */
+    gui_banco_raton(x0, y0, 0, 0); gui_despierta(); thread_sleep(200);
+    int32_t queda = 0;
+    if (gui_banco_frente(q)) { int32_t dx = q[0] - r[0], dy = q[1] - r[1]; queda = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy); }
+    num("[BANCO] arrastre: la ventana se alejo hasta ", (uint32_t)lejos, " puntos de su sitio"); num(" y ha acabado a ", (uint32_t)queda, " de donde estaba\n");
+}
+
+/* la opacidad de las ventanas, sin guardarla en los ajustes (lo mismo que `escritorio opacidad N`) */
+extern void settings_pon_opacidad(int v);
+static void pon_opacidad(int v) { settings_pon_opacidad(v); gui_despierta(); num("[BANCO] opacidad de las ventanas: ", (uint32_t)settings_opacity(), " %\n"); }
+
+static void guarda(void)
+{
+    const uint32_t cap = 320u * 1024u;
+    char *b = (char *)kmalloc(cap);
+    if (!b) { g_estado = "sin memoria para guardar el informe (esta en el registro: registro)"; return; }
+    uint32_t n = klog_snapshot(b, cap);
+    int32_t i = bq_ultimo(b, n);
+    if (i < 0) i = 0;
+    char *t = b + i;
+    uint32_t m = bq_sin_color(t, n - (uint32_t)i);
+    int v = vfs_write("/banco.txt", t, m);
+    if (v < 0) { vfs_create("/banco.txt", ""); v = vfs_write("/banco.txt", t, m); }
+#ifdef __x86_64__
+    const char *why = "";
+    int usb = usbdisk_bootfile_write("BANCO.TXT", t, m, &why);
+    g_estado = usb == 0 ? (v >= 0 ? "guardado en BANCO.TXT del pendrive y en /banco.txt" : "guardado en BANCO.TXT del pendrive")
+                        : v >= 0 ? "guardado solo en /banco.txt (no en el pendrive)" : "no se pudo guardar (esta en el registro)";
+    if (usb != 0) { kprint("[BANCO] pendrive: "); kprint(why); kprint("\n"); }
+#else
+    g_estado = v >= 0 ? "guardado en /banco.txt" : "no se pudo guardar (esta en el registro)";
+#endif
+    kfree(b);
+}
+
+static void corre(void *arg)
+{
+    (void)arg;
+    struct fb_info fi; fb_get_info(&fi);
+    const int opacidad0 = settings_opacity();
+    int opacidad = opacidad0;
+    kprint(BQ_MARCA " el banco del escritorio (SOMA_1601_BANCO). No toques el raton ni el teclado hasta que acabe (minuto y medio).\n");
+    num("[BANCO] pantalla ", fi.w, "x"); num("", fi.h, ", "); kprint(fi.driver ? fi.driver : "?"); num(", opacidad de las ventanas ", (uint32_t)opacidad0, " %\n");
+    for (int k = 0; k < BQ_N; k++) {
+        const struct bq_escena *e = &bq_escenas[k];
+        for (int j = 0; j < 5 && e->abre[j]; j++) { orden(e->abre[j]); thread_sleep(2500); }
+        const int quiere = e->opacidad ? e->opacidad : opacidad0;
+        if (quiere != opacidad) { pon_opacidad(quiere); opacidad = quiere; thread_sleep(1500); }
+        thread_sleep(2000);                                           /* que todo se asiente antes de medir */
+        num("[BANCO] escena ", (uint32_t)k + 1u, " de "); num("", (uint32_t)BQ_N, ": "); kprint(e->nombre); num(" (", e->ms, " ms"); num(", ", (uint32_t)gui_banco_abiertas(), " ventanas abiertas)\n");
+        med_reinicia();
+        medir_empieza();
+        (void)energia_empieza(e->ms);
+        accion(e, fi.h);
+        energia_cuenta();
+        medir_acaba();
+        med_informe(g_inf, sizeof g_inf); kprint(g_inf);
+        memoria_cuenta();
+    }
+    if (opacidad != opacidad0) pon_opacidad(opacidad0);
+    orden("cerrar todo");
+    thread_sleep(1500);
+    num("[BANCO] fin: ", (uint32_t)BQ_N, " escenas"); num(", quedan ", (uint32_t)gui_banco_abiertas(), " ventanas abiertas\n");
+    guarda();
+    kprint("[BANCO] informe "); kprint(g_estado); kprint("\n");
+    g_busy = 0;
+}
+
+/* la orden: 0 = en marcha; si no, por que no. El texto va a out (y a la consola) */
+int banco_esc_orden(const char *args, char *out, uint32_t max)
+{
+    const char *t;
+    int r = -1;
+    while (args && *args == ' ') args++;
+    if (args && args[0] == 'e' && args[1] == 's') t = g_busy ? "escritorio banco: en marcha\n" : g_estado;   /* escritorio banco estado */
+    else if (g_busy) t = "escritorio banco: ya esta en marcha; espera a que acabe\n";
+    else if (!gui_banco_listo()) t = "escritorio banco: el escritorio no esta en marcha\n";
+    else if (gui_banco_abiertas() > 0) t = "escritorio banco: cierra antes las ventanas abiertas (el banco no las cierra por si tienen algo sin guardar) y vuelve a pedirlo\n";
+    else {
+        g_busy = 1; g_estado = "en marcha";
+        if (thread_create("banco", corre, 0)) { r = 0; t = "escritorio banco: en marcha. Minuto y medio sin tocar el raton ni el teclado; al acabar dice donde ha guardado el informe\n"; }
+        else { g_busy = 0; g_estado = "no se pudo lanzar"; t = "escritorio banco: no se pudo lanzar\n"; }
+    }
+    kprint(t); if (t[0] && t == g_estado) kprint("\n");
+    uint32_t i = 0;
+    if (out && max) { while (t[i] && i + 1u < max) { out[i] = t[i]; i++; } out[i] = 0; }
+    return r;
+}

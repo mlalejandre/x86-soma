@@ -866,6 +866,7 @@ void gui_raton_ve(int32_t x, int32_t y, int rueda)
     int32_t dx = x - g_mouse_x_s, dy = y - g_mouse_y_s;
     mouse_inject(dx, -dy, 0, rueda);
 }
+#include "gui_banco.c"           /* SOMA_1601_BANCO: lo que el banco del escritorio lee y mueve (escritorio banco) */
 int gui_stress_request(int n, char *out, uint32_t max)
 {
     if (!gui_desktop_live || !out || max < 64) return -1;
