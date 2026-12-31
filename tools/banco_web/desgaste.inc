@@ -28,6 +28,14 @@ static void desgaste(int w, int h)
     uint32_t ids[8]; int nid = 1; uint32_t sig = 2; P->id = 1; ids[0] = 1; static const char *const TX[] = { "hola", "a", "{Tab}", "{Enter}", "{Back}", "{Down}", "{Up}", "{S+Tab}", "zapatillas rojas", "{End}", "{Home}", "{C+a}" };
     for (int i = 0; i < pasos; i++) {
         const int r = rand() % 100, x = rand() % w, y = rand() % h, s = rand() % dg_ns; char q[200]; q[0] = 0;
+        const int z = rand() % 100;                                       /* SOMA_1339: ampliar y reducir con los dedos (a trozos, como llega), el zoom de Ctrl +, y scripts que miden y desplazan */
+        if (z < 9) { static uint32_t serie = 1; const int fin = rand() % 3 ? 100 + rand() % 401 : 100, de = wp_pinza_pc, n = 1 + rand() % 6; printf("%4d pinza de %d a %d en %d,%d (%d trozos)\n", i, de, fin, x, y, n); fflush(stdout);
+            if (P->lay) wp_ancla(P, x % P->vw, y % P->vh, ++serie);
+            for (int k = 1; k <= n; k++) { wp_zoom(P, 0, de + (fin - de) * k / n, 4, x % P->vw + k * 7, y % P->vh); if (rand() % 3) corre((uint64_t)(rand() % 40)); int ax, ay; (void)wp_ancla_donde(P, &ax, &ay); } }
+        else if (z < 12) { static const int ZB[] = { 100, 100, 50, 80, 110, 150, 200, 300 }; const int b = ZB[rand() % 8]; printf("%4d zoom de la pagina %d\n", i, b); fflush(stdout); wp_zoom(P, b, 0, 0, 0, 0); }
+        else if (z < 17) { static const char *const JM[] = { "var e=document.querySelectorAll('*'),n=0;for(var i=0;i<e.length&&i<400;i++){var r=e[i].getBoundingClientRect(),c=getComputedStyle(e[i]);n+=r.width+e[i].offsetTop+parseFloat(c.width||0)+c.transform.length+e[i].scrollHeight}n", "scrollTo(0,1e9);scrollY", "scrollTo(0,scrollY/2);scrollY",
+                "var e=document.querySelectorAll('a,button,img');if(e.length)e[Math.floor(e.length/2)].scrollIntoView({block:'center'});scrollY", "var o='';for(var i=0;i<30;i++){var e=document.elementFromPoint(i*40,i*25);o+=e?e.tagName:'-'}o", "[].forEach.call(document.querySelectorAll('div,ul'),function(e){if(e.scrollHeight>e.clientHeight+5)e.scrollTop+=40});0", "var v=visualViewport;[v.scale,v.pageTop,v.offsetTop].join()" };
+            const char *j = JM[rand() % (int)(sizeof JM / sizeof JM[0])]; char o[64]; printf("%4d mide: %.60s\n", i, j); fflush(stdout); wp_eval_js(P, j, o, sizeof o); }
         if (r < 16) { snprintf(q, sizeof q, "ir %s", dg_s[s].u); printf("%4d %s\n", i, q); fflush(stdout); dg_ir(P, s, 0, 0); }
         else if (r < 23) { const int d = rand() % 3 ? -1 : 1; printf("%4d historial %d\n", i, d); fflush(stdout); P->stop = 0; wp_history_go(P, d); }
         else if (r < 26) { printf("%4d recarga\n", i); fflush(stdout); P->stop = 0; if (P->url[0]) { char u[4096]; snprintf(u, sizeof u, "%s", P->url); wp_navigate(P, u, WPN_RELOAD); } }

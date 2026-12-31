@@ -26,7 +26,7 @@ Mientras dura una tarea la página no atiende al ratón ni al teclado. Un cuadro
 | Paso | Qué | Estado |
 |---|---|---|
 | 1 | **Desgaste**: uso al azar durante horas, buscando caídas, cuelgues y memoria que no vuelve | empezado: [1333](PARCHE_1333_DESGASTE.md) |
-| 2 | **Cien webs nuevas por el banco**, contando qué errores se repiten más | |
+| 2 | **Cien webs nuevas por el banco**, contando qué errores se repiten más | empezado: [1339](PARCHE_1339_CNN.md). Ningún error de JavaScript del motor se repite; queda mirar cómo se ven |
 | 3 | **El ratón y el teclado primero**: partir la carga para atenderlos entre script y script; analizar los scripts en otro núcleo | |
 | 4 | **Recoger memoria por partes**: ninguna pausa de más de un cuadro | |
 | 5 | **Mitad de memoria en JavaScript**: valores de 8 bytes (paso D1 de [NAVEGADOR_JAVASCRIPT.md](NAVEGADOR_JAVASCRIPT.md)) | |

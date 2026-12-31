@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>un script que mide muchas veces seguidas</title><style>body{margin:0;font:16px Arial}#m{display:inline-flex}#m b{display:block;width:3em}p{margin:0}</style>
+<div id=m></div><div id=g></div>
+<script>
+var m=document.getElementById('m'),h='';for(var i=0;i<60;i++)h+='<b>'+i+'</b>';m.innerHTML=h;h='';for(i=0;i<5000;i++)h+='<p>linea <i>'+i+'</i> con <b>texto</b></p>';document.getElementById('g').innerHTML=h;
+// cada vuelta rehace la pagina entera (cambia lo que vale un rem) y mide: tiene que ser siempre lo de ahora
+function seguido(ms){var t=Date.now(),n=0,mal=0;while(Date.now()-t<ms||n<60){n++;document.documentElement.style.fontSize=10+n%20+'px';m.style.width=100+n+'px';if(m.offsetWidth!=100+n)mal++}m.style.width='';return n>=60?'mal '+mal:'pocas'}
+// «mientras no quepa, esconde uno mas»
+function cabe(w){var k=0;while(m.offsetWidth>w&&k<100){m.children[m.children.length-1-k].style.display='none';k++}return k+' '+m.offsetWidth}
+</script>

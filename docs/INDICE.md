@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1060 documentos.
+1061 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1339 | [la web que se quedaba 30 segundos parada, y estilos más rápidos en las webs grandes](PARCHE_1339_CNN.md) |
 | 1338 | [con zoom, los scripts miden y colocan bien](PARCHE_1338_MEDIDAS.md) |
 | 1337 | [la pinza ya no se va de sitio en las páginas largas](PARCHE_1337_ANCLA.md) |
 | 1336 | [con zoom, todo crece igual: fotos, fondos, iconos, lienzos y formularios](PARCHE_1336_ZOOM_ENTERO.md) |

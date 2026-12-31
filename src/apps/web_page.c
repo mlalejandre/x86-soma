@@ -2144,9 +2144,9 @@ puesta:
     int mx = nl->doc_h - p->vh; if (mx < 0) mx = 0; if (p->sy > mx) p->sy = mx;
     mx = nl->doc_w - p->vw; if (mx < 0) mx = 0; if (p->sx > mx) p->sx = mx;
 }
-/* SOMA_976: un script que mide despues de cambiar algo obliga a maquetar otra vez. El limite era de 40 veces por tarea y a partir de ahi todo media
- * cero o lo de antes (menus y listas que miden sus filas una a una); ahora es de tiempo: 3 segundos */
-static int puede_forzar(const struct wpage *p) { return p->forced < 40 || p->forced_ms < 3000; }
+/* Un script que mide despues de cambiar algo obliga a maquetar otra vez, siempre. Habia un limite (SOMA_976: 40 veces, y luego 3 segundos por tarea) y a partir de ahi se
+ * contestaban las medidas de antes: un «mientras no quepa, esconde uno mas» no acababa nunca y se comia los 30 segundos que se le dejan a un script (la cabecera de cnn.com).
+ * SOMA_1339: sin limite aqui; el del script ya esta */
 #ifdef WEB_HOST_TEST
 struct wlay *wp_otra_prueba(struct wpage *p)                             /* SOMA_1034: la que saldria de hacerla entera, para que el banco la compare */
 {
@@ -2158,8 +2158,8 @@ struct wlay *wp_otra_prueba(struct wpage *p)                             /* SOMA
 static void ensure_layout(struct wpage *p)
 {
     if (!p->forced) p->forced_ms = 0;
-    if (p->need_style && puede_forzar(p)) { uint64_t t0 = now_ms(); p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t0); }
-    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); if (!p->an_t || t - p->an_t >= 4) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style && puede_forzar(p)) { p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora */
+    if (p->need_style) { uint64_t t0 = now_ms(); p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t0); }
+    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); if (!p->an_t || t - p->an_t >= 4) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style) { p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora */
 }
 
 /* ------------------------------------------------------------ formularios */

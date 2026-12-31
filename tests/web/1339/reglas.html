@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>muchas reglas con :has() y entre hermanos</title><style>
+.a:has(.x){color:rgb(1,0,0)}.b:has(> .x + .y){color:rgb(2,0,0)}.c:has(:not(:has(.z))){color:rgb(3,0,0)}.d:has(.e:has(.f)){color:rgb(4,0,0)}.g:has(~ .h){color:rgb(5,0,0)}.i:has(.j:has(+ .k)) .l{color:rgb(6,0,0)}
+.t:nth-child(2 of .u){color:rgb(7,0,0)}.t:nth-last-child(1 of .u){background:rgb(8,0,0)}[class^=v]:nth-child(2 of [class^=v]){color:rgb(9,0,0)}.w > :first-child{color:rgb(10,0,0)}.w :last-child{background:rgb(11,0,0)}.m .n + .n{color:rgb(12,0,0)}
+</style><style id=rel></style><div id=p></div><div id=r></div>
+<script>
+// relleno: mil :has() y dos mil reglas de posicion que no tienen que ver con nada de la pagina
+var s='';for(var i=0;i<1100;i++)s+='.q'+i+':has(.qa'+i+',[data-q'+i+'="1"]) .qz{left:'+i+'px}';for(i=0;i<1100;i++)s+='.p'+i+' > div:first-child,.p'+i+' div:nth-child(2n){top:'+i+'px}';document.getElementById('rel').textContent=s;
+var P=document.getElementById('p'),R=document.getElementById('r'),h='';for(i=0;i<1500;i++)h+='<div class="fila f'+i%7+'"><span>uno</span> <b>dos</b></div>';R.innerHTML=h;
+P.innerHTML='<div class=a></div><div class=b></div><div class=c><i></i></div><div class=d><p class=e></p></div><div><p class=g></p></div><div class=i><p class=j></p><p class=l></p></div><div id=t><p class="t u"></p><p class="t"></p><p class="t u"></p></div><div id=v><p class=v1></p><p></p><p class=v2></p></div><div class=w><p></p><p></p></div><div class=m><p class=n></p><p></p></div>';
+var Q=function(q){return P.querySelector(q)},E=function(c,t){var e=document.createElement(t||'p');e.className=c||'';return e},n=7,az=function(k){n=(n*1103515245+12345)&0x7fffffff;return n%k};
+var C=['x','y','z','e','f','h','j','k','l','u','t','v1','v9','n','w','a'];
+function firma(){var o=[];P.querySelectorAll('*').forEach(function(e){var c=getComputedStyle(e);o.push(c.color+c.backgroundColor)});return o.join('')}
+function paso(k,sem){if(sem)n=sem;for(var i=0;i<k;i++){var l=P.querySelectorAll('*'),z=az(3)?P.querySelectorAll('#t *,#v *,.w *,.m *'):l;if(!z.length)z=l;var e=z[az(z.length)];switch(az(10)){case 6:case 7:(function(){var T=document.getElementById('t'),V=document.getElementById('v');if(!T||T.children.length<4){T=T||P.appendChild(E('','div'));T.id='t';T.appendChild(E('t u'));T.appendChild(E('t'));T.appendChild(E('t u'));T.appendChild(E('t'))}
+var c=T.children[az(T.children.length)];if(az(3))c.classList.toggle('u');else if(az(2))T.insertBefore(E(az(2)?'t u':'t'),c);else{c.remove()}if(V&&V.children.length){c=V.children[az(V.children.length)];c.className=az(2)?'v'+az(9):'o'}})();break;
+case 8:case 9:(function(){var H=document.getElementById('hh');if(!H){H=P.appendChild(E('','div'));H.id='hh';H.innerHTML='<div class=a><p></p></div><div class=c><p></p></div><div class=d><p class=e><i></i></p></div><div class=i><p class=j></p><p></p><p class=l></p></div><div class=b><p></p><p></p></div>'}
+var q=H.querySelectorAll('p,i');q[az(q.length)].classList.toggle(['x','y','z','f','k','j'][az(6)])})();break;case 0:e.appendChild(E(C[az(C.length)]));break;case 1:e.parentNode.insertBefore(E(C[az(C.length)]),e);break;case 2:if(l.length>18)e.remove();break;case 3:e.classList.toggle(C[az(C.length)]);break;case 4:e.setAttribute('data-q'+az(9),az(2));break;case 5:e.className=C[az(C.length)]+' '+C[az(C.length)]}firma()}return P.querySelectorAll('*').length}
+function cuerpo(k){for(var i=0;i<k;i++){var e=E('','script');e.type='x';document.body.appendChild(e);void R.offsetHeight;e.remove();void R.offsetHeight;var f=R.children[i];f.setAttribute('data-loquesea-'+i,'1');void f.offsetWidth}return 'hecho'}
+</script>
