@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1124 documentos.
+1125 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1612 | [la prueba de la rueda conoce la charla de Neo Geo](PARCHE_1612_RUEDA_CHARLA.md) |
 | 1611 | [el banco y la sonda, corregidos con lo visto en el T480s](PARCHE_1611_BANCO_PORTATIL.md) |
 | 1610 | [arrastrar sin escalones](PARCHE_1610_ARRASTRE_LISO.md) |
 | 1609 | [sin cable de red, el sistema ya no se para a ratos](PARCHE_1609_SIN_CABLE.md) |

@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1612_RUEDA_CHARLA -->
+### La prueba de la rueda conoce la charla de Neo Geo (1612)
+
+- `test_rueda_928` daba una falsa alarma con la charla del ayudante de Neo Geo (1418) y hacía fallar la comprobación de GitHub. Solo cambia la prueba.
+- Ver [docs/PARCHE_1612_RUEDA_CHARLA.md](docs/PARCHE_1612_RUEDA_CHARLA.md).
+
 <!-- SOMA_1611_BANCO_PORTATIL -->
 ### El banco y la sonda, corregidos con lo visto en el T480s (1611)
 
