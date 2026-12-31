@@ -26,6 +26,7 @@ int  wi_decode_fit_local(const uint8_t *d, uint32_t n, struct wimg *o, int maxw,
 #define WI_ANIM_MAX_PIXELS (3u * 1024u * 1024u)                  /* pixeles de todos los fotogramas de una animacion juntos */
 #define WI_ANIM_MAX_FRAMES 400
 int  wi_is_svg(const uint8_t *d, uint32_t n);                    /* 1 = parece un documento SVG */
+int wi_svg_mide(const uint8_t *d, uint32_t n, int *w, int *h);      /* SOMA_1342 */
 int  wi_anim_frames(const uint8_t *d, uint32_t n);               /* fotogramas de un GIF/WebP (1 = imagen fija); no decodifica */
 /* animacion completa (fotogramas ya compuestos). Si no cabe en max_pixels se reduce (nw/nh = tamano natural) o se corta. 0 = bien, -2 = sin memoria */
 int  wi_decode_anim(const uint8_t *d, uint32_t n, struct wimg *o, uint32_t max_pixels);

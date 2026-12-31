@@ -25,6 +25,7 @@ static int foto_mide(const uint8_t *d, uint32_t n, int *w, int *h)
             i += 2 + l;
         }
     }
+    else if (n > 8 && wi_is_svg(d, n)) return wi_svg_mide(d, n, w, h);      /* SOMA_1342: los escudos y logotipos en SVG se dibujaban a su medida (1200x1200) para verlos a 30 puntos */
     if (!a || !b || a > 32768 || b > 32768) return 0;
     *w = (int)a; *h = (int)b; return 1;
 }
@@ -38,6 +39,7 @@ static int foto_espera(struct wpage *p, struct wp_img *e, const uint8_t *d, uint
     if ((!sin && !lejos) || !foto_mide(d, n, &w, &h) || (uint32_t)w * (uint32_t)h < FOTO_MIN || wi_anim_frames(d, n) > 1) return 0;
     uint8_t *q = (uint8_t *)kmalloc(n); if (!q) return 0;
     memcpy(q, d, n); e->crudo = q; e->crudo_n = n; p->crudas++; p->crudas_b += n;
+    if (wi_is_svg(d, n)) { e->is_svg = 1; e->ratio_only = (uint8_t)svg_ratio_only((const char *)d, n); }
     e->w = w; e->h = h; e->has_alpha = 1; e->state = 2; e->aplazada = 0; p->img_ok++; p->img_scan_key = 0;
     return 1;
 }

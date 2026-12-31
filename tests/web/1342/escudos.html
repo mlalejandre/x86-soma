@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8><title>1342 SVG a su medida</title><style>body{margin:0}.c{float:left;width:130px;height:130px;margin:4px;overflow:hidden;background:#eee}</style>
+<div class=c id=escudo1><img src=escudo.svg?1 width=40 height=40></div>
+<div class=c id=escudo2><img src=escudo.svg?2 style="width:60px"></div>
+<div class=c id=escudo3><img src=escudo.svg?3 style="height:50px"></div>
+<div class=c id=escudo4><img src=escudo.svg?4 style="max-width:100%"></div>
+<div class=c id=escudo5><div style="display:flex;width:90px;height:60px"><img src=escudo.svg?5 style="flex:1;min-width:0"></div></div>
+<div class=c id=escudo6><img src=escudo.svg?6 style="width:80px;height:40px;object-fit:contain"></div>
+<div class=c id=escudo7><div style="width:90px;height:50px;background:url(escudo.svg?7) center/contain no-repeat"></div></div>
+<div class=c id=solo_caja1><img src=solo_caja.svg?8 width=40 height=40></div>
+<div class=c id=solo_caja2><img src=solo_caja.svg?9 style="width:60px"></div>
+<div class=c id=solo_caja3><img src=solo_caja.svg?10 style="height:50px"></div>
+<div class=c id=solo_caja4><img src=solo_caja.svg?11 style="max-width:100%"></div>
+<div class=c id=solo_caja5><div style="display:flex;width:90px;height:60px"><img src=solo_caja.svg?12 style="flex:1;min-width:0"></div></div>
+<div class=c id=solo_caja6><img src=solo_caja.svg?13 style="width:80px;height:40px;object-fit:contain"></div>
+<div class=c id=solo_caja7><div style="width:90px;height:50px;background:url(solo_caja.svg?14) center/contain no-repeat"></div></div>
+<div class=c id=ancho1><img src=ancho.svg?15 width=40 height=40></div>
+<div class=c id=ancho2><img src=ancho.svg?16 style="width:60px"></div>
+<div class=c id=ancho3><img src=ancho.svg?17 style="height:50px"></div>
+<div class=c id=ancho4><img src=ancho.svg?18 style="max-width:100%"></div>
+<div class=c id=ancho5><div style="display:flex;width:90px;height:60px"><img src=ancho.svg?19 style="flex:1;min-width:0"></div></div>
+<div class=c id=ancho6><img src=ancho.svg?20 style="width:80px;height:40px;object-fit:contain"></div>
+<div class=c id=ancho7><div style="width:90px;height:50px;background:url(ancho.svg?21) center/contain no-repeat"></div></div>
+<div class=c id=pulgadas1><img src=pulgadas.svg?22 width=40 height=40></div>
+<div class=c id=pulgadas2><img src=pulgadas.svg?23 style="width:60px"></div>
+<div class=c id=pulgadas3><img src=pulgadas.svg?24 style="height:50px"></div>
+<div class=c id=pulgadas4><img src=pulgadas.svg?25 style="max-width:100%"></div>
+<div class=c id=pulgadas5><div style="display:flex;width:90px;height:60px"><img src=pulgadas.svg?26 style="flex:1;min-width:0"></div></div>
+<div class=c id=pulgadas6><img src=pulgadas.svg?27 style="width:80px;height:40px;object-fit:contain"></div>
+<div class=c id=pulgadas7><div style="width:90px;height:50px;background:url(pulgadas.svg?28) center/contain no-repeat"></div></div>
+<div class=c id=sin_nada1><img src=sin_nada.svg?29 width=40 height=40></div>
+<div class=c id=sin_nada2><img src=sin_nada.svg?30 style="width:60px"></div>
+<div class=c id=sin_nada3><img src=sin_nada.svg?31 style="height:50px"></div>
+<div class=c id=sin_nada4><img src=sin_nada.svg?32 style="max-width:100%"></div>
+<div class=c id=sin_nada5><div style="display:flex;width:90px;height:60px"><img src=sin_nada.svg?33 style="flex:1;min-width:0"></div></div>
+<div class=c id=sin_nada6><img src=sin_nada.svg?34 style="width:80px;height:40px;object-fit:contain"></div>
+<div class=c id=sin_nada7><div style="width:90px;height:50px;background:url(sin_nada.svg?35) center/contain no-repeat"></div></div>
+<div class=c id=lejos><img src=escudo.svg?36 style="width:70px"></div>
+<script>function mide(){return [].map.call(document.querySelectorAll('img'),function(e){var r=e.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height),e.naturalWidth,e.naturalHeight].join('x')}).join(' ')}function limpia(n){var t='https://a.example/x?q=1&password=secreto&x-sig-sso=abc%26d&nada=',k,m=0;for(var i=0;i<400;i++)t+='abc=d'+i+'%3Dz';var t0=performance.now();
+for(var i=0;i<n;i++)[/(?<=(?:^|[?&#;\s"'(]|%(?:25)*(?:3F|26|23))(?:epct|x-sig-sso)(?:=|%(?:25)*3D))(?:(?!%(?:25)*(?:3F|26|23))[^?;&#\s"'])+/gi,/(?<=password\s*=\s*)[^&\s]+/gi,/(?<=https?:\/\/)[^\/\s:@]+:[^\/\s:@]+@/gi,/(?<!abc=d\d*)%3Dz/g].forEach(function(e){var r=t.replace(e,'*');m+=r.length!=t.length||e.source.indexOf('@')>0||e.source.indexOf('<!')>0});
+return n+' '+m+' '+Math.round(performance.now()-t0)}</script>

@@ -6,6 +6,7 @@ const char *wre_stack_lo;
 enum { R_EMPTY = 1, R_CHAR, R_ANY, R_CLASS, R_BOL, R_EOL, R_WORDB, R_NWORDB, R_BACK, R_NBACK, R_GROUP, R_REPEAT, R_LOOK };
 struct rng { uint32_t lo, hi; };
 struct rnode {
+    uint8_t atras;                                /* SOMA_1342: esta dentro de (?<=...) o (?<!...): se empareja de derecha a izquierda, y su lista va al reves */
     uint8_t t, neg, greedy, behind, simple;       /* simple: 1 un solo signo; 2 una fila de largo fijo sin grupos (SOMA_1124) */
     uint16_t largo;                               /* de las de simple = 2, los signos de una vuelta */
     int32_t a, min, max, cap_lo, cap_hi;
@@ -14,6 +15,7 @@ struct rnode {
 };
 struct wre { struct rnode top; int ngroups, flags; char *names[WRE_MAXG + 1]; int first;
     uint8_t anclado, hay_primeros, unid;   /* unid: SOMA_971, sin bandera u y con mitades de par (\\uD83D[\\uDE00-\\uDE4F]): empareja unidad a unidad */ 
+    uint32_t detras[8]; uint8_t hay_detras;                             /* SOMA_1342: empieza por (?<=...): los bytes en que puede acabar lo que hay antes */
     uint32_t primeros[8]; };   /* SOMA_843: ^ al principio de todo; bytes con los que puede empezar */
 
 /* ------------------------------------------------------------------ analisis */
@@ -406,6 +408,20 @@ static int primeros_seq(const struct rnode *n, uint32_t *b, int icase, int hondo
     }
     return 0;                                                         /* puede emparejar vacio */
 }
+/* SOMA_1342_DETRAS: lo que mira hacia atras, de derecha a izquierda, como dice la norma: se da la vuelta a sus listas al prepararlo, y cada pieza gasta lo que tiene antes. Hasta aqui se probaban, de izquierda
+ * a derecha, todos los comienzos posibles hasta el principio del texto, en cada letra: con un texto de 5.000, doce millones de intentos (microsoft.com limpia asi sus direcciones: dos segundos seguidos) */
+static struct rnode *orienta(struct rnode *n, int atras);
+static void orienta_alts(struct rnode *g, int atras)
+{
+    struct rnode **pp = &g->alts;
+    for (struct rnode *a = g->alts, *sig; a; a = sig) { sig = a->altnext; a->altnext = 0; struct rnode *h = orienta(a, atras); *pp = h; h->altnext = sig; pp = &h->altnext; }
+}
+static struct rnode *orienta(struct rnode *n, int atras)
+{
+    struct rnode *h = n, *ant = 0;
+    for (struct rnode *sig; n; n = sig) { sig = n->next; n->atras = (uint8_t)atras; if (n->alts) orienta_alts(n, n->t == R_LOOK ? n->behind : atras); if (atras) { n->next = ant; ant = h = n; } }
+    return h;
+}
 static void analiza_inicio(struct wre *re)
 {
     int anc = 1;
@@ -417,6 +433,11 @@ static void analiza_inicio(struct wre *re)
     uint32_t b[8]; memset(b, 0, sizeof b); int ok = 1;
     for (const struct rnode *a = re->top.alts; a && ok; a = a->altnext) ok = primeros_seq(a, b, (re->flags & WRE_I) != 0, 0);
     if (ok) { memcpy(re->primeros, b, sizeof b); re->hay_primeros = 1; }
+    const struct rnode *q = re->top.alts; while (q && q->t == R_EMPTY) q = q->next;
+    if (re->top.alts->altnext || !q || q->t != R_LOOK || !q->behind || q->neg) return;
+    memset(b, 0, sizeof b); for (const struct rnode *a = q->alts; a; a = a->altnext) if (!primeros_seq(a, b, (re->flags & WRE_I) != 0, 0)) return;      /* va al reves: lo primero es el final */
+    uint32_t altos = b[4] | b[5] | b[6] | b[7]; if (altos) for (int i = 4; i < 8; i++) b[i] = 0xFFFFFFFFu;      /* de los que ocupan varios bytes, cualquiera de los de dentro */
+    memcpy(re->detras, b, sizeof b); re->hay_detras = 1;
 }
 struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int flags, char *err, uint32_t errmax)
 {
@@ -434,7 +455,7 @@ struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int fl
     if (p.failed) return 0;
     if (!re->top.alts->altnext && re->top.alts->t == R_CHAR && re->top.alts->a < 128 && !(flags & WRE_I)) re->first = re->top.alts->a;
     if (!re->top.alts->altnext && re->top.alts->t == R_REPEAT && re->top.alts->min > 0 && re->top.alts->alts->t == R_CHAR && re->top.alts->alts->a < 128 && !(flags & WRE_I)) re->first = re->top.alts->alts->a;
-    analiza_inicio(re);
+    orienta_alts(&re->top, 0); analiza_inicio(re);
     return re;
 }
 int wre_ngroups(const struct wre *re) { return re->ngroups; }
@@ -443,7 +464,7 @@ int wre_por_unidades(const struct wre *re) { return re->unid; }
 int wre_flags(const struct wre *re) { return re->flags; }
 
 /* ------------------------------------------------------------------ emparejamiento */
-enum { K_ACC, K_LA, K_LB, K_GROUP, K_REP };
+enum { K_ACC, K_LA, K_GROUP, K_REP };
 struct cont { int kind; const struct rnode *n; const struct cont *up; int32_t cnt; uint32_t start; };
 struct mc { int dlim, con_pila; const struct wre *re; const char *s; uint32_t len; int32_t *caps; int icase, multi, dotall; uint32_t steps; int overflow, depth; uint32_t end; };
 #define NONE 0xFFFFFFFFu
@@ -466,22 +487,28 @@ static int in_rs(const struct rnode *n, uint32_t ch)
     for (int i = 0; i < n->nrs; i++) if (ch >= n->rs[i].lo && ch <= n->rs[i].hi) return 1;
     return 0;
 }
-static uint32_t step1(const struct mc *c, const struct rnode *n, uint32_t i)
+static uint32_t prev_start(const struct mc *c, uint32_t j) { do { j--; } while (j > 0 && ((uint8_t)c->s[j] & 0xC0) == 0x80); (void)c; return j; }
+static inline __attribute__((always_inline)) int cabe1(const struct mc *c, const struct rnode *n, uint32_t ch)
 {
-    if (i >= c->len) return NONE;
-    uint32_t adv, ch = rd(c, i, &adv);
     switch (n->t) {
-    case R_CHAR: if ((uint32_t)n->a == ch || (c->icase && fold(ch) == fold((uint32_t)n->a))) return i + adv; return NONE;
-    case R_ANY: if (c->dotall || !(ch == '\n' || ch == '\r' || ch == 0x2028 || ch == 0x2029)) return i + adv; return NONE;
+    case R_CHAR: return (uint32_t)n->a == ch || (c->icase && fold(ch) == fold((uint32_t)n->a));
+    case R_ANY: return c->dotall || !(ch == '\n' || ch == '\r' || ch == 0x2028 || ch == 0x2029);
     case R_CLASS: {
         int h = in_rs(n, ch);
         if (!h && c->icase) { uint32_t f = fold(ch), u = upper(ch); h = (f != ch && in_rs(n, f)) || (u != ch && in_rs(n, u)); }
-        return (h != n->neg) ? i + adv : NONE;
+        return h != n->neg;
     }
-    default: return NONE;
+    default: return 0;
     }
 }
-static uint32_t prev_start(const struct mc *c, uint32_t j) { do { j--; } while (j > 0 && ((uint8_t)c->s[j] & 0xC0) == 0x80); (void)c; return j; }
+static uint32_t paso_atras(const struct mc *c, const struct rnode *n, uint32_t i) __attribute__((noinline));      /* SOMA_1342: el signo de antes; da donde empieza */
+static uint32_t paso_atras(const struct mc *c, const struct rnode *n, uint32_t i) { if (!i) return NONE; uint32_t adv; const uint32_t j = prev_start(c, i); return cabe1(c, n, rd(c, j, &adv)) ? j : NONE; }
+static uint32_t step1(const struct mc *c, const struct rnode *n, uint32_t i)
+{
+    if (__builtin_expect(n->atras, 0)) return paso_atras(c, n, i);
+    if (i >= c->len) return NONE;
+    uint32_t adv; const uint32_t ch = rd(c, i, &adv); return cabe1(c, n, ch) ? i + adv : NONE;
+}
 static int word_at(const struct mc *c, uint32_t i) { return i < c->len && is_word((uint8_t)c->s[i]); }
 static int word_before(const struct mc *c, uint32_t i) { return i > 0 && is_word((uint8_t)c->s[i - 1]); }
 static int is_nl_before(const struct mc *c, uint32_t i) { return i > 0 && (c->s[i - 1] == '\n' || c->s[i - 1] == '\r'); }
@@ -498,7 +525,7 @@ static uint32_t paso_n(struct mc *c, const struct rnode *n, uint32_t i)
     }
     return i;
 }
-static uint32_t menos_n(const struct mc *c, const struct rnode *n, uint32_t j) { for (int k = n->simple == 1 ? 1 : n->largo; k > 0; k--) j = prev_start(c, j); return j; }
+static uint32_t menos_n(const struct mc *c, const struct rnode *n, uint32_t j) { for (int k = n->simple == 1 ? 1 : n->largo; k > 0; k--) if (n->atras) { uint32_t a; (void)rd(c, j, &a); j += a; } else j = prev_start(c, j); return j; }
 static int finish(struct mc *c, uint32_t i, const struct cont *k);
 static int rep_try(struct mc *c, const struct rnode *n, int32_t cnt, uint32_t i, const struct cont *up);
 
@@ -525,12 +552,11 @@ static int finish(struct mc *c, uint32_t i, const struct cont *k)
     switch (k->kind) {
     case K_ACC: c->end = i; return 1;
     case K_LA: return 1;
-    case K_LB: return i == k->start;
     case K_GROUP: {
         const struct rnode *g = k->n; int gi = g->a;
         if (gi < 0) return run(c, g->next, i, k->up);
         int32_t o0 = c->caps[2 * gi], o1 = c->caps[2 * gi + 1];
-        c->caps[2 * gi] = (int32_t)k->start; c->caps[2 * gi + 1] = (int32_t)i;
+        c->caps[2 * gi] = (int32_t)(g->atras ? i : k->start); c->caps[2 * gi + 1] = (int32_t)(g->atras ? k->start : i);
         if (run(c, g->next, i, k->up)) return 1;
         c->caps[2 * gi] = o0; c->caps[2 * gi + 1] = o1; return 0;
     }
@@ -547,28 +573,33 @@ static int look(struct mc *c, const struct rnode *n, uint32_t i)
     memcpy(sv, c->caps, (uint32_t)nc * sizeof(int32_t));
     int ok = 0;
     for (const struct rnode *a = n->alts; a && !ok; a = a->altnext) {
-        if (!n->behind) { struct cont k = { K_LA, 0, 0, 0, 0 }; ok = run(c, a, i, &k); }
-        else {
-            struct cont k = { K_LB, 0, 0, 0, i };
-            for (uint32_t j = i;; ) { if (run(c, a, j, &k)) { ok = 1; break; } if (c->overflow || j == 0) break; j = prev_start(c, j); }
-        }
+        struct cont k = { K_LA, 0, 0, 0, 0 }; ok = run(c, a, i, &k);
         if (c->overflow) return 0;
     }
     if (!ok || n->neg) memcpy(c->caps, sv, (uint32_t)nc * sizeof(int32_t));
     return n->neg ? !ok : ok;
 }
-static int backref(struct mc *c, int gi, uint32_t *i)
+/* SOMA_1342: lo que captura un (?=...) que se cumple se deshace si lo de detras no: se quedaba puesto en el camino siguiente */
+static int look_y_sigue(struct mc *c, const struct rnode *n, uint32_t i, const struct cont *k) __attribute__((noinline));
+static int look_y_sigue(struct mc *c, const struct rnode *n, uint32_t i, const struct cont *k)
+{
+    int32_t sv[2 * (WRE_MAXG + 1)]; const uint32_t nc = 2 * (uint32_t)(c->re->ngroups + 1) * (uint32_t)sizeof *sv; memcpy(sv, c->caps, nc);
+    if (look(c, n, i) && run(c, n->next, i, k)) return 1;
+    memcpy(c->caps, sv, nc); return 0;
+}
+static int backref(struct mc *c, int gi, uint32_t *i, int atras)
 {
     if (gi < 1 || gi > c->re->ngroups) return 1;
     int32_t a = c->caps[2 * gi], b = c->caps[2 * gi + 1];
     if (a < 0 || b < 0) return 1;
     uint32_t n = (uint32_t)(b - a);
-    if (*i + n > c->len) return 0;
+    if (atras ? n > *i : *i + n > c->len) return 0;
+    const uint32_t d = atras ? *i - n : *i;
     for (uint32_t t = 0; t < n; t++) {
-        uint8_t x = (uint8_t)c->s[a + (int32_t)t], y = (uint8_t)c->s[*i + t];
+        uint8_t x = (uint8_t)c->s[a + (int32_t)t], y = (uint8_t)c->s[d + t];
         if (x != y && !(c->icase && x < 128 && y < 128 && fold(x) == fold(y))) return 0;
     }
-    *i += n; return 1;
+    *i = atras ? d : *i + n; return 1;
 }
 static int run(struct mc *c, const struct rnode *n, uint32_t i, const struct cont *k)
 {
@@ -584,13 +615,13 @@ static int run(struct mc *c, const struct rnode *n, uint32_t i, const struct con
         case R_EOL: if (!(i == c->len || (c->multi && is_nl_at(c, i)))) goto out; break;
         case R_WORDB: if (word_before(c, i) == word_at(c, i)) goto out; break;
         case R_NWORDB: if (word_before(c, i) != word_at(c, i)) goto out; break;
-        case R_BACK: if (!backref(c, n->a, &i)) goto out; break;
+        case R_BACK: if (!backref(c, n->a, &i, n->atras)) goto out; break;
         case R_NBACK: {
             int gi = 0; for (int g = 1; g <= c->re->ngroups; g++) if (c->re->names[g] && wu_streq(c->re->names[g], n->name)) { gi = g; break; }
-            if (!backref(c, gi, &i)) goto out;
+            if (!backref(c, gi, &i, n->atras)) goto out;
             break;
         }
-        case R_LOOK: if (!look(c, n, i)) goto out; break;
+        case R_LOOK: if (c->re->ngroups && !n->neg) { res = look_y_sigue(c, n, i, k); goto out; } if (!look(c, n, i)) goto out; break;
         case R_GROUP: {
             struct cont nk; nk.kind = K_GROUP; nk.n = n; nk.up = k; nk.cnt = 0; nk.start = i;
             for (const struct rnode *a = n->alts; a; a = a->altnext) { if (run(c, a, i, &nk)) { res = 1; goto out; } if (c->overflow) goto out; }
@@ -657,6 +688,7 @@ int wre_exec(const struct wre *re, const char *s, uint32_t len, uint32_t start, 
     struct mc c; mc_init(&c, re, s, len, caps);
     if (re->anclado && !(re->flags & WRE_Y) && start > 0) return 0;     /* SOMA_843: ^ sin /m solo empareja en 0 */
     for (uint32_t i = start; i <= len; ) {
+        if (re->hay_detras && !(re->flags & WRE_Y)) { const uint32_t *d = re->detras; if (!i) i = 1; while (i <= len && (!(d[(uint8_t)s[i - 1] >> 5] >> ((uint8_t)s[i - 1] & 31) & 1) || (i < len && ((uint8_t)s[i] & 0xC0) == 0x80))) i++; if (i > len) return 0; }      /* SOMA_1342 */
         if (re->first >= 0 && !(re->flags & WRE_Y)) { while (i < len && (uint8_t)s[i] != (uint8_t)re->first) i++; if (i >= len) return 0; }
         else if (re->hay_primeros && !(re->flags & WRE_Y)) {             /* SOMA_843: saltar lo que no puede empezar */
             const uint32_t *pb = re->primeros;

@@ -97,10 +97,13 @@ static int grad_prep(struct wgrad *g, const struct wfcapa *f, int w, int h)
     }
     s_lt_0 = pc[f->col[0].sug ? 1 : 0]; s_lt_f = hs; s_lt_L = L; return 1;
 }
+/* SOMA_1342: dividia una vez por punto (el fondo de una ventana, un millon de divisiones de 64 bits); ahora se multiplica por el inverso, que se saca una vez por renglon. s_lt_m: LT_N / largo, Q40 */
+static int64_t s_lt_m, s_lt_i;
+static inline void grad_inv(const struct wgrad *g) { const int64_t l = g->lar << 8; s_lt_i = g->ini << 8; s_lt_m = l > 0 ? (((int64_t)LT_N << 40) + l - 1) / l : 0; }
 static inline uint32_t grad_col(const struct wgrad *g, int64_t t24)
 {
-    int64_t v = (t24 - (g->ini << 8)) * LT_N / (g->lar << 8);
-    if (g->f->repite) { v %= LT_N; if (v < 0) v += LT_N; } else if (t24 < (g->ini << 8)) return s_lt_0; else if (v > LT_N) v = LT_N;
+    const int64_t d = t24 - s_lt_i; int64_t v = (int64_t)(((__int128)d * s_lt_m) >> 40);
+    if (g->f->repite) { v %= LT_N; if (v < 0) v += LT_N; } else if (d < 0) return s_lt_0; else if (v > LT_N) v = LT_N;
     return s_lt[v];
 }
 static int32_t giro24(int32_t x, int32_t y)                            /* angulo desde arriba, a derechas: vuelta entera = 1 << 24 */
@@ -112,15 +115,25 @@ static int32_t giro24(int32_t x, int32_t y)                            /* angulo
     if (y > 0) a = (1 << 23) - a;
     return x < 0 ? (a ? (1 << 24) - a : 0) : a;
 }
+static int64_t radio(int64_t q, int64_t s)                              /* raiz de q; s: la del vecino, o 0 */
+{
+    if (!s) { s = q > 0xFFFFFFFFll ? (int64_t)raiz32((uint32_t)(q >> 16 > 0xFFFFFFFFll ? 0xFFFFFFFFll : q >> 16)) << 8 : raiz32((uint32_t)q); if (s < 1) s = 1; }
+    s = (s + q / s) >> 1; if (s < 1) s = 1;
+    s = (s + q / s) >> 1; return s < 1 ? 1 : s;
+}
 static void grad_fila(const struct wgrad *g, int y, int x0, int n, uint32_t *o)
 {
+    grad_inv(g);
     if (g->f->tipo == WF_LINEAL) { int64_t t = g->t0 + g->dy * y + g->dx * x0; if (!g->dx) { uint32_t c = grad_col(g, t); for (int i = 0; i < n; i++) o[i] = c; return; } for (int i = 0; i < n; i++, t += g->dx) o[i] = grad_col(g, t); return; }
     int32_t py = y * 256 + 128 - g->cy;
     if (g->f->tipo == WF_CONICO) { int64_t d = (int64_t)g->f->ang * (1ll << 24) / 360000; for (int i = 0; i < n; i++) { int64_t t = (giro24((x0 + i) * 256 + 128 - g->cx, py) - d) & 0xFFFFFF; o[i] = grad_col(g, t); } return; }
-    int64_t v = (int64_t)py * 32768 / g->ry, v2 = v * v, s = 0;           /* Q15 */
-    for (int i = 0; i < n; i++) {
-        int64_t u = (int64_t)((x0 + i) * 256 + 128 - g->cx) * 32768 / g->rx, q = u * u + v2; if (!s) { s = q > 0xFFFFFFFFll ? (int64_t)raiz32((uint32_t)(q >> 16 > 0xFFFFFFFFll ? 0xFFFFFFFFll : q >> 16)) << 8 : raiz32((uint32_t)q); if (s < 1) s = 1; } s = (s + q / s) >> 1; if (s < 1) s = 1; s = (s + q / s) >> 1; if (s < 1) s = 1;
-        o[i] = grad_col(g, s << 9);
+    /* SOMA_1342: la distancia al centro, una raiz (dos divisiones) cada cuatro puntos y lo de en medio en linea recta; a menos de 32 puntos del centro, donde se curva, en todos */
+    const int64_t v = (int64_t)py * 32768 / g->ry, v2 = v * v, lim = 32ll * 256 * 32768 / wmin(g->rx, g->ry), du = (256ll * 32768 << 20) / g->rx; int64_t U = (((int64_t)(x0 * 256 + 128 - g->cx) * 32768) << 20) / g->rx, s = 0;      /* Q15; U y du, Q35 */
+    for (int i = 0; i < n;) {
+        if (!s || s < lim || n - i < 5) { const int64_t u = U >> 20; s = radio(u * u + v2, s); o[i++] = grad_col(g, s << 9); U += du; continue; }
+        const int64_t u = (U + 3 * du) >> 20, t = radio(u * u + v2, s);      /* s: el del punto de antes */
+        if (t < lim) { const int64_t w = U >> 20; s = radio(w * w + v2, s); o[i++] = grad_col(g, s << 9); U += du; continue; }
+        const int64_t d = t - s; o[i] = grad_col(g, (s + d / 4) << 9); o[i + 1] = grad_col(g, (s + d / 2) << 9); o[i + 2] = grad_col(g, (s + d * 3 / 4) << 9); o[i + 3] = grad_col(g, t << 9); s = t; i += 4; U += 4 * du;
     }
 }
 

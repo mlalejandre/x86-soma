@@ -669,6 +669,44 @@ static void sv_raster(struct svg *S, int evenodd, const struct spaint *P, const 
 #include "web_svg2.inc"   /* SOMA_979_SVG: recorrer y pintar */
 #include "web_svgd.inc"   /* SOMA_979_SVG: el <svg> de una pagina */
 
+/* lo que dice de si misma la raiz: su viewBox (o su medida, si no lo trae) y lo que mide. Da: 1 trae viewBox, 2 trae ancho y alto suyos */
+static int svg_natural(const struct svg *S, int root, fx v[4], int *natw_, int *nath_)
+{
+    fx bx = 0, by = 0, bw = 0, bh = 0; int hasvb = 0;
+    const char *vb = sv_attr(S, root, "viewBox");
+    if (vb) { const char *p = vb, *e = vb + sv_strlen(vb); int o1, o2, o3, o4; bx = sv_num(&p, e, &o1); by = sv_num(&p, e, &o2); bw = sv_num(&p, e, &o3); bh = sv_num(&p, e, &o4); hasvb = o1 && o2 && o3 && o4 && bw > 0 && bh > 0; }
+    fx nw = -1, nh = -1; const char *a;
+    if ((a = sv_attr(S, root, "width")) != 0 && !sv_strchr(a, '%')) { int ok; nw = sv_len(a, (int)sv_strlen(a), 0, &ok); if (!ok || nw <= 0) nw = -1; }
+    if ((a = sv_attr(S, root, "height")) != 0 && !sv_strchr(a, '%')) { int ok; nh = sv_len(a, (int)sv_strlen(a), 0, &ok); if (!ok || nh <= 0) nh = -1; }
+    int con_medida = nw > 0 && nh > 0;                                    /* SOMA_1107 */
+    if (nw < 0 && nh < 0) { if (hasvb) { nw = bw; nh = bh; } else { nw = FXI(300); nh = FXI(150); } }
+    else if (nw < 0) nw = hasvb ? fxmul(nh, fxdiv(bw, bh)) : nh;
+    else if (nh < 0) nh = hasvb ? fxmul(nw, fxdiv(bh, bw)) : nw;
+    if (!hasvb) { bx = by = 0; bw = nw; bh = nh; }
+    int natw = (int)((nw + FX1 / 2) / FX1), nath = (int)((nh + FX1 / 2) / FX1);
+    if (natw < 1) natw = 1;
+    if (nath < 1) nath = 1;
+    if (natw > 16384) natw = 16384;
+    if (nath > 16384) nath = 16384;
+    v[0] = bx; v[1] = by; v[2] = bw; v[3] = bh; *natw_ = natw; *nath_ = nath; return (hasvb ? 1 : 0) | (con_medida ? 2 : 0);
+}
+/* SOMA_1342: lo que mide un archivo SVG, sin dibujarlo: solo se mira su etiqueta <svg ...>. 0 = no se sabe */
+int wi_svg_mide(const uint8_t *d, uint32_t n, int *w, int *h)
+{
+    uint32_t i = 0; if (n >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF) i = 3;
+    for (;; i++) { if (i + 5 >= n) return 0; if (d[i] != '<') continue; if (!memcmp(d + i, "<!--", 4)) { while (i + 2 < n && memcmp(d + i, "-->", 3)) i++; continue; } if (!memcmp(d + i, "<svg", 4) && (d[i + 4] <= ' ' || d[i + 4] == '>' || d[i + 4] == '/')) break; }
+    uint32_t e = i; char c = 0; for (; e < n && (c || d[e] != '>'); e++) { if (c) { if (d[e] == c) c = 0; } else if (d[e] == '"' || d[e] == '\'') c = (char)d[e]; }
+    if (e >= n || e - i > 20000) return 0;
+    if (d[e - 1] == '/') e--;
+    struct svg *S = (struct svg *)kmalloc(sizeof *S); if (!S) return 0;
+    memset(S, 0, sizeof *S); S->hit_de = -1; int r = 0; const uint32_t m = e - i; S->ncap = 8; S->acap = 8; for (uint32_t k = i; k < e; k++) S->acap += d[k] == '=';
+    S->buf = (char *)kmalloc(m + 4); S->nd = (struct snode *)kmalloc((size_t)S->ncap * sizeof(struct snode)); S->at = (struct sattr *)kmalloc((size_t)S->acap * sizeof(struct sattr));
+    if (S->buf && S->nd && S->at) {
+        memcpy(S->buf, d + i, m); memcpy(S->buf + m, "/>", 3); S->buf[m + 3] = 0; for (uint32_t k = 0; k < m; k++) if (!S->buf[k]) S->buf[k] = ' ';
+        fx v[4]; if (sv_parse(S, m + 2) == 0 && S->nn > 0 && sv_eq(S->nd[0].name, "svg")) { (void)svg_natural(S, 0, v, w, h); r = 1; }
+    }
+    sv_suelta(S); return r;
+}
 static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int dh, uint32_t color)
 {
     if (n < 10 || n > (8u << 20)) return -1;
@@ -686,23 +724,7 @@ static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int 
     int root = -1; for (int i = 0; i < S->nn; i++) if (sv_eq(S->nd[i].name, "svg")) { root = i; break; }
     if (root < 0) goto out;
     sv_css(S);
-    /* tamano natural y viewBox */
-    fx bx = 0, by = 0, bw = 0, bh = 0; int hasvb = 0;
-    const char *vb = sv_attr(S, root, "viewBox");
-    if (vb) { const char *p = vb, *e = vb + sv_strlen(vb); int o1, o2, o3, o4; bx = sv_num(&p, e, &o1); by = sv_num(&p, e, &o2); bw = sv_num(&p, e, &o3); bh = sv_num(&p, e, &o4); hasvb = o1 && o2 && o3 && o4 && bw > 0 && bh > 0; }
-    fx nw = -1, nh = -1; const char *a;
-    if ((a = sv_attr(S, root, "width")) != 0 && !sv_strchr(a, '%')) { int ok; nw = sv_len(a, (int)sv_strlen(a), 0, &ok); if (!ok || nw <= 0) nw = -1; }
-    if ((a = sv_attr(S, root, "height")) != 0 && !sv_strchr(a, '%')) { int ok; nh = sv_len(a, (int)sv_strlen(a), 0, &ok); if (!ok || nh <= 0) nh = -1; }
-    int con_medida = nw > 0 && nh > 0;                                    /* SOMA_1107 */
-    if (nw < 0 && nh < 0) { if (hasvb) { nw = bw; nh = bh; } else { nw = FXI(300); nh = FXI(150); } }
-    else if (nw < 0) nw = hasvb ? fxmul(nh, fxdiv(bw, bh)) : nh;
-    else if (nh < 0) nh = hasvb ? fxmul(nw, fxdiv(bh, bw)) : nw;
-    if (!hasvb) { bx = by = 0; bw = nw; bh = nh; }
-    int natw = (int)((nw + FX1 / 2) / FX1), nath = (int)((nh + FX1 / 2) / FX1);
-    if (natw < 1) natw = 1;
-    if (nath < 1) nath = 1;
-    if (natw > 16384) natw = 16384;
-    if (nath > 16384) nath = 16384;
+    fx v[4]; int natw, nath; const int q = svg_natural(S, root, v, &natw, &nath), hasvb = q & 1, con_medida = q & 2; const fx bx = v[0], by = v[1]; fx bw = v[2], bh = v[3];
     int W = dw > 0 && dh > 0 ? dw : natw, H = dw > 0 && dh > 0 ? dh : nath;
     while (W > 2048 || H > 2048 || (uint64_t)W * H > 3000000u) { W = (W + 1) / 2; H = (H + 1) / 2; }
     if (W < 1) W = 1;

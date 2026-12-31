@@ -2680,6 +2680,21 @@ static void pinta_sub(struct wpt *P, const char *s, int x, int y, int w, int h, 
 }
 __attribute__((weak)) int wl_medio_hueco(const struct wnode *n) { (void)n; return 0; }   /* SOMA_1032_VIDEO (web_medios.inc) */
 __attribute__((weak)) int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h) { (void)n; (void)x; (void)y; (void)w; (void)h; return 0; }   /* web_marcos.inc */
+/* object-fit: de la caja (*w, *h) a lo que ocupa una foto de iw x ih */
+static void img_encaja(const struct wstyle *s, int iw, int ih, int *w, int *h)
+{
+    int64_t sx = (int64_t)*w * 1048576 / iw, sy = (int64_t)*h * 1048576 / ih, sc = 1048576;
+    switch (s->obj_fit) { case 1: sc = sx < sy ? sx : sy; break; case 2: sc = sx > sy ? sx : sy; break; case 4: sc = (sx < sy ? sx : sy); if (sc > 1048576) sc = 1048576; break; default: sc = 1048576; break; }
+    *w = (int)((iw * sc + 524288) >> 20); *h = (int)((ih * sc + 524288) >> 20); if (*w < 1) *w = 1; if (*h < 1) *h = 1;
+}
+/* SOMA_1342: a que tamano se pinta de verdad la imagen de n (sin borde ni relleno, y con object-fit). 0 = no se sabe */
+int wl_img_pinta(const struct wnode *n, int iw, int ih, int *w, int *h)
+{
+    const struct wbox *b = n->box; if (!b || !n->st) return 0;
+    *w = b->w - b->bl - b->br - b->pl - b->pr; *h = b->h - b->bt - b->bb - b->pt - b->pb; if (*w < 1 || *h < 1) return 0;
+    if (n->st->obj_fit && iw > 0 && ih > 0) img_encaja(n->st, iw, ih, w, h);
+    return 1;
+}
 static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     const struct wstyle *s = b->st; struct wnode *n = b->node; struct wlay *L = P->L;
@@ -2693,9 +2708,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         struct wimginfo ii; const char *src = wl_img_src(n);
         if (src && img_info(L, src, &ii) && ii.state == 2) {
             if (s->obj_fit && !wl181_off() && ii.w > 0 && ii.h > 0 && cw > 0 && ch > 0) {   /* SOMA_181: object-fit / object-position */
-                int64_t sx = (int64_t)cw * 1048576 / ii.w, sy = (int64_t)ch * 1048576 / ii.h, sc = 1048576;
-                switch (s->obj_fit) { case 1: sc = sx < sy ? sx : sy; break; case 2: sc = sx > sy ? sx : sy; break; case 4: sc = (sx < sy ? sx : sy); if (sc > 1048576) sc = 1048576; break; default: sc = 1048576; break; }
-                int dw = (int)((ii.w * sc + 524288) >> 20), dh = (int)((ii.h * sc + 524288) >> 20); if (dw < 1) dw = 1; if (dh < 1) dh = 1;
+                int dw = cw, dh = ch; img_encaja(s, ii.w, ii.h, &dw, &dh);
                 int ox = cx_ + (int)((int64_t)(cw - dw) * s->obj_pos_x / 100), oy = cy_ + (int)((int64_t)(ch - dh) * s->obj_pos_y / 100);
                 struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); draw_image(&Q, ox, oy, dw, dh, &ii, 0, alpha); clip_apply(P);
             } else draw_image(P, cx_, cy_, cw, ch, &ii, 0, alpha);

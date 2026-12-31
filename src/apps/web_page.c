@@ -760,6 +760,7 @@ static void img_medida(const struct wp_img *e, int *pw, int *ph)
 }
 /* puntos que puede ocupar una animacion con sus fotogramas; 0 = no cabe */
 static uint32_t anima_cabe(const struct wpage *p) { uint32_t m = p->img_bytes < WP_IMG_BUDGET ? (WP_IMG_BUDGET - p->img_bytes) / 8 : 0; if (m > WI_ANIM_MAX_PIXELS) m = WI_ANIM_MAX_PIXELS; return m >= 65536 ? m : 0; }
+static void img_scan(struct wpage *p);
 static struct wimg *s_ya; static int s_ya_dr;                          /* SOMA_1031: ya la ha decodificado un ayudante */
 #include "web_fotos.inc"      /* SOMA_1325 */
 static void img_decode_ya(struct wpage *p, struct wp_img *e, const uint8_t *data, uint32_t len)
@@ -771,6 +772,7 @@ static void img_decode_ya(struct wpage *p, struct wp_img *e, const uint8_t *data
     }
     if (len > 8 && wi_is_svg(data, len)) {                      /* SOMA_180: SVG al tamano al que se muestra (o al natural) */
         e->ratio_only = (uint8_t)svg_ratio_only((const char *)data, len); e->is_svg = 1;       /* SOMA_188 */
+        if (e->encaja && !e->w && wi_svg_mide(data, len, &e->w, &e->h)) { p->img_scan_key = 0; img_scan(p); }      /* SOMA_1342: ya se sabe lo que mide: a que tamano se pinta */
         int known = e->dw > 0 && e->dh > 0 && !e->size_dep;        /* si la caja aun es provisional (depende del tamano natural) no sirve */
         dr = wi_decode_svg(data, len, &im, known ? e->dw : 0, known ? e->dh : 0, p->svg_color);
         if (dr == -2) { wi_free(&im); img_evict(p, 8u << 20, e); dr = wi_decode_svg(data, len, &im, 0, 0, p->svg_color); }
@@ -1121,6 +1123,7 @@ static void img_scan(struct wpage *p)
                 if (e && wl_node_rect(p->lay, n, &x, &y, &w, &h) && n->st && n->st->display != D_NONE) {
                     int d = y > p->sy + p->vh ? y - (p->sy + p->vh) : (y + h < p->sy ? p->sy - (y + h) : 0);
                     if (d < e->dist) e->dist = d;
+                    if (n->tag == WT_IMG) { if (e->is_svg) (void)wl_img_pinta(n, e->w, e->h, &w, &h); else if (n->st->obj_fit || n->box->pl | n->box->pr | n->box->pt | n->box->pb) e->encaja = 1; }      /* SOMA_1342: se dibuja a este tamano: con el de la caja, un logotipo con object-fit: contain salia aplastado */
                     if (w > e->dw) e->dw = w;
                     if (h > e->dh) e->dh = h;
                 }

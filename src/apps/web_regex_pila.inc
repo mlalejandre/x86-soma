@@ -40,8 +40,7 @@ static int pila_run(struct pila *q, const struct rnode *n, uint32_t i, uint32_t 
             struct pk f = q->k[k];
             if (f.kind == K_ACC) { c->end = i; return 1; }
             if (f.kind == K_LA) return 1;
-            if (f.kind == K_LB) { SI_NO(i == f.start); return 1; }
-            if (f.kind == K_GROUP) { if (f.n->a >= 0) cap_pon(q, f.n->a, (int32_t)f.start, (int32_t)i); n = f.n->next; k = f.up; continue; }
+            if (f.kind == K_GROUP) { if (f.n->a >= 0) cap_pon(q, f.n->a, (int32_t)(f.n->atras ? i : f.start), (int32_t)(f.n->atras ? f.start : i)); n = f.n->next; k = f.up; continue; }
             SI_NO(!(i == f.start && f.cnt > f.n->min)); n = f.n; cnt = f.cnt; k = f.up; goto repite;
         }
         switch (n->t) {
@@ -50,14 +49,13 @@ static int pila_run(struct pila *q, const struct rnode *n, uint32_t i, uint32_t 
         case R_EOL: SI_NO(i == c->len || (c->multi && is_nl_at(c, i))); break;
         case R_WORDB: SI_NO(word_before(c, i) != word_at(c, i)); break;
         case R_NWORDB: SI_NO(word_before(c, i) == word_at(c, i)); break;
-        case R_BACK: SI_NO(backref(c, n->a, &i)); break;
-        case R_NBACK: { int gi = 0; for (int g = 1; g <= c->re->ngroups; g++) if (c->re->names[g] && wu_streq(c->re->names[g], n->name)) { gi = g; break; } SI_NO(backref(c, gi, &i)); break; }
+        case R_BACK: SI_NO(backref(c, n->a, &i, n->atras)); break;
+        case R_NBACK: { int gi = 0; for (int g = 1; g <= c->re->ngroups; g++) if (c->re->names[g] && wu_streq(c->re->names[g], n->name)) { gi = g; break; } SI_NO(backref(c, gi, &i, n->atras)); break; }
         case R_LOOK: {
             uint32_t nc0 = q->nc, nk0 = q->nk; int ok = 0, ng = 2 * (c->re->ngroups + 1); int32_t *sv = (int32_t *)kmalloc((uint32_t)ng * sizeof *sv); if (!sv) { c->overflow = 1; return 0; }
             memcpy(sv, c->caps, (uint32_t)ng * sizeof *sv);
             for (const struct rnode *a = n->alts; a && !ok && !c->overflow; a = a->altnext) {
-                if (!n->behind) { uint32_t kk = pk_mete(q, K_LA, 0, 0, 0, 0); ok = !c->overflow && pila_run(q, a, i, kk); }
-                else for (uint32_t s = i; !c->overflow; s = prev_start(c, s)) { uint32_t kk = pk_mete(q, K_LB, 0, 0, 0, i); ok = !c->overflow && pila_run(q, a, s, kk); if (ok || s == 0) break; }
+                { uint32_t kk = pk_mete(q, K_LA, 0, 0, 0, 0); ok = !c->overflow && pila_run(q, a, i, kk); }
             }
             q->nc = nc0; q->nk = nk0; if (c->overflow) { kfree(sv); return 0; }
             if (ok && !n->neg) for (int g = 0; g < ng / 2; g++) { int32_t v0 = c->caps[2 * g], v1 = c->caps[2 * g + 1]; c->caps[2 * g] = sv[2 * g]; c->caps[2 * g + 1] = sv[2 * g + 1]; cap_pon(q, g, v0, v1); }

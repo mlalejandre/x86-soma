@@ -17,7 +17,7 @@ enum { WPK_CORTAR = 0x112, WPK_PEGAR = 0x113 };
 
 struct wp_hist { char url[2048]; int scroll_y; char title[64]; };   /* SOMA 188B: 2048 (era 512): las busquedas de Google pasan de 512 */
 struct wp_img { char *url; int w, h; uint32_t *px; int state; int has_alpha; int tries; uint32_t hash; int pw, ph; uint32_t serial; /* SOMA_152 */ int frames, cur; uint16_t *delay; uint32_t total_ms; /* SOMA_180: animacion (px tiene `frames` fotogramas de pw*ph) */ int size_dep; /* SOMA_152B */
-                int dist, dw, dh; int bw, bh; uint8_t ratio_only, is_svg, redraws, painted;
+                int dist, dw, dh; int bw, bh; uint8_t ratio_only, is_svg, redraws, painted, encaja;      /* encaja: SOMA_1342: lo que se pinta no es la caja entera (relleno, object-fit) */
                 uint8_t aplazada;
                 int fw, fh; uint8_t sin_fijo;
                 uint8_t *crudo; uint32_t crudo_n; int pide_w; uint8_t sacando, ya; /* SOMA_1325_FOTOS (web_fotos.inc) */

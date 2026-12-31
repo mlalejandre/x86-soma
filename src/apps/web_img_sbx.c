@@ -80,6 +80,7 @@ int wi_decode_fit(const uint8_t *d, uint32_t n, struct wimg *o, int maxw, int ma
 }
 
 /* SOMA_180: comprobaciones baratas que si se hacen en el kernel (solo miran la cabecera; la decodificacion sigue aislada) */
+int wi_svg_mide(const uint8_t *d, uint32_t n, int *w, int *h) { (void)d; (void)n; (void)w; (void)h; return 0; }      /* SOMA_1342: en el nucleo no se analiza un SVG: no se sabe, y se dibuja al llegar */
 int wi_is_svg(const uint8_t *d, uint32_t n)
 {
     uint32_t i = 0; if (n >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF) i = 3;

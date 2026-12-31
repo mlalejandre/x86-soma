@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1342_DETRAS -->
+### Webs que se quedaban paradas un par de segundos (1342)
+
+- microsoft.com y otras webs que limpian direcciones ya no se paran. Los logotipos SVG no salen aplastados, y las páginas con muchos escudos o degradados van más ligeras.
+
 <!-- SOMA_1341_AMEDIAS -->
 ### Una caída al recargar páginas (1341)
 
