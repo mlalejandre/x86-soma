@@ -113,6 +113,7 @@ def pinta_todo():
     c = max(0, min(c, 64))
     camara_x += max(-3, min(c - camara_x, 3))
     mueve_plano(0, camara_x + (cuadros & 2 if tiembla else 0), 0)
+    mueve_suelo(camara_x)
     if tiembla: tiembla -= 1
     # el que pega, delante
     if quien[0].est == PEGA:
@@ -398,6 +399,7 @@ def elige() -> u8:
             cual ^= 1
             suena(S_ELIGE)
         mueve_plano(0, 32, 0)
+        mueve_suelo(32)
         escribe_centro(3, "DUELO EN EL MUELLE", 1)
         for i in range(2):
             pinta(DIBUJO[i] + (cuadros >> 4 & 1 if i != cual else (2 + (cuadros >> 3 & 3))) * 36, 48 + i * 128, SUELO - 8, 6, 6, 16 + i, ESPEJO if i else NORMAL)
@@ -424,6 +426,10 @@ def principal():
     pon_paletas(32, n.fpaletas, n.fnpaletas)
     COLOR_FONDO = n.color
     pon_plano(0, n.fondo, n.fancho, n.falto, n.fcasillas, 32)
+    if n.suelo:                                                             # SOMA_1432_NEOGEO_SUELO: las tablas del muelle, en perspectiva (en el nivel: suelo:)
+        pon_suelo(n.suelo, n.sancho, n.salto, n.scasillas, 32 + n.spal, n.sy, n.sarriba, n.sabajo)
+        pon_paletas(32 + n.spal, n.spaletas, n.snpal)
+    pon_lineas(n.cielo, n.ondas, n.ondas_y)
     while True:
         nivel_ = 0
         e = elige()

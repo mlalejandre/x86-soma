@@ -48,6 +48,9 @@ UN NIVEL
   cielo: 4 6 16  28 18 12          en vez de un color, un degradado: el de arriba y el de abajo. No gasta paletas
   ondas: 3 140                     el fondo se mueve como el agua: cuantos puntos (hasta 8), y desde que linea de la pantalla.
                                    Por los bordes puede asomar el color de detras: pon uno parecido
+  suelo: graficos/tablas.png       el suelo en perspectiva: un dibujo de 16, 32, 64 o 128 de ancho que se repite, y cada linea va a su velocidad.
+  suelo_linea: 160                 en que linea de la pantalla empieza (64 a 216).
+  suelo_velocidad: 0.6 1.4         lo que se mueve arriba y abajo. Solo se ve: para pisarlo, casillas solidas (pueden ser transparentes).
   musica: campo
   camara: sigue                    o "avanza 60": sola, a 60 puntos por segundo
   mapa: 112x14                     y debajo, una fila en cada linea: el numero de cada casilla, o . si no hay nada

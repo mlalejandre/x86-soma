@@ -110,6 +110,11 @@ struct Nivel:
     ondas: u8                       # SOMA_1422_NEOGEO_LINEAS: cuantos puntos se mueve el fondo, y desde que linea
     ondas_y: u8
     cielo: ptr[u16]                 # 56 colores, de arriba abajo
+    suelo: ptr[u16]                 # SOMA_1432_NEOGEO_SUELO: None, o el mapa del suelo en perspectiva
+    scasillas: u32
+    spaletas: ptr[u16]
+    sarriba: fix, sabajo: fix
+    sancho: u8, salto: u8, sy: u8, spal: u8, snpal: u8, _s: u8
     zonas: ptr[Zona]                # SOMA_1427_NEOGEO_ZONAS
     nzonas: u8
 
@@ -1091,6 +1096,11 @@ def _zonas():
         e += 1
         k -= 1
 
+def _pon_suelo(n: Nivel):           # SOMA_1432_NEOGEO_SUELO
+    if n.suelo:
+        pon_suelo(n.suelo, n.sancho, n.salto, n.scasillas, PAL_FONDO + n.spal, n.sy, n.sarriba, n.sabajo)
+        pon_paletas(PAL_FONDO + n.spal, n.spaletas, n.snpal)
+
 def _pon_nivel(i: u16):
     n = &NIVELES[i]
     nivel = n
@@ -1103,8 +1113,10 @@ def _pon_nivel(i: u16):
     if n.fondo:
         pon_plano(0, n.fondo, n.fancho, n.falto, n.fcasillas, PAL_FONDO, 1)
         pon_paletas(PAL_FONDO, n.fpaletas, n.fnpaletas)
+        _pon_suelo(n)
         pon_plano(1, n.mapa, n.ancho, n.alto, n.casillas, PAL_CASILLAS)
     else:
+        _pon_suelo(n)
         pon_plano(0, n.mapa, n.ancho, n.alto, n.casillas, PAL_CASILLAS)
     pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
     pon_paletas_personajes()
@@ -1166,6 +1178,9 @@ def _refresca():
     for p in planos:
         p.col = -1000
     if n.fondo: pon_paletas(PAL_FONDO, n.fpaletas, n.fnpaletas)
+    if n.suelo:
+        cambia_suelo(n.suelo, n.salto, n.scasillas, PAL_FONDO + n.spal, n.sy, n.sarriba, n.sabajo)
+        pon_paletas(PAL_FONDO + n.spal, n.spaletas, n.snpal)
     pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
     pon_paletas_personajes()
     COLOR_FONDO = n.color
@@ -1174,6 +1189,7 @@ def _refresca():
 _orden1: ptr[Actor][ACTORES]
 _orden2: ptr[Actor][ACTORES]
 def _planos_y_actores():
+    if nivel.suelo: mueve_suelo(cam_x)
     if nivel.fondo:
         mueve_plano(0, i32(cam_x) * nivel.fvelocidad >> 8, max(0, min(cam_y, nivel.falto * 16 - 224)))
         mueve_plano(1, cam_x, cam_y)

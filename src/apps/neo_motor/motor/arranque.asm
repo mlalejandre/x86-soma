@@ -86,7 +86,8 @@ _fin_de_cuadro:
         beq     .sin_avisos
         move.w  _lin_ini,_lin_n
         move.w  #0,$3C0008
-        move.w  #1535,$3C000A
+        move.w  _lin_per,$3C000A                ; SOMA_1432_NEOGEO_SUELO: 1535, o 383 si lo primero es el suelo
+        jsr     _su_empieza
 .sin_avisos:
         addq    #1,cuadros
         tst.b   _listo

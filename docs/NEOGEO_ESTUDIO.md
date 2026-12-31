@@ -243,6 +243,8 @@ Un nivel puede llevar, en sus ajustes:
   No gasta paletas ni sprites.
 - **Ondas en el fondo**: el fondo se mueve como el agua, desde la línea que digas. Cuesta un 10 % del procesador si ocupa la mitad de la pantalla. Por los bordes
   puede asomar el color de detrás: pon uno parecido.
+- **Suelo en perspectiva**: un dibujo que se repite de una línea para abajo, y cada línea se mueve a su velocidad. Solo se ve: para pisarlo, casillas
+  sólidas. Gasta de 21 a 28 tiras por línea.
 
 ## El juego de muestra
 

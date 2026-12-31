@@ -119,6 +119,13 @@ def muelle():
     for i, y in enumerate((190, 200, 212)): f.caja(0, y, 384, 1, m[2]); [f.caja((x * 64 + i * 26) % 384, y - 9 + i, 1, 10, m[2]) for x in range(6)]
     f.caja(0, 219, 384, 5, m[2]); return a
 png('lucha/graficos/muelle.png', reduce(muelle(), 40, (N,)))
+def tablas():                                              # SOMA_1432_NEOGEO_SUELO: las tablas del muelle, que cada linea va a su velocidad: se repite cada 64 puntos
+    m = ((134, 86, 74), (168, 112, 88), (92, 56, 62), (150, 98, 80), (116, 72, 68)); f = F(64, 48); f.caja(0, 0, 64, 48, m[0]); f.caja(0, 0, 64, 1, N); f.caja(0, 1, 64, 2, m[1])
+    for i, (y, h) in enumerate(((3, 6), (10, 9), (20, 11), (32, 16))):
+        f.caja(0, y, 64, h, m[(0, 3, 0, 4)[i]]); f.caja(0, y, 64, 1, m[1] if i < 3 else m[3]); f.caja(0, y + h, 64, 1, m[2]); x = i * 26 % 64; f.caja(x, y, 1 + i // 2, h, m[2]); f.caja((x + 1 + i // 2) % 63, y + 1, 1, h - 1, m[1]); f.caja((x + 5) % 62, y + h // 2, 1 + i // 2, 1 + i // 2, m[2]); f.caja((x + 56) % 62, y + h // 2, 1 + i // 2, 1 + i // 2, m[2])
+        for k in range(3): f.caja((x + 12 + k * 17) % 54, y + 2 + (k * 5 + i) % max(1, h - 3), 9, 1, m[4] if i < 3 else m[2])
+    return f.p
+png('lucha/graficos/tablas.png', reduce(tablas(), 15, (N,)))
 sonido('lucha', """aire: ssg soplido vol 11 c5*8
 golpe: ssg golpe vol 15 desliza -20 c4*12
 fuerte: voz estallido vol 13
@@ -135,4 +142,4 @@ A.cancion('lucha/sonido/duelo.txt', 'Duelo', 5, (45, 'm'), [[0, 0, 5, 6], [3, 4,
     ('b..bc..bb.b.c.cc', 'xoxoxoxoxoxoxoxo'), 'A A B', 'metal', '1.1.8.1.1.1.5.8.', [0, 2, 1, 3])
 def tabla_(): f = F(256, 16); f.caja(0, 0, 16, 16, (134, 86, 74)); return f.p
 png('lucha/graficos/suelo.png', tabla_())
-os.makedirs(os.path.join(A.D, 'lucha/niveles'), exist_ok=True); open(os.path.join(A.D, 'lucha/niveles/muelle.txt'), 'w', encoding='utf-8').write('titulo: El muelle\ncasillas: graficos/suelo.png\nfondo: graficos/muelle.png\nfondo_velocidad: 1\nmusica: duelo\ncolor: 6 5 12\nmapa: 24x14\n' + '\n'.join(' '.join(['.'] * 24) for _ in range(14)) + '\n')
+os.makedirs(os.path.join(A.D, 'lucha/niveles'), exist_ok=True); open(os.path.join(A.D, 'lucha/niveles/muelle.txt'), 'w', encoding='utf-8').write('titulo: El muelle\ncasillas: graficos/suelo.png\nfondo: graficos/muelle.png\nfondo_velocidad: 1\nsuelo: graficos/tablas.png\nsuelo_linea: 180\nsuelo_velocidad: 0.7 1.36\nmusica: duelo\ncolor: 6 5 12\nmapa: 24x14\n' + '\n'.join(' '.join(['.'] * 24) for _ in range(14)) + '\n')

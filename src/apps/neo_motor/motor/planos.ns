@@ -18,6 +18,7 @@ struct Plano:
     y: i16
     col: i16                        # la primera columna y la primera fila que hay ya puestas
     fila: i16
+    s: u16                          # SOMA_1432_NEOGEO_SUELO: su primera tira
 
 struct Columna:                     # una columna o una fila que hay que volver a escribir
     plano: ptr[Plano]
@@ -28,6 +29,8 @@ struct Columna:                     # una columna o una fila que hay que volver 
 planos: Plano[PLANOS]
 _ccol: Columna[72]
 _nccol: u16
+_hueco: u16                         # SOMA_1432_NEOGEO_SUELO: las tiras del suelo en perspectiva (motor/lineas.ns), que van entre dos planos...
+_hueco_n: u16                       # ...delante de los planos anteriores a este
 
 # Pone un plano. n: 0 es el de detras. Los tres se ponen en orden, antes de pintar nada
 def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, paleta: u8, repite: u8 = 0):
@@ -42,11 +45,13 @@ def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, palet
     p.puesto = 1
     p.x = 0
     p.y = 0
-    _base = max(_base, 1 + (n + 1) * TIRAS_PLANO)
+    p.s = 1 + n * TIRAS_PLANO
+    if n >= _hueco_n: p.s += _hueco
+    _base = max(_base, p.s + TIRAS_PLANO)
     _sig = max(_sig, _base)
     _antes = max(_antes, _base)
     p.col = -1000                   # lo de antes no vale: se escribe entero
-    q = &_encoge[1 + n * TIRAS_PLANO]
+    q = &_encoge[p.s]
     for i in range(TIRAS_PLANO):
         q[0] = 0x0FFF
         q += 1
@@ -59,6 +64,7 @@ def quita_planos():
         _alturas[i] = 0
     _antes = max(_antes, _base)
     _base = 1
+    quita_suelo()
 
 # Lleva la camara de un plano a x, y (en puntos del mapa)
 def mueve_plano(n: u16, x: i16, y: i16):
@@ -72,7 +78,7 @@ def mueve_plano(n: u16, x: i16, y: i16):
         return
     p.x = x
     p.y = y
-    s = 1 + n * TIRAS_PLANO
+    s = p.s
     col = x >> 4
     fila = y >> 4 if p.alto > 32 else 0
     if col != p.col or fila != p.fila:

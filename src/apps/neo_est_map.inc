@@ -87,9 +87,10 @@ static void carga_mide(void)
 {
     if (g_car_ver == g_n.ver && igual(g_car_n, g_n.n)) return;
     g_car_ver = g_n.ver; cpy(g_car_n, g_n.n, sizeof g_car_n); int base = g_n.fon[0] ? 42 : 21, f = (g_n.h * 16 + 15) / 16; static uint8_t s[256];
+    int sf = 256, st = 0; { char r[96], b[96]; ruta_de(r, sizeof r, "niveles", g_n.n); if (dt(r, "suelo", b, sizeof b) && b[0] && !igual(b, "no")) { struct img *q = im(b); if (q && q->w >= 16) { int l = 160; if (dt(r, "suelo_linea", b, sizeof b)) { const char *p = b; (void)entero(&p, &l); } sf = l / 16; st = 20 + q->w / 16; } } }   /* SOMA_1432_NEOGEO_SUELO: lo que gasta el suelo, de su linea para abajo */
     for (int c = 0; c < g_n.w; c++) {
         memset(s, 0, sizeof s); for (int i = 0; i < g_n.no; i++) { struct persj *p = pers_lee(g_n.o[i].q); if (!p) continue; int x = g_n.o[i].x - c * 16; if (x > 320 || x + p->fw < 0) continue; for (int y = g_n.o[i].y / 16; y <= (g_n.o[i].y + p->fh - 1) / 16; y++) if (y >= 0 && y < f && y < 256 && s[y] < 200) s[y] = (uint8_t)(s[y] + p->fw / 16); }
-        int m = 0; for (int y = 0; y < f && y < 256; y++) if (s[y] > m) m = s[y];
+        int m = 0; for (int y = 0; y < f && y < 256; y++) { int k = s[y] + (y >= sf ? st : 0); if (k > m) m = k; }
         m += base; g_car[c] = (uint8_t)(m > 255 ? 255 : m);
     }
 }

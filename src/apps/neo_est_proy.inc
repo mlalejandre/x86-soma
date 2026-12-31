@@ -161,7 +161,7 @@ static void renombra(int tipo, const char *v, const char *nom)
     if (hay_nombre(tipo, n)) { avisa_("Ya hay algo que se llama as\303\255: ", n, 1); return; }
     if (tipo == N_DIB || tipo == N_COD) {
         const char *e = tipo == N_DIB ? ".png" : ".ns", *c = tipo == N_DIB ? "graficos/" : "codigo/"; cpy(r, c, sizeof r); cat(r, v, sizeof r); cpy(r2, c, sizeof r2); cat(r2, n, sizeof r2); cat(r2, e, sizeof r2); struct fich *f = fi(r); if (!f || igual(r, "codigo/principal.ns")) { avisa_("Ese archivo tiene que llamarse as\303\255.", "", 1); return; }
-        texto_pon(r2, (const char *)f->d, f->n, 0); fi_pon(r, 0, 0, 0); char q[96]; if (tipo == N_DIB) { for (int i = 0; i < g_lpe.k; i++) { ruta_de(q, sizeof q, "personajes", g_lpe.n[i]); cambia_palabra(q, "imagen", r, r2); } for (int i = 0; i < g_lni.k; i++) { ruta_de(q, sizeof q, "niveles", g_lni.n[i]); cambia_palabra(q, "casillas", r, r2); cambia_palabra(q, "fondo", r, r2); } }
+        texto_pon(r2, (const char *)f->d, f->n, 0); fi_pon(r, 0, 0, 0); char q[96]; if (tipo == N_DIB) { for (int i = 0; i < g_lpe.k; i++) { ruta_de(q, sizeof q, "personajes", g_lpe.n[i]); cambia_palabra(q, "imagen", r, r2); } for (int i = 0; i < g_lni.k; i++) { ruta_de(q, sizeof q, "niveles", g_lni.n[i]); cambia_palabra(q, "casillas", r, r2); cambia_palabra(q, "fondo", r, r2); cambia_palabra(q, "suelo", r, r2); /* SOMA_1432_NEOGEO_SUELO */ } }
         vuelca(1); lee_carpetas(); (void)elige_ruta(r2, g_pest, 0); return;
     }
     struct lista *L = lista_de(tipo); int i = en_lista(L, v); if (i < 0) return;

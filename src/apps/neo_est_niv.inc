@@ -44,15 +44,18 @@ static void pinta_nivel(struct niv *n, int cx, int cy, int z, int x, int y, int 
     if (g_lz_w * g_lz_h < w * h || !g_lienzo) { if (g_lienzo) kfree(g_lienzo); g_lienzo = (uint32_t *)kmalloc((uint32_t)(w * h) * 4u); if (!g_lienzo) { g_lz_w = g_lz_h = 0; return; } }
     g_lz_w = w; g_lz_h = h; uint32_t col = 0xFF000000u | n->color; struct img *mf = fondo && n->fon[0] ? im(n->fon) : 0, *mc = im(n->cas); int vel = 50; { char r[96], b[20]; ruta_de(r, sizeof r, "niveles", n->n); if (dt(r, "fondo_velocidad", b, sizeof b)) (void)centesimas(b, &vel); }
     int ci[6], hci = 0; { char r[96], b[60]; ruta_de(r, sizeof r, "niveles", n->n); if (dt(r, "cielo", b, sizeof b)) { const char *p = b; hci = 1; for (int i = 0; i < 6; i++) { p = salta(p); if (!entero(&p, &ci[i])) hci = 0; } } }   /* SOMA_1422 */
+    struct img *ms = 0; int sl_ = 160, s0 = 60, s1 = 140; if (fondo) { char r[96], b[96]; ruta_de(r, sizeof r, "niveles", n->n); if (dt(r, "suelo", b, sizeof b) && b[0] && !igual(b, "no")) { ms = im(b); if (dt(r, "suelo_linea", b, sizeof b)) { const char *p = b; (void)entero(&p, &sl_); } if (dt(r, "suelo_velocidad", b, sizeof b)) { const char *p = b; (void)centesimas(p, &s0); while (*p && *p != ' ') p++; p = salta(p); if (*p) (void)centesimas(p, &s1); } } if (ms && ms->w < 1) ms = 0; }   /* SOMA_1432_NEOGEO_SUELO */
     int nx = mc ? mc->w / 16 : 0, tot = mc ? nx * (mc->h / 16) : 0, fx = cx * vel / 100;
     for (int j = 0; j < h; j++) {
         int v = cy + j * 4 / z; uint32_t *l = g_lienzo + j * w; int f = v < 0 ? -1 : v / 16;
         if (v < 0 || v >= n->h * 16) { for (int i = 0; i < w; i++) l[i] = 0xFF000000u | K_WIN; continue; }
         if (hci) { int k = (v - cy) / 4; if (k > 55) k = 55; col = 0xFF000000u; for (int i = 0; i < 3; i++) col |= (uint32_t)((ci[i] * (55 - k) + ci[i + 3] * k) / 55 * 255 / 31) << (16 - i * 8); }
         const uint32_t *lf = mf && v < mf->h ? mf->px + v * mf->w : 0;
+        const uint32_t *ls = ms && v >= sl_ && v - sl_ < ms->h && v < 224 ? ms->px + (v - sl_) * ms->w : 0; int fs = 0; if (ls) { int al = ms->h < 224 - sl_ ? ms->h : 224 - sl_; fs = cx * (s0 * 100 + (s1 - s0) * 100 * (v - sl_) / (al > 1 ? al - 1 : 1)) / 10000; }
         for (int i = 0; i < w; i++) {
             int u = cx + i * 4 / z; if (u < 0 || u >= n->w * 16) { l[i] = 0xFF000000u | K_WIN; continue; }
             uint32_t p = 0; int c = suelo ? n->m[f * n->w + (u >> 4)] : 0; if (c && c <= tot) p = mc->px[((c - 1) / nx * 16 + (v & 15)) * mc->w + (c - 1) % nx * 16 + (u & 15)];
+            if (!p && ls) { int q = (u - cx + fs) % ms->w; if (q < 0) q += ms->w; p = ls[q]; }
             if (!p && lf) { int q = (u - cx + fx) % mf->w; if (q < 0) q += mf->w; p = lf[q]; }
             l[i] = p ? p : col;
         }

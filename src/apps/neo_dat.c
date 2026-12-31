@@ -222,7 +222,7 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
 {
     struct tx zt; dzero(&zt, sizeof zt); int nz = 0;
     char esc_[32] = ""; char tcl[40]; dcp(tcl, "N_", sizeof tcl); dcp(tcl + 2, n, sizeof tcl - 2); int ti = tex_nuevo(T, tcl);
-    char cas[96], fon[96], mus[32]; cas[0] = fon[0] = mus[0] = 0; int ci[6] = { 0, 0, 0, 0, 0, 0 }, hay_ci = 0, ond[2] = { 0, 0 }, color[3] = { 6, 10, 18 }, vel = 0x8000, cam = 0, w = 0, h = 0, y = 0, no = 0, hay = 0; uint16_t *m = 0; uint8_t *tip = (uint8_t *)deco_alloc(4096); struct { int x, y, t; } *ob = deco_alloc(MAX_OBJ * 12); struct ndat_casillas c, f; dzero(&c, sizeof c); dzero(&f, sizeof f); uint32_t *px = 0;
+    char cas[96], fon[96], sue[96], mus[32]; cas[0] = fon[0] = sue[0] = mus[0] = 0; /* SOMA_1432_NEOGEO_SUELO: sue, sul y sv: el dibujo, la linea y las dos velocidades */ int ci[6] = { 0, 0, 0, 0, 0, 0 }, hay_ci = 0, ond[2] = { 0, 0 }, sul = 160, sv[2] = { 0x9999, 0x16666 }, color[3] = { 6, 10, 18 }, vel = 0x8000, cam = 0, w = 0, h = 0, y = 0, no = 0, hay = 0; uint16_t *m = 0; uint8_t *tip = (uint8_t *)deco_alloc(4096); struct { int x, y, t; } *ob = deco_alloc(MAX_OBJ * 12); struct ndat_casillas c, f, su; dzero(&c, sizeof c); dzero(&f, sizeof f); dzero(&su, sizeof su); uint32_t *px = 0;
     if (!tip || !ob) { d->memoria = 1; goto fin; } dzero(tip, 4096); d->lin = 0;
     for (const char *l = t; *l; ) {
         const char *ini = l; char b[256]; uint32_t k = 0; while (*l && *l != '\n') { if (*l != '\r' && k + 1 < sizeof b) b[k++] = *l; l++; } if (*l) l++; b[k] = 0; d->lin++;
@@ -233,6 +233,10 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
         else if (es(s, "casillas", &v)) dcp(cas, v, sizeof cas); else if (es(s, "fondo", &v)) { dcp(fon, v, sizeof fon); if (dig(fon, "no")) fon[0] = 0; } else if (es(s, "musica", &v)) dcp(mus, v, sizeof mus);
         else if (es(s, "fondo_velocidad", &v)) { z = v; if (!fijo(&z, &vel) || vel < 0 || vel > 4 << 16) mal(d, "fondo_velocidad va de 0 a 4 (0.5: a la mitad que lo de delante): ", v, 0); }
         else if (es(s, "color", &v)) { z = v; for (int i = 0; i < 3; i++) if (!num(&z, &color[i]) || color[i] < 0 || color[i] > 31) { mal(d, "color lleva rojo, verde y azul, de 0 a 31: ", v, 0); break; } }
+        /* SOMA_1432_NEOGEO_SUELO */
+        else if (es(s, "suelo", &v)) { dcp(sue, v, sizeof sue); if (dig(sue, "no")) sue[0] = 0; }
+        else if (es(s, "suelo_linea", &v)) { z = v; if (!num(&z, &sul) || sul < 64 || sul > 216) { mal(d, "suelo_linea es en qu\303\251 l\303\255nea de la pantalla empieza el suelo, de 64 a 216: ", v, 0); sul = 160; } sul &= ~3; }
+        else if (es(s, "suelo_velocidad", &v)) { z = v; if (!fijo(&z, &sv[0]) || !fijo(&z, &sv[1]) || sv[0] < 0 || sv[1] < 0 || sv[0] > 4 << 16 || sv[1] > 4 << 16) mal(d, "suelo_velocidad lleva la de arriba y la de abajo, de 0 a 4 (por ejemplo, 0.6 1.4): ", v, 0); }
         /* SOMA_1422_NEOGEO_LINEAS */
         else if (es(s, "cielo", &v)) { if (dig(v, "no")) hay_ci = 0; else { z = v; hay_ci = 1; for (int i = 0; i < 6; i++) if (!num(&z, &ci[i]) || ci[i] < 0 || ci[i] > 31) { mal(d, "cielo lleva dos colores, el de arriba y el de abajo, con rojo, verde y azul de 0 a 31 (por ejemplo, 4 6 16  28 18 12): ", v, 0); break; } } }
         else if (es(s, "ondas", &v)) { z = v; ond[1] = 0; if (dig(v, "no")) ond[0] = 0; else if (!num(&z, &ond[0]) || ond[0] < 0 || ond[0] > 8 || (num(&z, &ond[1]) && (ond[1] < 0 || ond[1] > 220))) { mal(d, "ondas: cu\303\241ntos puntos se mueve el fondo (de 0 a 8) y desde qu\303\251 l\303\255nea de la pantalla (de 0 a 220): ", v, 0); ond[0] = 0; } }
@@ -265,11 +269,20 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
         tx_pon(o, "\n_nt_"); tx_pon(o, n); tx_pon(o, ": const u8[] = ["); for (uint32_t i = 0; i < c.n; i++) { if (i) tx_c(o, ','); tx_num(o, tip[i]); } tx_pon(o, "]\n");
         if (fon[0]) {
             px = imagen(d, fon, &pw, &ph); if (!px) goto fin; e = ndat_casillas(px, pw, ph, 1, &f); deco_free(px); px = 0; if (e) { if (e == DECO_E_MEMORIA) d->memoria = 1; else mal(d, fon, ": tiene demasiadas casillas distintas (caben 4095)", 0); goto fin; }
-            if (f.h < 14) { mal(d, fon, ": un fondo mide por lo menos 224 puntos de alto", 0); goto fin; }
+            if (f.h < 14 && !(sue[0] && (int)f.h * 16 >= sul)) { mal(d, fon, sue[0] ? ": el fondo tiene que llegar por lo menos hasta donde empieza el suelo" : ": un fondo mide por lo menos 224 puntos de alto", 0); goto fin; }
             if (f.w < 21) { mal(d, fon, ": un fondo mide por lo menos 336 puntos de ancho", 0); goto fin; }
             if (f.reducidos) { struct tx *i = &d->r->inf; tx_pon(i, "  - "); tx_pon(i, fon); tx_pon(i, ": se han juntado colores parecidos en "); tx_num(i, f.reducidos); tx_pon(i, " casillas (caben 15 por casilla y 16 paletas).\n"); d->r->avisos++; }
             dcp(a, "salida/datos/f_", sizeof a); if (guarda(d, a, n, f.tejas, f.n * 128)) goto fin;
             tx_pon(o, "_fc_"); tx_pon(o, n); tx_pon(o, " = imagen(\"salida/datos/f_"); tx_pon(o, n); tx_pon(o, ".bin\")\n_fm_"); tx_pon(o, n); tx_pon(o, ": const u16[] = "); lista_w(o, f.mapa, f.w * f.h); tx_pon(o, "\n_fp_"); tx_pon(o, n); tx_pon(o, ": const u16[] = "); lista_w(o, f.pal[0], (uint32_t)f.npal * 16); tx_c(o, '\n');
+        }
+        if (sue[0]) {                                                     /* SOMA_1432_NEOGEO_SUELO */
+            if (h > 14) { mal(d, "un nivel con suelo en perspectiva mide 14 casillas de alto: la c\303\241mara no puede subir ni bajar", 0, 0); goto fin; }
+            px = imagen(d, sue, &pw, &ph); if (!px) goto fin;
+            if ((pw != 16 && pw != 32 && pw != 64 && pw != 128) || ph & 15 || ph < 16 || ph > 160) { mal(d, sue, ": el dibujo de un suelo mide 16, 32, 64 o 128 puntos de ancho (se repite) y de 16 a 160 de alto, de 16 en 16", 0); goto fin; }
+            e = ndat_casillas(px, pw, ph, 1, &su); deco_free(px); px = 0; if (e) { d->memoria |= e == DECO_E_MEMORIA; if (e != DECO_E_MEMORIA) mal(d, sue, ": tiene demasiadas casillas", 0); goto fin; }
+            if ((fon[0] ? f.npal : 0) + su.npal > 16) { mal(d, sue, ": entre el fondo y el suelo piden m\303\241s de 16 paletas; usa menos colores en uno de los dos", 0); goto fin; }
+            dcp(a, "salida/datos/s_", sizeof a); if (guarda(d, a, n, su.tejas, su.n * 128)) goto fin;
+            tx_pon(o, "_sc_"); tx_pon(o, n); tx_pon(o, " = imagen(\"salida/datos/s_"); tx_pon(o, n); tx_pon(o, ".bin\")\n_sm_"); tx_pon(o, n); tx_pon(o, ": const u16[] = "); lista_w(o, su.mapa, su.w * su.h); tx_pon(o, "\n_sp_"); tx_pon(o, n); tx_pon(o, ": const u16[] = "); lista_w(o, su.pal[0], (uint32_t)su.npal * 16); tx_c(o, '\n');
         }
         if (nz && zt.d) { tx_pon(o, "_nz_"); tx_pon(o, n); tx_pon(o, ": const Zona[] = ["); tx_pon(o, zt.d); tx_pon(o, "]\n"); }
         if (no) { tx_pon(o, "_no_"); tx_pon(o, n); tx_pon(o, ": const Objeto[] = ["); for (int i = 0; i < no; i++) { if (i) tx_pon(o, ", "); tx_c(o, '['); tx_num(o, ob[i].x); tx_c(o, ','); tx_num(o, ob[i].y); tx_c(o, ','); tx_num(o, ob[i].t); tx_pon(o, ",0]"); } tx_pon(o, "]\n"); }
@@ -281,6 +294,7 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
         tx_pon(o, ", tipos=_nt_"); tx_pon(o, n);
         if (fon[0]) { tx_pon(o, ", fondo=_fm_"); tx_pon(o, n); tx_pon(o, ", fancho="); tx_num(o, f.w); tx_pon(o, ", falto="); tx_num(o, f.h); tx_pon(o, ", fcasillas=_fc_"); tx_pon(o, n); tx_pon(o, ", fpaletas=_fp_"); tx_pon(o, n); tx_pon(o, ", fnpaletas="); tx_num(o, f.npal); tx_pon(o, ", fvelocidad="); tx_num(o, vel >> 8); }
         if (hay_ci) { tx_pon(o, ", cielo=_cl_"); tx_pon(o, n); }
+        if (sue[0]) { tx_pon(o, ", suelo=_sm_"); tx_pon(o, n); tx_pon(o, ", scasillas=_sc_"); tx_pon(o, n); tx_pon(o, ", spaletas=_sp_"); tx_pon(o, n); tx_pon(o, ", sancho="); tx_num(o, su.w); tx_pon(o, ", salto="); tx_num(o, su.h); tx_pon(o, ", sy="); tx_num(o, sul); tx_pon(o, ", spal="); tx_num(o, fon[0] ? f.npal : 0); tx_pon(o, ", snpal="); tx_num(o, su.npal); static const char *const SV[] = { ", sarriba=", ", sabajo=" }; for (int i = 0; i < 2; i++) { tx_pon(o, SV[i]); tx_num(o, sv[i] >> 16); tx_c(o, '.'); int q2 = (int)(((int64_t)(sv[i] & 0xFFFF) * 1000 + 32768) >> 16); if (q2 > 999) q2 = 999; tx_c(o, (char)('0' + q2 / 100)); tx_c(o, (char)('0' + q2 / 10 % 10)); tx_c(o, (char)('0' + q2 % 10)); } }
         if (ond[0]) { tx_pon(o, ", ondas="); tx_num(o, ond[0]); tx_pon(o, ", ondas_y="); tx_num(o, ond[1]); }
         tx_pon(o, ", camara="); tx_num(o, cam); tx_pon(o, ", color=color("); for (int i = 0; i < 3; i++) { if (i) tx_c(o, ','); tx_num(o, color[i]); } tx_c(o, ')'); if (no) { tx_pon(o, ", objetos=_no_"); tx_pon(o, n); } if (nz && zt.d) { tx_pon(o, ", zonas=_nz_"); tx_pon(o, n); tx_pon(o, ", nzonas="); tx_num(o, nz); } tx_pon(o, ", nobjetos="); tx_num(o, no); tx_pon(o, "),\n");
         struct tx *i = &d->r->inf; (void)i;
@@ -291,7 +305,7 @@ fin:
     if (tip) deco_free(tip);
     if (ob) deco_free(ob);
     tx_libera(&zt);
-    ndat_suelta(&c); ndat_suelta(&f);
+    ndat_suelta(&c); ndat_suelta(&f); ndat_suelta(&su);
 }
 
 /* el segundo jugador, si es el mismo personaje: con los colores vivos cambiados y los de la piel y la madera como estan */

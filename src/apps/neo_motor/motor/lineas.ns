@@ -14,12 +14,102 @@ _lin_bajo: u16
 _lin_fase: u16
 _lin_col: u16[21]                   # donde esta cada tira del fondo en el cuadro que se ve: _columnas ya es lo del siguiente
 
+_lin_per: u16 = 1535                # SOMA_1432_NEOGEO_SUELO: lo que hay del primer aviso al segundo: cuatro lineas, o una si lo primero es el suelo
+
 extern def _lin_irq()
+
+# SOMA_1432_NEOGEO_SUELO: un suelo en perspectiva: una imagen de 16 a 128 puntos de ancho que se repite de lado a lado, y cada linea va a su velocidad: la de
+# arriba, despacio; la de abajo, deprisa. Son de 21 a 28 tiras unidas, asi que en cada linea solo hay que escribir donde empieza la primera: un aviso
+# por linea, mientras dura el suelo. En un nivel se pide con "suelo:"; por codigo, con pon_suelo() y mueve_suelo()
+_suelo: Plano
+_su_n: u16 = 200                    # en que paso empieza (de dos en dos; 200: no hay)
+_su_dir: u16                        # el registro de la primera tira
+_su_lineas: u16
+_su_tab: u16[290]                   # dos tablas de 144 lineas y una mas delante, que el aviso llega una linea antes: la que se ve y la que se prepara
+_su_ve: ptr[u16]
+_su_haz: ptr[u16]
+_su_p: ptr[u16]
+_su_fin: ptr[u16]
+_su_nueva: u8
+_su_x: i16
+_su_v: i32
+_su_dv: i32
+_su_masc: u16
+
+extern def _su_llena(donde: ptr[u16], lineas: u16, masc: u16, de: i32, mas: i32)
+
+# mapa: ancho x alto casillas (ancho: 1, 2, 4 u 8). y: la linea en la que empieza (un multiplo de 4). arriba y abajo: lo que se mueve por cada punto de la
+# camara. Se llama despues de los planos que van detras de el y antes de los que van delante
+def pon_suelo(mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, paleta: u8, y: u16, arriba: fix, abajo: fix):
+    k: u16 = 0
+    while k < PLANOS and planos[k].puesto: k += 1
+    _hueco_n = k
+    _hueco = 20 + ancho
+    p = &_suelo
+    p.s = 1 + k * TIRAS_PLANO
+    p.ancho = ancho
+    p.repite = 1
+    p.puesto = 1
+    _base = max(_base, p.s + _hueco)
+    _sig = max(_sig, _base)
+    _antes = max(_antes, _base)
+    cambia_suelo(mapa, alto, casilla, paleta, y, arriba, abajo)
+
+def cambia_suelo(mapa: ptr[u16], alto: u16, casilla: u32, paleta: u8, y: u16, arriba: fix, abajo: fix):
+    p = &_suelo
+    if not p.puesto: return
+    y &= 0xFFFC
+    p.mapa = mapa
+    p.alto = alto
+    p.filas = alto
+    p.casilla = casilla
+    p.paleta = paleta
+    _su_lineas = min(min(alto * 16, 224 - y), 144)
+    _su_v = bits(arriba)
+    _su_dv = (bits(abajo) - bits(arriba)) // i32(max(_su_lineas - 1, 1))
+    _su_masc = p.ancho * 16 - 1
+    for i in range(_hueco):
+        s = p.s + i
+        _alturas[s] = u16(496 - y) << 7 | alto if not i else 0x40       # unidas a la primera
+        _encoge[s] = 0x0FFF
+        if _nccol < 72:
+            c = _ccol[_nccol]
+            _nccol += 1
+            c.plano = p
+            c.tira = s
+            c.cual = i & (p.ancho - 1)
+            c.otra = 0
+    _su_dir = 0x8400 + p.s
+    _su_n = (y >> 2) * 2
+    _su_ve = &_su_tab[0]
+    _su_haz = &_su_tab[145]
+    _su_x = -32768
+    x = cam_suelo
+    mueve_suelo(x)
+    for i in range(145): _su_tab[i] = _su_tab[145 + i]
+
+cam_suelo: i16                      # donde esta la camara para el suelo
+def mueve_suelo(x: i16):
+    cam_suelo = x
+    if not _suelo.puesto or x == _su_x: return
+    _su_x = x
+    _su_nueva = 0
+    mas = i32(x) * _su_dv
+    _su_llena(_su_haz, _su_lineas + 1, _su_masc, i32(x) * _su_v - mas, mas)
+    _columnas[_suelo.s] = _su_haz[1]    # por si la primera linea se pinta antes de que llegue su aviso
+    _su_nueva = 1
+
+def quita_suelo():
+    _suelo.puesto = 0
+    _su_n = 200
+    _hueco = 0
+    _hueco_n = 0
+    cam_suelo = 0
 
 # cielo: 56 colores de arriba abajo, o None. ondas: cuantos puntos se mueve el fondo (0: nada), desde la linea y
 def pon_lineas(cielo: ptr[u16], ondas: u16 = 0, y: u16 = 0):
     sin_lineas()
-    if not cielo and not ondas:
+    if not cielo and not ondas and _su_n >= 200:
         return
     for i in range(64):
         _lin_olas[i] = u16(seno(u8(i * 4)) * i16(ondas) >> 8) << 7
@@ -27,7 +117,8 @@ def pon_lineas(cielo: ptr[u16], ondas: u16 = 0, y: u16 = 0):
     luz_lineas(_luz)
     _lin_desde = (y >> 2) * 2 if ondas else 200
     _lin_n = 112                    # hasta el primer fin de cuadro, nada
-    _lin_ini = 0 if cielo else _lin_desde
+    _lin_ini = 0 if cielo else min(_lin_desde, _su_n)
+    _lin_per = 383 if _lin_ini == _su_n else 1535
     t = 15160 + u32(_lin_ini) * 768
     _lin_alto = alto(t)
     _lin_bajo = bajo(t)
@@ -59,6 +150,20 @@ asm:
         move.w  _lin_n,d0
         cmp.w   #112,d0                         ; el que cae ya abajo del todo
         bcc     .fuera
+        cmp.w   _su_n,d0                        ; SOMA_1432_NEOGEO_SUELO: en el suelo, cada linea en su sitio
+        bcs     .arriba
+        move.l  _su_p,a0
+        move.w  _su_dir,$3C0000
+        move.w  (a0)+,$3C0002
+        move.l  a0,_su_p
+        cmp.l   _su_fin,a0
+        bcs     .fuera
+        move.w  #112,_lin_n                     ; la ultima: hasta el cuadro que viene
+        addq.w  #2,_lin_fase
+        move.w  _lin_alto,$3C0008
+        move.w  _lin_bajo,$3C000A
+        rts
+    .arriba:
         move.l  _lin_cielo,d1
         beq     .olas
         move.l  d1,a0
@@ -87,6 +192,10 @@ asm:
         endr
     .sigue:
         addq.w  #2,d0
+        cmp.w   _su_n,d0                        ; en el que viene empieza el suelo: desde ahi, un aviso por linea
+        bne     .lejos
+        move.w  #383,$3C000A
+    .lejos:
         cmp.w   #112,d0
         bcs     .otro
         addq.w  #2,_lin_fase
@@ -96,7 +205,30 @@ asm:
         move.w  d0,_lin_n
     .fuera:
         rts
+    _su_llena:                                  ; a0 la tabla, d0 cuantas lineas, d1 la mascara, d2 desde donde (16.16); en la pila, lo que se suma en cada una
+        movem.l d3-d4,-(sp)
+        move.l  12(sp),d3
+        subq.w  #1,d0
+    .linea:
+        move.l  d2,d4
+        swap    d4
+        and.w   d1,d4
+        neg.w   d4
+        lsl.w   #7,d4
+        move.w  d4,(a0)+
+        add.l   d3,d2
+        dbra    d0,.linea
+        movem.l (sp)+,d3-d4
+        rts
     _lin_copia:                                 ; al acabar de volcar un cuadro
+        tst.b   _su_nueva                       ; SOMA_1432_NEOGEO_SUELO: la tabla del cuadro que se acaba de poner
+        beq     .misma
+        clr.b   _su_nueva
+        move.l  _su_ve,d0
+        move.l  _su_haz,_su_ve
+        move.l  d0,_su_haz
+    .misma:
+        bsr     _su_empieza
         tst.l   al_linea
         beq     .nada
         lea     _columnas+2,a0
@@ -106,4 +238,14 @@ asm:
         move.w  (a0)+,(a1)+
         dbra    d0,.copia
     .nada:
+        rts
+    _su_empieza:                                ; la primera linea del suelo, y donde acaba
+        move.l  _su_ve,a0
+        move.l  a0,_su_p
+        moveq   #0,d0
+        move.w  _su_lineas,d0
+        addq.w  #1,d0
+        add.w   d0,d0
+        add.l   d0,a0
+        move.l  a0,_su_fin
         rts
