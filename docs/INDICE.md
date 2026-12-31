@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1099 documentos.
+1100 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1431 | [traer música de un MIDI, y el ritmo con decimales](PARCHE_1431_NEOGEO_MIDI.md) |
 | 1430 | [comparar dos versiones del juego](PARCHE_1430_NEOGEO_COMPARA.md) |
 | 1429 | [el depurador, desde la Terminal](PARCHE_1429_NEOGEO_ORDENES.md) |
 | 1428 | [la lucha se hace con los editores](PARCHE_1428_NEOGEO_LUCHA.md) |

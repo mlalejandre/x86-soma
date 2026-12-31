@@ -83,7 +83,7 @@ static struct can *can_lee(const char *nom)
 {
     char r[96]; ruta_de(r, sizeof r, "sonido", nom); struct fich *f = fi(r); if (!f) return 0; ins_lee();
     if (g_ca.ver == f->ver && igual(g_ca.n, nom)) return g_ca.nc ? &g_ca : 0;
-    can_suelta(); struct can *c = &g_ca; cpy(c->n, nom, sizeof c->n); c->ver = f->ver; c->tempo = 6; int fila = 0; struct pat *p = 0; char ord[1200]; ord[0] = 0; dt_de((const char *)f->d, "titulo", c->tit, sizeof c->tit);
+    can_suelta(); struct can *c = &g_ca; cpy(c->n, nom, sizeof c->n); c->ver = f->ver; c->tempo = 600; int fila = 0; struct pat *p = 0; char ord[1200]; ord[0] = 0; dt_de((const char *)f->d, "titulo", c->tit, sizeof c->tit);
     for (const char *t = (const char *)f->d; *t; ) {
         char b[700]; uint32_t k = 0; while (*t && *t != '\n') { if (*t != '\r' && k + 1 < sizeof b) b[k++] = *t; t++; } if (*t) t++; b[k] = 0; const char *z = salta(b); char q[64]; if (!*z || *z == '#') continue;
         if (p && fila < p->filas) {
@@ -93,7 +93,7 @@ static struct can *can_lee(const char *nom)
             fila++; continue;
         }
         palabra_(&z, q, sizeof q); uint32_t L = sl(q); if (L && q[L - 1] == ':') q[L - 1] = 0; z = salta(z); if (*z == ':') z = salta(z + 1);
-        if (igual(q, "tempo")) { (void)entero(&z, &c->tempo); if (c->tempo < 1) c->tempo = 1; if (c->tempo > 60) c->tempo = 60; } else if (igual(q, "orden")) cpy(ord, z, sizeof ord); else if (igual(q, "vuelve")) { if (*z == 'n') c->vuelve = -1; else { (void)entero(&z, &c->vuelve); if (c->vuelve > 0) c->vuelve--; } }
+        if (igual(q, "tempo")) { if (!centesimas(z, &c->tempo)) c->tempo = 600; if (c->tempo < 100) c->tempo = 100; if (c->tempo > 6000) c->tempo = 6000; } else if (igual(q, "orden")) cpy(ord, z, sizeof ord); else if (igual(q, "vuelve")) { if (*z == 'n') c->vuelve = -1; else { (void)entero(&z, &c->vuelve); if (c->vuelve > 0) c->vuelve--; } }
         else if (igual(q, "canal") && c->nc < 13 && !c->np) { char w[40]; palabra_(&z, w, sizeof w); int cl = igual(w, "fm") ? 0 : igual(w, "ssg") ? 1 : 2; c->k[c->nc].cl = cl; c->k[c->nc].vol = 12; c->k[c->nc].lados = 3; c->k[c->nc].ins = -1; if (cl < 2) { palabra_(&z, w, sizeof w); c->k[c->nc].ins = ins_de(w, cl); } while (palabra_(&z, w, sizeof w)) { if (igual(w, "vol")) (void)entero(&z, &c->k[c->nc].vol); else if (igual(w, "izquierda")) c->k[c->nc].lados = 2; else if (igual(w, "derecha")) c->k[c->nc].lados = 1; } if (c->k[c->nc].vol < 0) c->k[c->nc].vol = 0; if (c->k[c->nc].vol > 15) c->k[c->nc].vol = 15; c->nc++; }
         else if (igual(q, "patron") && c->nc && c->np < 64) { p = &c->p[c->np]; char w[40]; palabra_(&z, w, sizeof w); w[7] = 0; cpy(p->n, w, sizeof p->n); p->filas = 32; int v; if (entero(&z, &v) && v >= 1 && v <= 256) p->filas = v; p->c = (struct cel *)kmalloc((uint32_t)(p->filas * c->nc) * (uint32_t)sizeof *p->c); if (!p->c) { p = 0; break; } memset(p->c, 0, (uint32_t)(p->filas * c->nc) * (uint32_t)sizeof *p->c); c->np++; fila = 0; }
     }
@@ -102,13 +102,14 @@ static struct can *can_lee(const char *nom)
     if (!c->np) { can_suelta(); return 0; }
     return c->nc ? c : 0;
 }
+static void can_tempo(char *o, uint32_t cap, int c, const char *coma) { o[0] = 0; num(o, cap, c / 100); if (c % 100) { cat(o, coma, cap); num(o, cap, c / 10 % 10); if (c % 10) num(o, cap, c % 10); } }   /* SOMA_1431_NEOGEO_MIDI: lo que dura una fila, con decimales */
 static void can_escribe(uint32_t etq)
 {
     struct can *c = &g_ca; char r[96]; ruta_de(r, sizeof r, "sonido", c->n); struct fich *f = fi(r); if (!f || !c->nc) return;
     uint32_t cap = 4096 + (uint32_t)c->no * 9; for (int i = 0; i < c->np; i++) cap += 40u + (uint32_t)(c->p[i].filas * c->nc) * 40u; char *o = (char *)kmalloc(cap); if (!o) return; uint32_t k = 0;
     #define S(t) t_mas(o, &k, cap, t, sl(t))
     for (const char *p = (const char *)f->d; *p == '#'; ) { const char *e = p; while (*e && *e != '\n') e++; if (*e) e++; t_mas(o, &k, cap, p, (uint32_t)(e - p)); p = e; }   /* lo que haya escrito arriba del todo */
-    if (c->tit[0]) { S("titulo: "); S(c->tit); S("\n"); } S("tempo: "); t_num(o, &k, cap, c->tempo); S("\norden:"); for (int i = 0; i < c->no; i++) { S(" "); S(c->p[c->o[i]].n); } S("\n"); if (c->vuelve < 0) S("vuelve: no\n"); else if (c->vuelve) { S("vuelve: "); t_num(o, &k, cap, c->vuelve + 1); S("\n"); } S("\n");
+    if (c->tit[0]) { S("titulo: "); S(c->tit); S("\n"); } S("tempo: "); { char te[16]; can_tempo(te, sizeof te, c->tempo, "."); S(te); } S("\norden:"); for (int i = 0; i < c->no; i++) { S(" "); S(c->p[c->o[i]].n); } S("\n"); if (c->vuelve < 0) S("vuelve: no\n"); else if (c->vuelve) { S("vuelve: "); t_num(o, &k, cap, c->vuelve + 1); S("\n"); } S("\n");
     int an[13]; for (int i = 0; i < c->nc; i++) { an[i] = 5; S("canal "); S(CLASES[c->k[i].cl]); if (c->k[i].cl < 2) { S(" "); S(c->k[i].ins >= 0 && c->k[i].ins < g_nin ? g_in[c->k[i].ins].n : "falta"); } S(" vol "); t_num(o, &k, cap, c->k[i].vol); if (c->k[i].lados != 3) S(c->k[i].lados == 2 ? " izquierda" : " derecha"); S("\n"); }
     for (int q = 0; q < c->np; q++) {
         S("\npatron "); S(c->p[q].n); S(" "); t_num(o, &k, cap, c->p[q].filas); S("\n");
@@ -124,7 +125,7 @@ static struct pat *can_pat(void) { if (g_cord >= g_ca.no) g_cord = g_ca.no - 1; 
 static int can_donde(int *ord, int *fila)
 {
     if (!g_toca || !g_sala || !g_can_c0 || !igual(g_ca.n, g_can_n) || !g_ca.no) return 0;
-    int f = (int)((g_j.cuadro - g_can_c0) / (uint32_t)g_ca.tempo), o = g_can_de < g_ca.no ? g_can_de : 0; for (int v = 0; v < 4000; v++) { int n = g_ca.p[g_ca.o[o]].filas; if (f < n) { *ord = o; *fila = f; return 1; } f -= n; if (++o >= g_ca.no) { if (g_ca.vuelve < 0) return 0; o = g_ca.vuelve < g_ca.no ? g_ca.vuelve : 0; } } return 0;
+    int f = (int)((g_j.cuadro - g_can_c0) * 100u / (uint32_t)g_ca.tempo), o = g_can_de < g_ca.no ? g_can_de : 0; for (int v = 0; v < 4000; v++) { int n = g_ca.p[g_ca.o[o]].filas; if (f < n) { *ord = o; *fila = f; return 1; } f -= n; if (++o >= g_ca.no) { if (g_ca.vuelve < 0) return 0; o = g_ca.vuelve < g_ca.no ? g_ca.vuelve : 0; } } return 0;
 }
 static void can_mete(int que)                                             /* una nota en el cursor, y a la fila siguiente */
 {
@@ -152,7 +153,8 @@ static void pinta_cancion(int x, int y, int w, int h)
     if (g_cfil >= p->filas) g_cfil = p->filas - 1;
     if (g_ccol >= c->nc) g_ccol = c->nc - 1;
     transporte(&xx, by, g_toca && igual(g_can_n, c->n)); xx += boton(xx, by, 0, 32, 0, "Desde aqu\303\255", 0, A_SONID, 2, "Tocarla empezando por el patr\303\263n que se ve") + 6; xx += boton(xx, by, 32, 32, I_OJO, 0, !g_cval, A_SONID, 3, "Seguir con la vista lo que suena") + 10;
-    { char t[24] = "Ritmo "; num(t, sizeof t, c->tempo); xx += boton(xx, by, 28, 32, 0, "-", 0, A_CTEMPO, 1, "M\303\241s deprisa: cada fila dura menos") + 2; int q = tw(t, 13, 0) + 12; tx(xx + 6, by, 32, t, 13, K_TXT, 0); xx += q; xx += boton(xx, by, 28, 32, 0, "+", 0, A_CTEMPO, -1, "M\303\241s despacio: cada fila dura m\303\241s") + 10; }
+    { char t[24] = "Ritmo ", te[16]; can_tempo(te, sizeof te, c->tempo, ","); cat(t, te, sizeof t); xx += boton(xx, by, 28, 32, 0, "-", 0, A_CTEMPO, 1, "M\303\241s deprisa: cada fila dura menos") + 2; int q = tw(t, 13, 0) + 12; tx(xx + 6, by, 32, t, 13, K_TXT, 0); xx += q; xx += boton(xx, by, 28, 32, 0, "+", 0, A_CTEMPO, -1, "M\303\241s despacio: cada fila dura m\303\241s") + 10; }
+    if (xx + 206 < x + w) (void)boton(x + w - 204, by, 80, 32, I_MAS, "MIDI", 0, A_SONID, 4, "Traer una canci\303\263n de un archivo MIDI. Se a\303\261ade a las que hay");
     { char t[24] = "Octava "; num(t, sizeof t, g_coct); xx += boton(xx, by, 28, 32, 0, "-", 0, A_COCT, -1, "Una octava menos") + 2; int q = tw(t, 13, 0) + 12; tx(xx + 6, by, 32, t, 13, K_TXT, 0); xx += q; xx += boton(xx, by, 28, 32, 0, "+", 0, A_COCT, 1, "Una octava m\303\241s") + 10; }
     if (xx + 130 < x + w) (void)boton(x + w - 118, by, 118, 32, I_MAS, "Canal", c->nc < 13 ? 0 : -1, A_CCANAL, 100, "A\303\261adir un canal");
     /* el orden */

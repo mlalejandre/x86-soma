@@ -127,7 +127,7 @@ struct celda { uint8_t que, vol, inst; };                                 /* que
 struct patron { char n[8]; int filas; struct celda *c; };
 static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usado)
 {
-    int tempo = 6, nc = 0, np = 0, no = 0, vuelve = 0, sin_vuelta = 0; struct { uint8_t fis, clase, inst, vol, lados; } C[13]; uint8_t orden[256]; char ord[1024]; ord[0] = 0; dzero(C, sizeof C); int usa[3] = { 0, 0, 0 }, e0 = d->r->nerr;
+    int tempo = 600, nc = 0, np = 0, no = 0, vuelve = 0, sin_vuelta = 0; struct { uint8_t fis, clase, inst, vol, lados; } C[13]; uint8_t orden[256]; char ord[1024]; ord[0] = 0; dzero(C, sizeof C); int usa[3] = { 0, 0, 0 }, e0 = d->r->nerr;
     struct patron *P = (struct patron *)deco_alloc(64 * (uint32_t)sizeof *P), *p = 0; struct flujo *F = (struct flujo *)deco_alloc(13 * (uint32_t)sizeof *F); if (!P || !F) { d->memoria = 1; if (P) deco_free(P); if (F) deco_free(F); return -1; } dzero(P, 64 * (uint32_t)sizeof *P); dzero(F, 13 * (uint32_t)sizeof *F);
     char b[600], q[64]; int fila = 0;
     while (linea(&t, b, sizeof b) && !d->memoria) {
@@ -145,7 +145,8 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
             if (*z) mal(d, "esta fila tiene m\303\241s columnas que canales", 0, 0);
             fila++; continue;
         }
-        if (CL("tempo:") || CL("tempo")) { if (!num(&v, &tempo) || tempo < 1 || tempo > 60) { mal(d, "tempo es cu\303\241ntos pasos dura una fila, de 1 a 60 (hay 60 por segundo)", 0, 0); tempo = 6; } }
+        if (CL("tempo:") || CL("tempo")) { int te = 0, de = 0; if (num(&v, &te) && te >= 0 && te <= 60 && *v == '.') { const char *w = v + 1; if (cifra(*w)) de = (*w++ - '0') * 10; if (cifra(*w)) de += *w - '0'; } tempo = te * 100 + de;   /* SOMA_1431_NEOGEO_MIDI: con decimales (7.5): va en centesimas */
+            if (tempo < 100 || tempo > 6000) { mal(d, "tempo es cu\303\241ntos pasos dura una fila, de 1 a 60 (hay 60 por segundo; puede llevar decimales: 7.5)", 0, 0); tempo = 600; } }
         else if (CL("orden:")) dcp(ord, v, sizeof ord);
         else if (CL("vuelve:")) { if (v[0] == 'n') sin_vuelta = 1; else if (!num(&v, &vuelve) || vuelve < 1) mal(d, "vuelve: a qu\303\251 sitio del orden vuelve al acabar (1 es el primero), o no", 0, 0); else vuelve--; }
         else if (CL("titulo:")) { }
@@ -169,11 +170,11 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
     }
     int mal_ = d->r->nerr != e0 || d->memoria; uint32_t vu[13], tot = 26;
     for (int c = 0; c < nc && !mal_; c++) {
-        struct flujo *f = &F[c]; f->dura = -1; int cola = 96, lleva = 0, vol = -1, inst = -1; vu[c] = 0; if (C[c].clase != 1) { mete(d, f, 100); mete(d, f, C[c].lados); }
+        struct flujo *f = &F[c]; f->dura = -1; int cola = 96, lleva = 0, vol = -1, inst = -1; uint32_t van = 0; vu[c] = 0; if (C[c].clase != 1) { mete(d, f, 100); mete(d, f, C[c].lados); }
         for (int o = 0; o < no; o++) {
             if (o == vuelve) { if (lleva) dura(d, f, cola, lleva); lleva = 0; cola = 104; vu[c] = f->n; f->dura = -1; vol = inst = -1; if (!o) cola = 96; }   /* al volver, todo dicho otra vez */
             struct patron *w = &P[orden[o]];
-            for (int r = 0; r < w->filas; r++, lleva += tempo) {
+            for (int r = 0; r < w->filas; r++, lleva += (int)((van + (uint32_t)tempo) / 100 - van / 100), van += (uint32_t)tempo) {
                 struct celda *e = &w->c[r * nc + c]; if (!e->que || (d->pnom[0] && (d->pcalla >> c & 1) && dig(d->pnom, nom))) continue;
                 if (lleva) dura(d, f, cola, lleva);
                 lleva = 0; int nv = e->vol ? e->vol - 1 : C[c].vol, ni = e->inst ? e->inst - 1 : C[c].inst;

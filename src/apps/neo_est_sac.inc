@@ -98,8 +98,8 @@ static int son_pop(int a, const char *t)                                  /* lo 
 static int son_accion(int a, int v, int mx, int my)
 {
     (void)my; int z; switch (a) {
-    case A_SONID: if (v == 0) { if (g_sel.tipo == N_CANCION) { g_can_c0 = 0; cancion_toca(g_sel.n, 0); g_cfil = 0; g_cord = 0; } } else if (v == 1) son_para(); else if (v == 2) { g_can_c0 = 0; cancion_toca(g_sel.n, g_cord); } else g_cval = !g_cval; return 1;
-    case A_CTEMPO: { int t = g_ca.tempo - v; if (t < 1) t = 1; if (t > 60) t = 60; if (g_ca.nc && t != g_ca.tempo) { g_ca.tempo = t; can_escribe(0xC30u); } return 1; }
+    case A_SONID: if (v == 0) { if (g_sel.tipo == N_CANCION) { g_can_c0 = 0; cancion_toca(g_sel.n, 0); g_cfil = 0; g_cord = 0; } } else if (v == 1) son_para(); else if (v == 2) { g_can_c0 = 0; cancion_toca(g_sel.n, g_cord); } else if (v == 4) { selector_abre(&g_selc, SEL_ABRIR, "Traer un MIDI", 0, 0, "mid,midi,rmi"); g_selq = SQ_MIDI; } else g_cval = !g_cval; return 1;
+    case A_CTEMPO: { int t = g_ca.tempo - v * 100; /* en centesimas de paso (1431) */ if (t < 100) t = 100; if (t > 6000) t = 6000; if (g_ca.nc && t != g_ca.tempo) { g_ca.tempo = t; can_escribe(0xC30u); } return 1; }
     case A_COCT: g_coct += v; if (g_coct < 1) g_coct = 1; if (g_coct > 6) g_coct = 6; return 1;
     case A_CORD: g_cord = v; g_cfil = 0; g_csel = -1; g_cval = g_toca ? 1 : g_cval; return 1;
     case A_CPAT: can_patron(v); return 1;

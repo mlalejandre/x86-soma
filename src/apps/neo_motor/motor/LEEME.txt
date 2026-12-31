@@ -88,7 +88,7 @@ UN EFECTO, en sonido/efectos.txt
 La clase (ssg, fm o voz), el instrumento y las notas: c4 es el do central, c#4 el do sostenido, r*8 un silencio, y *8 lo que dura.
 
 UNA CANCION
-  tempo: 6                         los pasos que dura cada fila (60 son un segundo)
+  tempo: 6                         los pasos que dura cada fila (60 son un segundo; vale 7.5)
   orden: A A B                     como se tocan los patrones
   canal fm bajo vol 13             hasta 4 fm, 3 ssg y 6 voz
   patron A 64                      y debajo, 64 filas con una columna por canal: c-4, ... para nada, === para callar, bombo en las voces.

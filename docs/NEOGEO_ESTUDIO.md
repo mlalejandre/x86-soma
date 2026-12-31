@@ -126,6 +126,17 @@ marcan. Los tuyos, con «Un texto tuyo», se usan en el código como `texto(TX_N
 En «El juego»: uno o dos jugadores, vidas, cuántas veces se puede continuar, desde dónde se sigue al perder una vida, el menú, la imagen del
 título y las escenas del principio y del final.
 
+## Traer música de un MIDI
+
+En una canción, el botón **MIDI** trae un archivo `.mid` y lo deja como otra canción del juego, para tocarla y cambiarla como las demás. (La Partitura de
+SOMA guarda en MIDI.)
+
+- Busca la rejilla en la que caen las notas: semicorcheas, tresillos...
+- Cada instrumento del MIDI va al que más se le parece de los tuyos, y la batería, a tus voces (bombo, caja, plato, estallido).
+- La consola tiene siete voces para las notas. Si suenan más a la vez, se quedan la melodía, el bajo y las más fuertes, y te dice cuántas no cabían.
+- El ritmo puede llevar decimales: 120 negras por minuto son 7,5 pasos por semicorchea. Si el MIDI cambia de ritmo, se pone el medio.
+- Una canción ocupa como mucho 16 KB. Si no cabe, se corta y lo dice.
+
 ## Que SOMA lo juegue solo
 
 En «El juego», pestaña **Pruebas**, SOMA juega cada nivel a toda velocidad, miles de veces, hasta que lo pasa o se le acaba el tiempo.

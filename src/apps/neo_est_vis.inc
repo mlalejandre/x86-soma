@@ -238,6 +238,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_pix.inc"
 #include "neo_est_son.inc"
 #include "neo_est_sac.inc"
+#include "neo_est_mid.inc"                                              /* SOMA_1431_NEOGEO_MIDI */
 #include "neo_est_his.inc"
 #include "neo_est_pru.inc"
 #include "neo_est_lis.inc"

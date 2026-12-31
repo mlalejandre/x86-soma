@@ -125,7 +125,7 @@ static void accion(int a, int v, int mx, int my)
 
 /* ---------------------------------------------------------------- raton */
 static int g_ce_arr;
-static int sel_fin(int r) { if (r == SEL_LISTO) { char v[320]; cpy(v, selector_ruta(&g_selc), sizeof v); int q = g_selq; g_selq = SQ_NADA; if (q == SQ_DIBUJO) pix_trae(v); else if (q == SQ_WAV) wav_trae(v); } g_ver++; return 1; }   /* SOMA_1413 */
+static int sel_fin(int r) { if (r == SEL_LISTO) { char v[320]; cpy(v, selector_ruta(&g_selc), sizeof v); int q = g_selq; g_selq = SQ_NADA; if (q == SQ_DIBUJO) pix_trae(v); else if (q == SQ_WAV) wav_trae(v); else if (q == SQ_MIDI) mid_trae(v); } g_ver++; return 1; }   /* SOMA_1413 */
 static int est_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h; neo_est_init(); g_mx = mx; g_my = my; if (selector_activo(&g_selc)) return sel_fin(selector_clic(&g_selc, mx, my));
