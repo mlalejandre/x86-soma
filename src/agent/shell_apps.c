@@ -364,6 +364,7 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 
 #if defined(__x86_64__)
 #include "barrido.h"                                                 /* SOMA_904_LEER_BARRIDO */
+#include "gpu_sonda.h"                                               /* SOMA_1600_GPU_SONDA */
 /* SOMA_154_T480S: "pantalla" */
 static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
 {
@@ -377,6 +378,32 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         if (studio_pal(rr, "reintenta") && fb_barrido_reintenta) { int r = fb_barrido_reintenta(); soma_str_put(out_buf, max_out, &p, r == 0 ? "Barrido: ya se puede usar.\n" : "Barrido: sigue sin poder usarse.\n"); }
         static char d[1200]; (void)barrido_diag(d, sizeof d);
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
+    }
+    if (args && args[0] == 'g' && args[1] == 'r' && args[2] == 'a' && args[3] == 'f') {   /* SOMA_1600_GPU_SONDA: "pantalla grafica [lee DESPL [N]]", solo lectura */
+        const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        const uint32_t cap = 24u * 1024u; char *b = (char *)kmalloc(cap);
+        if (!b) { kprint("pantalla grafica: sin memoria\n"); soma_str_put(out_buf, max_out, &p, "sin memoria"); return 1; }
+        if (q[0] == 'l' && q[1] == 'e' && q[2] == 'e') {                /* registros sueltos en crudo: pantalla grafica lee 70180 8 */
+            uint32_t off = 0, n = 0; int cifras = 0;
+            q += 3; while (*q == ' ') q++;
+            if (q[0] == '0' && (q[1] == 'x' || q[1] == 'X')) q += 2;
+            for (; cifras < 8; q++, cifras++) {
+                uint32_t d = *q >= '0' && *q <= '9' ? (uint32_t)(*q - '0') : *q >= 'a' && *q <= 'f' ? (uint32_t)(*q - 'a' + 10) : *q >= 'A' && *q <= 'F' ? (uint32_t)(*q - 'A' + 10) : 16u;
+                if (d > 15u) break;
+                off = off * 16u + d;
+            }
+            while (*q == ' ') q++;
+            while (*q >= '0' && *q <= '9' && n < 1000u) n = n * 10u + (uint32_t)(*q++ - '0');
+            if (!cifras) off = 3u;                                      /* sin numero: que salga el modo de uso */
+            (void)gpu_sonda_lee(off, n, b, cap);
+            kprint(b);
+        } else {
+            (void)gpu_sonda_informe(b, cap);
+            kprint(b);
+            gpu_sonda_guarda_async();
+            kprint("pantalla grafica: se guarda en segundo plano en GRAFICA.TXT del pendrive y en /grafica.txt. Registros sueltos: pantalla grafica lee 70180 8\n");
+        }
+        soma_str_put(out_buf, max_out, &p, b); kfree(b); return 1;
     }
     bootfb_print_info();
     soma_str_put(out_buf, max_out, &p, "");

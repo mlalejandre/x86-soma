@@ -1,0 +1,118 @@
+# El escritorio y la gráfica: plan de actuación
+
+<!-- SOMA_1600_GPU_SONDA -->
+
+Línea de trabajo abierta el 31 de diciembre de 2026. Sus parches empiezan en el 1600, para dejar sitio a los del navegador y a los de la suite de videojuegos, que van en paralelo.
+
+**Qué se busca:** un escritorio a 60 fotogramas por segundo, ligero y fiable, que gaste poca energía y poca memoria, que aproveche el hardware de la gráfica cuando lo hay y que deje la puerta abierta a otras gráficas. Sin perder nunca el camino por CPU, que es el que hoy funciona en todos los equipos.
+
+**La decisión principal es el orden.** Primero se reordena cómo dibuja SOMA, que sirve a cualquier equipo. Después se enchufa el hardware de la gráfica por piezas, de la más segura a la más arriesgada. El motor 3D queda al final y es opcional.
+
+## De dónde se parte
+
+SOMA dibuja todo con el procesador, en un único hilo del núcleo 0.
+
+1. Cada aplicación pinta con `fb_*` en un búfer común, recortada a su ventana. Las de ring 3 (navegador, consolas, vídeo) dejan su imagen en una región compartida y el escritorio la copia.
+2. El bucle de `src/ui/gui.c` decide cuándo recomponer: un latido con periodo mínimo de 33 ms y, con ventanas abiertas y varios núcleos, `max(33 ms, 2 × coste)`.
+3. `fb_present` copia las zonas cambiadas, hasta 48, a la memoria de vídeo que dejó el firmware.
+
+Lo que ya está bien resuelto: el reposo del procesador (reloj sin tic, MWAIT, HWP), los atajos para no recomponer (545, 801, 803, 807, 808), los juegos a 60 atados al retrazado (743, 885, 904, 905), el puntero de rescate (816) y las herramientas de medida (`escritorio medir`, `rendimiento`, `megadrive medir`, `tools/perfil_reposo.py`, `make pixeles-check`).
+
+Lo que limita:
+
+- **Ritmo fijo.** El escritorio no pasa de 30 fotogramas por segundo fuera de sus rutas rápidas.
+- **Recomponer es repintar.** Una recomposición completa cuesta 13-20 ms (681) porque vuelve a pintar el contenido de las ventanas.
+- **Un hilo para todo.** Una ventana lenta frena a las demás.
+- **Casos especiales acumulados.** Navegador, juego, arrastre, barra, zona y transparencia tienen cada uno su ruta. El punto 169 de [PLAN_T480S.md](PLAN_T480S.md), ventanas por capas en caché, sigue pendiente y es la solución general.
+- **Retrazado solo para juegos**, y por sondeo.
+- **La CPU hace lo que el hardware haría solo**: puntero, escalas, conversión de color del vídeo, mezcla de transparencias.
+- **La gráfica no se gestiona.** No se sabe si su ahorro está activo.
+- **Sin interfaz de salida.** `fb.c` mezcla dibujo y salida con `#ifdef` por arquitectura.
+
+## Reglas para todas las fases
+
+1. **La CPU dibuja siempre.** El camino actual se conserva entero, es el que se usa por defecto y es al que se vuelve ante cualquier duda.
+2. **El hardware solo se usa en modelos probados.** El primero, la UHD 620 del T480s.
+3. **Cada capacidad tiene su interruptor** (`soma.<algo>=off`), y el modo seguro las apaga todas.
+4. **Una fase se acepta midiendo**, con el banco de la fase A: no puede empeorar CPU, vatios ni memoria.
+5. **La pantalla sale idéntica punto a punto** (`make pixeles-check`), salvo donde la fase diga que cambia algo visible.
+6. **Vuelta atrás sola.** Desde la fase E, un cambio en la forma de llegar a la pantalla se deshace si no se confirma en 15 segundos, y cada paso se apunta en disco antes de darlo.
+7. **Las dos arquitecturas compilan** y la Raspberry Pi 5 no pierde nada.
+8. **Código propio.** De fuera, solo piezas pequeñas con licencia compatible.
+
+Y dos condiciones del proyecto: los archivos de `protected.txt` no se tocan (por eso las órdenes nuevas cuelgan de `pantalla` y de `escritorio`, que están en `shell_apps.c`, y no hay una orden `gpu`), y el planificador es cooperativo (una interrupción solo avisa a un hilo que duerme).
+
+## Las fases
+
+| Fase | Qué hace | Se prueba en |
+|---|---|---|
+| A. Medir | Sonda de la gráfica y banco de escenas. No cambia el dibujo | Portátil |
+| B. Interfaz de pantalla | Separa dibujar de llegar a la pantalla: controladores que declaran lo que saben hacer | QEMU |
+| C. Escritorio por eventos | Dibuja solo lo que cambia, al ritmo del panel. Una superficie por ventana | QEMU, luego portátil |
+| D. Controladores de QEMU | Cambio de búfer (Bochs) y puntero por hardware (virtio-gpu), para probar la interfaz en la CI | QEMU |
+| E. Intel, solo pantalla | Retrazado por interrupción, puntero, cambio de búfer, escala de salida y ahorro | Portátil |
+| F. Planos | Vídeo y juegos en un plano que la gráfica escala y convierte sola | Portátil |
+| G. Motor 3D | Filtro CRT, Modelado 3D, componer, vídeo y WebGL, por pasos y solo si las medidas lo piden | Portátil |
+
+### A. Medir
+
+- **Sonda** (`pantalla grafica`, parche 1600): cómo deja el firmware la gráfica. Solo lectura.
+- **Banco**: unas escenas fijas (escritorio vacío, ventanas quietas, arrastrar, desplazar una web, vídeo, un juego, Modelado 3D) y, de cada una, fotogramas por segundo, tiempo por fotograma, reparto entre pintar, componer y volcar, despertares, vatios y memoria de dibujo.
+- El resultado del T480s se guarda en `docs/` y es la línea base.
+
+### B. Una sola interfaz de pantalla
+
+`fb.c` se parte en dibujo y salida. La salida es un controlador con capacidades: volcar zonas (la única obligatoria), puntero, cambio de búfer en el retrazado, aviso de retrazado, planos con escala, escala de salida, ahorro y componer superficies. El camino de hoy pasa, tal cual, a tres controladores: firmware (x86), Bochs (QEMU) y buzón del VideoCore (Raspberry). Sin efecto visible.
+
+### C. Escritorio por eventos y superficies
+
+1. Un solo reloj de fotogramas: se dibuja cuando hay algo cambiado y toca refresco. Sustituye al mínimo de 33 ms y a las esperas del bucle.
+2. Cambios declarados: quien cambia algo dice qué rectángulo toca.
+3. Una superficie por ventana visible, generalizando las copias de hoy con `fb_target_begin` (que hoy no se anida: se empieza por ahí). Mover, tapar o destapar una ventana es componer, no repintar.
+4. La transparencia se mezcla al componer.
+5. Todas las aplicaciones avisan de sus cambios.
+6. Las animaciones avanzan por tiempo, no por fotograma.
+7. Las rutas antiguas se retiran una a una.
+
+Memoria: solo las ventanas visibles guardan superficie, con un tope global. Se acepta cuando, en el T480s, con cinco ventanas abiertas, mover una va a 50 fotogramas por segundo o más (el criterio del punto 169).
+
+### D. Controladores de QEMU
+
+Bochs (`-vga std`): cambio de búfer con pantalla virtual del doble de alto. virtio-gpu en 2D: puntero por su cola, envío por zonas y cambio de la imagen de salida. Sirven para probar en la CI las capacidades que luego usa Intel.
+
+### E. Intel, solo pantalla
+
+Por orden de riesgo: retrazado por interrupción, puntero por hardware, cambio de búfer en el retrazado, escala de salida y ahorro. Lo que dice el manual de Intel de Kaby Lake: cada tubería tiene tres planos y un puntero, y el puntero comparte sitio con el plano superior; los registros de un plano surten efecto en el retrazado siguiente a escribir su superficie; los estados DC5 y DC6 necesitan un firmware binario.
+
+### F. Planos de hardware
+
+Juego y vídeo a pantalla completa en un plano, luego en ventana cuando nada la tapa. Límites: un solo plano de este tipo a la vez, dos escaladores en las tuberías A y B, y un filtro de escala fijo (el modo Nítida necesita que la CPU lleve antes la imagen a un múltiplo entero).
+
+### G. Motor 3D
+
+Por este orden, y parando cuando deje de compensar: base (un triángulo), filtro CRT, Modelado 3D, componer el escritorio, descodificar vídeo y WebGL. Programas de sombreado fijos y precompilados hasta WebGL, que necesita un generador de código de Intel a partir de lo que ya produce `src/user/gl/sl.c` y aislar la memoria de la gráfica por proceso.
+
+## Qué se espera ganar
+
+Son estimaciones; la fase A las confirma o las corrige.
+
+| Medida | Hoy | Objetivo | Fase |
+|---|---|---|---|
+| Ritmo del escritorio | 25-30 fps | 60 fps en casi todo | C |
+| Fotograma completo | 13-20 ms | 4-8 ms | C y E |
+| Puntero con el escritorio ocupado | Rescate a los 30 ms | A cada refresco, siempre | E |
+| Cortes en la imagen | Solo se evitan jugando | Ninguno | E |
+| Juego: trabajo por cuadro | 2-30 ms | 2-5 ms | F |
+| Vídeo 1080p: mostrarlo | Conversión, escala y copia por CPU | 8-12 ms menos por fotograma | F |
+| Consumo de la gráfica en reposo | Sin gestionar | De 0 a 1,5 W menos | E |
+| Memoria de dibujo a 1080p | 8,3 MB, más 16,6 MB con transparencia, más copias | Parecida, con tope | C |
+
+## Fuera del plan
+
+El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gráficas (la interfaz de la fase B las admite; cada una sería un controlador nuevo), varios monitores y la suspensión S3.
+
+## Estado
+
+| Paso | Parche | Estado |
+|---|---|---|
+| A. Sonda de la gráfica | [1600](PARCHE_1600_GPU_SONDA.md) | Hecho. Falta pasarla en el T480s |

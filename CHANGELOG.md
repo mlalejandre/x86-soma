@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1600_GPU_SONDA -->
+### La sonda de la gráfica (1600)
+
+- Orden nueva, `pantalla grafica`: deja escrito cómo ha dejado el firmware la gráfica Intel (planos, puntero, escaladores, memoria y ahorro de energía) sin escribir en ella. Es el primer paso del plan para que el escritorio vaya a 60 fotogramas por segundo: [docs/GRAFICA_PLAN.md](docs/GRAFICA_PLAN.md).
+
 <!-- SOMA_1346_CIERRE -->
 ### Punto de partida para seguir (1346)
 
