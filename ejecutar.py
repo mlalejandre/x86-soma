@@ -897,6 +897,16 @@ def t480s_copy(mnt: str) -> int:
             os.sync()
         except OSError as e:
             print(f"(aviso: no se pudo crear INFORME.TXT: {e})")
+    try:                                                              # SOMA_1608_INFORMES: los huecos de los demas informes
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+        import soma_disco
+        for nombre, datos in soma_disco.huecos_informes().items():
+            p = Path(mnt) / nombre
+            if not p.exists() or p.stat().st_size < len(datos):
+                p.write_bytes(datos)
+        os.sync()
+    except OSError as e:
+        print(f"(aviso: no se pudieron crear los huecos de los informes: {e})")
     # SOMA_241_VOZ: modelos de voz (whisper.cpp) que haya en la carpeta modelos/ del proyecto -> MODELOS/ del pendrive.
     # Dentro de SOMA, "voz instalar" los copia al almacen. Se baja con: https://huggingface.co/ggerganov/whisper.cpp (ggml-base-q5_1.bin)
     mods = sorted(Path(__file__).resolve().parent.glob("modelos/ggml-*.bin"))

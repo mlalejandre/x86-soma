@@ -3,6 +3,14 @@
  * puntero por el camino de siempre, como un raton USB. */
 int gui_banco_listo(void) { return gui_desktop_live ? 1 : 0; }
 int gui_banco_abiertas(void) { return her_num_windows; }
+/* SOMA_1608_INFORMES: las abiertas o apartadas que no son la Terminal: en el portatil la orden se escribe en ella, y no tiene nada sin guardar */
+int gui_banco_ajenas(void)
+{
+    int n = 0;
+    for (int i = 0; i < her_num_windows; ++i) n += her_windows[i].app != APP_TERMINAL_SHELL;
+    for (int i = 0; i < her_min_count; ++i) n += her_minimized[i].app != APP_TERMINAL_SHELL;
+    return n;
+}
 /* la ventana de delante: r = x, y, ancho, alto, maximizada. Devuelve 0 si no hay ninguna */
 int gui_banco_frente(int32_t r[5])
 {

@@ -28,6 +28,7 @@
 #include "cpupower.h"
 #include "acpi_sys.h"
 #include "usbdisk.h"
+#include "gpu_sonda.h"                                          /* SOMA_1608_INFORMES */
 #endif
 
 /* gui.c y gui_banco.c */
@@ -37,6 +38,9 @@ extern void gui_bc_memoria(size_t *usado, size_t *tope, uint32_t *sin_sitio);
 extern int  gui_banco_listo(void);
 extern int  gui_banco_abiertas(void);
 extern int  gui_banco_frente(int32_t r[5]);
+extern int  gui_banco_ajenas(void);                              /* SOMA_1608_INFORMES: ventanas que no son la Terminal */
+extern int  her_capa_on, hz_late_tr_on;                          /* los dos cambios que `escritorio banco compara` quita y pone (1606 y 1605) */
+extern void clip_toast_ms(const char *msg, uint32_t ms);
 extern void gui_banco_raton(int32_t x, int32_t y, int boton, int rueda);
 extern int  gui_banco_titulo_alto(void);
 
@@ -174,6 +178,11 @@ static void guarda(void)
 #ifdef __x86_64__
     const char *why = "";
     int usb = usbdisk_bootfile_write("BANCO.TXT", t, m, &why);
+    /* SOMA_1608_INFORMES: tambien en la unidad USUARIO, que se ve desde cualquier ordenador (y si la particion de arranque es de una
+     * version que no trae el archivo, es la unica copia del pendrive) */
+    int us = vfs_write("/usuario/BANCO.TXT", t, m);
+    if (us < 0) { vfs_create("/usuario/BANCO.TXT", ""); us = vfs_write("/usuario/BANCO.TXT", t, m); }
+    if (usb != 0 && us >= 0) { kprint("[BANCO] unidad SOMA: "); kprint(why); kprint("\n"); kfree(b); g_estado = "guardado en BANCO.TXT de la unidad USUARIO del pendrive"; return; }
     g_estado = usb == 0 ? (v >= 0 ? "guardado en BANCO.TXT del pendrive y en /banco.txt" : "guardado en BANCO.TXT del pendrive")
                         : v >= 0 ? "guardado solo en /banco.txt (no en el pendrive)" : "no se pudo guardar (esta en el registro)";
     if (usb != 0) { kprint("[BANCO] pendrive: "); kprint(why); kprint("\n"); }
@@ -183,13 +192,12 @@ static void guarda(void)
     kfree(b);
 }
 
-static void corre(void *arg)
+/* las siete escenas, una vez */
+static void pasada(void)
 {
-    (void)arg;
     struct fb_info fi; fb_get_info(&fi);
     const int opacidad0 = settings_opacity();
     int opacidad = opacidad0;
-    kprint(BQ_MARCA " el banco del escritorio (SOMA_1601_BANCO). No toques el raton ni el teclado hasta que acabe (minuto y medio).\n");
     num("[BANCO] pantalla ", fi.w, "x"); num("", fi.h, ", "); kprint(fi.driver ? fi.driver : "?"); num(", opacidad de las ventanas ", (uint32_t)opacidad0, " %\n");
     for (int k = 0; k < BQ_N; k++) {
         const struct bq_escena *e = &bq_escenas[k];
@@ -211,8 +219,36 @@ static void corre(void *arg)
     orden("cerrar todo");
     thread_sleep(1500);
     num("[BANCO] fin: ", (uint32_t)BQ_N, " escenas"); num(", quedan ", (uint32_t)gui_banco_abiertas(), " ventanas abiertas\n");
+}
+/* arg: 0 = una pasada; 1 = compara: una con los cambios del escritorio quitados y otra con ellos, y la sonda de la grafica */
+static void corre(void *arg)
+{
+    const int compara = arg != 0;
+    thread_sleep(1200);                                              /* que acabe la orden que lo ha pedido */
+    if (gui_banco_abiertas() > 0) { orden("cerrar todo"); thread_sleep(1500); }   /* solo puede ser la Terminal (gui_banco_ajenas) */
+    clip_toast_ms(compara ? "Midiendo el escritorio: unos cuatro minutos. No toques nada" : "Midiendo el escritorio: minuto y medio. No toques nada", 4000);
+    thread_sleep(5000);                                              /* y que el aviso se vaya antes de medir */
+    kprint(BQ_MARCA " el banco del escritorio (SOMA_1601_BANCO). No toques el raton ni el teclado hasta que acabe (minuto y medio).\n");
+    if (compara) {
+        const int capa0 = her_capa_on, tr0 = hz_late_tr_on;
+        kprint("[BANCO] compara: pasada 1 de 2, SIN los cambios del 1605 y el 1606\n");
+        her_capa_on = 0; hz_late_tr_on = 0; pasada();
+        her_capa_on = 1; hz_late_tr_on = 1;
+        kprint("[BANCO] compara: pasada 2 de 2, CON los cambios del 1605 y el 1606\n");
+        thread_sleep(3000); pasada();
+        her_capa_on = capa0; hz_late_tr_on = tr0;
+    } else pasada();
     guarda();
     kprint("[BANCO] informe "); kprint(g_estado); kprint("\n");
+#ifdef __x86_64__
+    if (compara) {                                                   /* la sonda, despues del informe: escribe en el mismo pendrive */
+        gpu_sonda_guarda_async();
+        for (int k = 0; k < 200 && gpu_sonda_ocupada(); k++) thread_sleep(100);
+        kprint("[BANCO] sonda de la grafica: "); kprint(gpu_sonda_estado()); kprint("\n");
+    }
+#endif
+    kprint("[BANCO] acabado\n");
+    clip_toast_ms("Medida acabada y guardada en el pendrive: BANCO.TXT. Ya puedes apagar", 120000);
     g_busy = 0;
 }
 
@@ -292,10 +328,11 @@ int banco_esc_orden(const char *args, char *out, uint32_t max)
     if (args && args[0] == 'e' && args[1] == 's') t = g_busy ? "escritorio banco: en marcha\n" : g_estado;   /* escritorio banco estado */
     else if (g_busy) t = "escritorio banco: ya esta en marcha; espera a que acabe\n";
     else if (!gui_banco_listo()) t = "escritorio banco: el escritorio no esta en marcha\n";
-    else if (gui_banco_abiertas() > 0) t = "escritorio banco: cierra antes las ventanas abiertas (el banco no las cierra por si tienen algo sin guardar) y vuelve a pedirlo\n";
+    else if (gui_banco_ajenas() > 0) t = "escritorio banco: cierra antes las ventanas abiertas (el banco no las cierra por si tienen algo sin guardar) y vuelve a pedirlo\n";
     else {
         g_busy = 1; g_estado = "en marcha";
-        if (thread_create("banco", corre, 0)) { r = 0; t = "escritorio banco: en marcha. Minuto y medio sin tocar el raton ni el teclado; al acabar dice donde ha guardado el informe\n"; }
+        const int compara = args && args[0] == 'c' && args[1] == 'o';  /* escritorio banco compara */
+        if (thread_create("banco", corre, compara ? (void *)&g_estado : (void *)0)) { r = 0; t = compara ? "escritorio banco compara: en marcha. Unos cuatro minutos sin tocar el raton ni el teclado; al acabar sale un aviso\n" : "escritorio banco: en marcha. Minuto y medio sin tocar el raton ni el teclado; al acabar dice donde ha guardado el informe\n"; }
         else { g_busy = 0; g_estado = "no se pudo lanzar"; t = "escritorio banco: no se pudo lanzar\n"; }
     }
     kprint(t); if (t[0] && t == g_estado) kprint("\n");

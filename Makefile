@@ -1463,6 +1463,7 @@ test:
 	@echo "[prueba] test_orbe_1605"; python3 tests/test_orbe_1605.py   # SOMA_1605_LATIDO_TRANSLUCIDO: con transparencia, el latido del orbe recompone su boton
 	@echo "[prueba] test_capa_1606"; python3 tests/test_capa_1606.py   # SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras
 	@echo "[prueba] test_ritmo_1607"; python3 tests/test_ritmo_1607.py   # SOMA_1607_RITMO: el ritmo del latido y la barra por franjas
+	@echo "[prueba] test_informes_1608"; python3 tests/test_informes_1608.py   # SOMA_1608_INFORMES: los informes tienen su hueco en la imagen del pendrive
 	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_emu_medida_759.c src/apps/emu_medida.c src/core/medidas.c -o build/tests/test_emu_medida_759 && ./build/tests/test_emu_medida_759   # SOMA_759_BANCO_SNES: megadrive medir
 	@echo "[prueba] test_emu_ritmo_795"; $(HOST_CC) $(TEST_CFLAGS) tests/test_emu_ritmo_795.c -o build/tests/test_emu_ritmo_795 && ./build/tests/test_emu_ritmo_795   # SOMA_795_RITMO: el ritmo con sonido
 	@echo "[prueba] test_esc_medida_800"; $(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST -Isrc/ui -Isrc/core tests/test_esc_medida_800.c src/ui/esc_medida.c src/core/medidas.c -o build/tests/test_esc_medida_800 && ./build/tests/test_esc_medida_800   # SOMA_800_ESCRITORIO_MEDIR: escritorio medir

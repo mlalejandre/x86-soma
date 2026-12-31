@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1608_INFORMES -->
+### Los informes llegan al pendrive, con una sola orden (1608)
+
+- Arreglado: `BANCO.TXT` y `GRAFICA.TXT` (1600 y 1601) no se habrían guardado en el pendrive, porque la imagen no traía su hueco. Ahora van en la imagen, con otra copia en la unidad USUARIO.
+- `escritorio banco compara`: mide el escritorio sin los cambios del 1605 y el 1606 y con ellos, lee la gráfica y lo guarda todo. Unos cuatro minutos.
+- El banco se puede pedir desde la Terminal del escritorio, y avisa en pantalla al empezar y al acabar.
+- Ver [docs/PARCHE_1608_INFORMES.md](docs/PARCHE_1608_INFORMES.md).
+
 <!-- SOMA_1607_RITMO -->
 ### El ritmo del escritorio y la barra por franjas (1607)
 

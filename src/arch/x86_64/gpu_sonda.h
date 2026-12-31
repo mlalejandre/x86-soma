@@ -30,6 +30,7 @@ uint32_t gpu_sonda_lee_texto(const struct gs_acceso *a, uint32_t off, uint32_t n
 uint32_t gpu_sonda_informe(char *o, uint32_t cap);            /* con los accesos de verdad; tarda ~1/4 s (mira si el contador de reposo avanza) */
 uint32_t gpu_sonda_lee(uint32_t off, uint32_t n, char *o, uint32_t cap);
 void gpu_sonda_guarda_async(void);                            /* genera el informe y lo guarda en GRAFICA.TXT del pendrive y /grafica.txt */
+int  gpu_sonda_ocupada(void);                                 /* SOMA_1608_INFORMES: 1 mientras se genera y se guarda */
 const char *gpu_sonda_estado(void);                           /* donde quedo guardado el ultimo */
 #endif
 #endif

@@ -1318,6 +1318,20 @@ def grabar(dev, efi, leeme=b"", informe_vacio=b"", modelos_equipo=(), formatear=
 GRUBENV_TAM = 4096                                           # SOMA_586_ACTUALIZA_SEGURA: SOMA lo reescribe en su sitio (>= 4096)
 
 
+# SOMA_1608_INFORMES: SOMA solo sabe reescribir en su sitio archivos que ya existan en la particion de arranque (no crea ninguno). Los
+# informes que guarda ahi, ademas de INFORME.TXT, van en la imagen como huecos vacios. Quien anada otro con usbdisk_bootfile_write lo
+# tiene que poner aqui: tests/test_informes_1608.py lo comprueba.
+INFORMES = {"BANCO.TXT": 128 * 1024, "GRAFICA.TXT": 64 * 1024}
+
+
+def huecos_informes():
+    r = {}
+    for nombre, tam in INFORMES.items():
+        t = ("SOMA - %s\r\n\r\nAun no se ha medido nada: lo rellena la orden 'escritorio banco compara' de SOMA.\r\n" % nombre).encode()
+        r[nombre] = t + b"\n" * (tam - len(t))
+    return r
+
+
 def grubenv(prueba):
     """el bloque de entorno de GRUB con soma_prueba (ver grub/grub-t480s.cfg)"""
     b = b"# GRUB Environment Block\n" + b"soma_prueba=%d\n" % prueba
@@ -1327,6 +1341,7 @@ def grubenv(prueba):
 def _sistema(dev, p, efi, leeme, informe, anterior=None, prueba=0):
     archivos = {"EFI/BOOT/BOOTX64.EFI": efi, "LEEME.TXT": leeme, "INFORME.TXT": informe,
                 "EFI/SOMA/GRUBENV": grubenv(prueba)}                  # SOMA_586_ACTUALIZA_SEGURA
+    archivos.update(huecos_informes())                                  # SOMA_1608_INFORMES
     if anterior:
         archivos["EFI/SOMA/ANTERIOR.EFI"] = anterior
     archivos.update(SISTEMA_EXTRA)                                      # SOMA_410_IA_EQUIPO

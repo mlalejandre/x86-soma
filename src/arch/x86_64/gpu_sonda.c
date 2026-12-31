@@ -417,13 +417,17 @@ static void guarda(void *arg)
     int usb = usbdisk_bootfile_write("GRAFICA.TXT", buf, n, &why);
     int v = vfs_write("/grafica.txt", buf, n);
     if (v < 0) { vfs_create("/grafica.txt", ""); v = vfs_write("/grafica.txt", buf, n); }
-    g_estado = usb == 0 ? (v >= 0 ? "en GRAFICA.TXT del pendrive y /grafica.txt" : "en GRAFICA.TXT del pendrive")
+    int us = vfs_write("/usuario/GRAFICA.TXT", buf, n);              /* SOMA_1608_INFORMES: y en la unidad USUARIO, como el banco */
+    if (us < 0) { vfs_create("/usuario/GRAFICA.TXT", ""); us = vfs_write("/usuario/GRAFICA.TXT", buf, n); }
+    if (usb != 0 && us >= 0) g_estado = "en GRAFICA.TXT de la unidad USUARIO del pendrive";
+    else g_estado = usb == 0 ? (v >= 0 ? "en GRAFICA.TXT del pendrive y /grafica.txt" : "en GRAFICA.TXT del pendrive")
                         : v >= 0 ? "solo en /grafica.txt (no en el pendrive)" : "no se pudo guardar";
     if (usb != 0) { kprint("[GRAFICA] pendrive: "); kprint(why); kprint("\n"); }
     kprint("[GRAFICA] sonda guardada: "); kprint(g_estado); kprint("\n");
     kfree(buf);
     g_busy = 0;
 }
+int gpu_sonda_ocupada(void) { return g_busy; }
 void gpu_sonda_guarda_async(void)
 {
     if (g_busy) return;
