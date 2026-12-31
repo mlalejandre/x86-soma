@@ -26,6 +26,26 @@ Lo que se saca de ahí:
 - Lo más caro que queda es **mover el puntero sobre ventanas translúcidas**: entre 9 y 11 W y del 39 al 50 % del núcleo 0 en la escena 7. Con más fotogramas pintados en la segunda pasada (431 contra 224), las dos no se pueden comparar.
 - El ritmo de la batería no cambia de una escena a otra. Es una media lenta y no sirve para comparar.
 
+## El escritorio, segunda medida
+
+El 31 de diciembre de 2026 por la noche, con los 1609 a 1612, sin cable de red y con el puntero al 240 %. Ya valen las escenas de arrastre.
+
+| Escena | Núcleo 0 trabajando | Consumo del procesador | Del ratón a la pantalla |
+|---|---|---|---|
+| Escritorio vacío | 1,6 % | 3,4 W | |
+| Una ventana quieta | 3,3 % | 3,5 W | |
+| Cinco ventanas quietas | 3,8 % | 3,6 W | |
+| Puntero sobre la ventana de delante | 22,8 % | 6,1 W | Menos de 1 ms |
+| Arrastrar una ventana | 20,6 % | 5,8 W | 13 ms |
+| Cinco ventanas translúcidas quietas | 6,2 % | 4,0 W | |
+| Arrastrar con transparencia | 27,3 % | 7,6 W | 10 ms |
+
+Aquí el trabajo del núcleo 0 es el de todo el sistema, medido por el procesador. En la tabla de arriba era el del escritorio, que al arrastrar cuenta también el tiempo que pasa dormido esperando al panel (68 % en vez de 21).
+
+- **El [1609](PARCHE_1609_SIN_CABLE.md) funciona**: con cinco ventanas quietas y la red sin cable, ningún fotograma de más de 50 ms. Antes, 6 en una pasada y 17 en la otra.
+- El autor nota mejor el arrastre con `escritorio liso on` ([1610](PARCHE_1610_ARRASTRE_LISO.md)). A cambio se espera al panel, y de ahí los 13 ms. Con el cambio de búfer de la Intel no hace falta esperar.
+- Archivos se pintó 822 veces en seis segundos de puntero: ver el [1613](PARCHE_1613_RATON_QUIETO.md).
+
 ## La gráfica
 
 Intel UHD 620 (`0x5917`, revisión 07), generación 9. Panel eDP de 1920x1080 a 59,98 Hz en la tubería A.

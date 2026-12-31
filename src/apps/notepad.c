@@ -1,4 +1,5 @@
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "notepad.h"
 #include "fb.h"
@@ -1516,9 +1517,9 @@ int notepad_handle_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t 
 
 /* SOMA_PARCHE_028_UI: movimiento, arrastre, rueda y boton derecho. Lo llama la GUI con cada evento del raton y con
  * las coordenadas reales del puntero. Devuelve 1 si hay que repintar la ventana. */
-int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h,
-                  int wheel, int left_held, int right_click) {
-    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+static int notepad_mouse_de(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h,
+                  int wheel, int left_held, int right_click)
+{
     struct np_geo g;
     np_geo_of(&g, win_x, win_y, win_w, win_h);
     np_layout(g.cols);
@@ -1571,6 +1572,12 @@ int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
     int hb = (inside && !left_held) ? np_btn_hit(&g, mx, my) : -1;
     if (hb != np_hover_btn) { np_hover_btn = hb; redraw = 1; }
     return redraw;
+}
+int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int left_held, int right_click)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = notepad_mouse_de(mx, my, win_x, win_y, win_w, win_h, wheel, left_held, right_click);
+    if (raton_cambia(r, left_held, wheel || right_click, &antes)) ++np_ver; /* SOMA_550_NOTAS_QUIETAS */
+    return r;
 }
 
 /* Esc: cierra el menu o el dialogo abiertos. Devuelve 1 si lo ha usado (la GUI no debe salir entonces). */

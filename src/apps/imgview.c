@@ -3,6 +3,7 @@
  * 16 KiB), por ejemplo los descargados con 'descargar' o guardados desde el navegador. Galeria de la carpeta con
  * miniaturas, zoom con la rueda hacia el puntero, arrastre, ajustar / 1:1, giro, fondo de cuadros para la transparencia, copiar y pegar. */
 #include "imgview.h"
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "image.h"
 #include "fb.h"
@@ -490,9 +491,8 @@ int imgview_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     if (in_r(mx, my, L.vx, L.vy, L.vw, L.vh) && g_px) { g_drag = 1; g_dx = mx; g_dy = my; g_dox = g_ox; g_doy = g_oy; }
     return 0;
 }
-int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
+static int imgview_mouse_de(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
 {
-    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     struct lay L; lay_of(&L, win_x, win_y, win_w, win_h);
     int r = 0;
     if (g_drag) {
@@ -503,6 +503,12 @@ int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
         if (g_strip && g_ng > 1 && in_r(mx, my, L.x, L.sy, L.w, STRIP_H)) { g_strip_scroll -= rueda_filas(wheel, 2); if (g_strip_scroll < 0) g_strip_scroll = 0; g_gi = g_gi; return 1; }
         if (g_px && rueda_pasos(wheel) && in_r(mx, my, L.vx, L.vy, L.vw, L.vh)) { zoom_step(wheel > 0 ? 1 : -1, mx - (L.vx + L.vw / 2), my - (L.vy + L.vh / 2)); r = 1; }
     }
+    return r;
+}
+int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = imgview_mouse_de(mx, my, win_x, win_y, win_w, win_h, wheel, held);
+    if (raton_cambia(r, held, wheel, &antes)) ++iv_ver; /* SOMA_548_IMAGENES_QUIETAS */
     return r;
 }
 void imgview_handle_key(char ch)

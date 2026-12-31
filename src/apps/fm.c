@@ -7,6 +7,7 @@
  *    vista previa (texto, BMP, WAV, AVI), apertura segun el tipo y portapapeles (SOMA_PARCHE_PORTAPAPELES, incluido aqui).
  */
 #include "fm.h"
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "llavero.h"          /* SOMA_585_CAJA_FUERTE */
 #include "fb.h"
@@ -2880,8 +2881,8 @@ static void fm_banda_mueve(const struct fl *L, int32_t mx, int32_t my) {
     if (ultimo >= 0) selected_idx = ultimo;                      /* el foco, sin vista previa hasta soltar (leerla cuesta) */
 }
 
-int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int left_held, int right_click) {
-    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
+static int fm_mouse_de(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int left_held, int right_click)
+{
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
     fm_clamp_scroll(&L);
     int redraw = 0, press = left_held && !fm_prev_left;
@@ -2958,6 +2959,12 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
     int hs = inside && !left_held ? side_hit(&L, mx, my) : -1;
     if (hs != fm_hover_side) { fm_hover_side = hs; redraw = 1; }
     return redraw;
+}
+int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int left_held, int right_click)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = fm_mouse_de(mx, my, win_x, win_y, win_w, win_h, wheel, left_held, right_click);
+    if (raton_cambia(r, left_held, wheel || right_click, &antes)) ++fm_ver; /* SOMA_551_ARCHIVOS_QUIETOS */
+    return r;
 }
 
 /* Esc: cierra el menu, el dialogo o la busqueda. 1 = tecla usada (la GUI no debe salir). */

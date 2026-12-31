@@ -3,6 +3,7 @@
  * selector de archivos PDF. La pagina se dibuja una vez en un bufer propio (texto con DejaVu en su sitio exacto, trayectos con
  * antialias, imagenes) y luego solo se copia: desplazarse es inmediato. */
 #include "pdfview.h"
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "pdf.h"
 #include "fb.h"
@@ -639,9 +640,8 @@ int pdfview_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_
     if (in_r(mx, my, L.vx, L.vy, L.vw, L.vh) && g_pdf) { g_drag = 1; g_drag_y = my; g_drag_s = g_scroll; }
     return 0;
 }
-int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
+static int pdfview_mouse_de(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
 {
-    ++pv_ver;                                                     /* SOMA_549_PDF_QUIETO */
     struct lay L; lay_of(&L, x, y, w, h);
     int r = 0;
     if (g_drag) {
@@ -661,6 +661,12 @@ int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         g_scroll = ns < 0 ? 0 : ns > maxs ? maxs : ns; r = 1;
     }
     (void)mx;
+    return r;
+}
+int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = pdfview_mouse_de(mx, my, x, y, w, h, wheel, held);
+    if (raton_cambia(r, held, wheel, &antes)) ++pv_ver; /* SOMA_549_PDF_QUIETO */
     return r;
 }
 void pdfview_handle_key(char ch)

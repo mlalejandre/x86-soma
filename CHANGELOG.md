@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1613_RATON_QUIETO -->
+### Pasear el puntero no repinta la ventana (1613)
+
+- Ocho aplicaciones (Archivos, Bloc de notas, Imágenes, PDF, Ajustes, Programar, Maquetador y YouTube) ya no se repintan con cada movimiento del ratón si no cambia nada. En QEMU, paseando el puntero por Archivos, del 12,6 al 6,0 % de un núcleo.
+- `escritorio banco` lee siempre la gráfica, también sin `compara`.
+- Ver [docs/PARCHE_1613_RATON_QUIETO.md](docs/PARCHE_1613_RATON_QUIETO.md).
+
 <!-- SOMA_1612_RUEDA_CHARLA -->
 ### La prueba de la rueda conoce la charla de Neo Geo (1612)
 

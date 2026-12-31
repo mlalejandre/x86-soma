@@ -6,6 +6,7 @@
  * Copia de seguridad previa y rollback automatico si el resultado final no compila.
  */
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "lang.h"
 #include "coder_app.h"
@@ -2323,9 +2324,8 @@ int coder_app_clip_op(int op)
     if (ide_focus == 1) { tf_clip(&tf_ia, op); ide_ia_len = (int)cdr_len(ide_ia); return 1; }
     return ce_clip_op(op);
 }
-int coder_app_mouse(int32_t mx, int32_t my, int wheel, int held)
+static int coder_app_mouse_de(int32_t mx, int32_t my, int wheel, int held)
 {
-    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     ui_tf_init();
     if (cdr_tab_cur == CDR_TAB_EDITOR) {
         if (wheel && ide_out_h && mx >= ide_out_x && mx < ide_out_x + ide_out_w && my >= ide_out_y && my < ide_out_y + ide_out_h) {
@@ -2359,6 +2359,12 @@ int coder_app_mouse(int32_t mx, int32_t my, int wheel, int held)
         if (cdr_tab_cur == CDR_TAB_LOG) { ui_log_scroll -= rueda_filas(wheel, 3); /* SOMA_928 */ if (ui_log_scroll < 0) ui_log_scroll = 0; r = 1; }
         if (cdr_tab_cur == CDR_TAB_NEW && tf_hit(&tf_cprompt, mx, my)) { tf_cprompt.scroll -= rueda_filas(wheel, 1); /* SOMA_928 */ if (tf_cprompt.scroll < 0) tf_cprompt.scroll = 0; r = 1; }
     }
+    return r;
+}
+int coder_app_mouse(int32_t mx, int32_t my, int wheel, int held)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = coder_app_mouse_de(mx, my, wheel, held);
+    if (raton_cambia(r, held, wheel, &antes)) ++cd_ver; /* SOMA_558_PROGRAMAR_QUIETO */
     return r;
 }
 

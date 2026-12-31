@@ -10,6 +10,7 @@
  *   - hilo mediad (media.c): decodifica y sincroniza; aqui solo se le pide el ultimo fotograma (media_frame).
  * Saltar es pedir el video otra vez desde otro segundo: el servicio lo vuelve a emitir desde ahi. */
 #include "youtube.h"
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "yt_proto.h"
 #include "fb.h"
@@ -1499,9 +1500,8 @@ int youtube_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint3
     return 0;
 }
 
-int youtube_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held_btn)
+static int youtube_mouse_de(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held_btn)
 {
-    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     struct ylay L; make_layout(wx, wy, ww, wh, &L);
     int rd = 0;
     /* SOMA_286_YOUTUBE: barras que se arrastran, resaltado de barras y de los minutos de la pestana IA */
@@ -1528,6 +1528,12 @@ int youtube_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     int h = my >= L.y + BAR_H ? item_at(&L, mx, my) : -1;
     if (h != hover) { hover = h; rd = 1; }
     return rd;
+}
+int youtube_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held_btn)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = youtube_mouse_de(mx, my, wx, wy, ww, wh, wheel, held_btn);
+    if (raton_cambia(r, held_btn, wheel, &antes)) ++yt_ver; /* SOMA_556_YOUTUBE_QUIETO */
+    return r;
 }
 
 void youtube_close(void)

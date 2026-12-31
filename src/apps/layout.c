@@ -15,6 +15,7 @@
  *  - Abajo: el subagente "maquetador" escribe documentos LaTeX a partir de una peticion (y se guardan en /workspace/documento.tex).
  *  - Compatibilidad: los documentos #SOMA-LAYOUT v1 de antes se convierten a LaTeX al cargarlos. */
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "layout.h"
 #include "fb.h"
@@ -714,9 +715,8 @@ int layout_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
     }
     return 0;
 }
-int layout_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
+static int layout_mouse_de(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
 {
-    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     struct ll L; lay(&L, win_x, win_y, win_w, win_h);
     int old = ly_scroll, ms = max_scroll(&L, content_height(&L)), redraw = 0;
     int inside = mx >= L.x && mx < L.x + L.w && my >= L.y && my < L.y + L.h;
@@ -732,6 +732,12 @@ int layout_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_
     if (ly_focus == F_PATH && tf_drag(&ly_ptf, mx, my, held)) redraw = 1;      /* arrastrar selecciona */
     if (ly_focus == F_PROMPT && tf_drag(&ly_tf, mx, my, held)) redraw = 1;
     return redraw || ly_scroll != old || ly_drag_sb;
+}
+int layout_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = layout_mouse_de(mx, my, win_x, win_y, win_w, win_h, wheel, held);
+    if (raton_cambia(r, held, wheel, &antes)) ++ly_ver; /* SOMA_553_MAQUETADOR_QUIETO */
+    return r;
 }
 int layout_escape(void)
 {

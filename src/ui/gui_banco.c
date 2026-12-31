@@ -22,7 +22,8 @@ int gui_banco_frente(int32_t r[5])
 /* lleva el puntero a (x, y) con el boton izquierdo pulsado o suelto y gira la rueda */
 void gui_banco_raton(int32_t x, int32_t y, int boton, int rueda)
 {
-    int32_t dx = x - g_mouse_x_s, dy = y - g_mouse_y_s;
+    int32_t ax, ay; mouse_sombra(&ax, &ay);                 /* SOMA_1613: desde donde QUEDARA el puntero con lo que el escritorio aun no ha leido: si da una vuelta larga, no se pasa de largo */
+    int32_t dx = x - ax, dy = y - ay;
     mouse_inject_puntos(dx, -dy, boton ? 1u : 0u, rueda);   /* SOMA_1611: puntos de pantalla, sin la velocidad de Ajustes */
 }
 int gui_banco_titulo_alto(void) { return HER_TITLE_H; }

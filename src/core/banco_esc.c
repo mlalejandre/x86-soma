@@ -243,7 +243,7 @@ static void corre(void *arg)
     guarda();
     kprint("[BANCO] informe "); kprint(g_estado); kprint("\n");
 #ifdef __x86_64__
-    if (compara) {                                                   /* la sonda, despues del informe: escribe en el mismo pendrive */
+    {                                                                /* la sonda, despues del informe: escribe en el mismo pendrive (SOMA_1613: tambien con una sola pasada) */
         gpu_sonda_guarda_async();
         for (int k = 0; k < 200 && gpu_sonda_ocupada(); k++) thread_sleep(100);
         kprint("[BANCO] sonda de la grafica: "); kprint(gpu_sonda_estado()); kprint("\n");

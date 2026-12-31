@@ -2,6 +2,7 @@
  * de dejar opaca la activa). SOMA_184: pagina Fuentes: fuente del escritorio, de la interfaz y los documentos (90-120 %) y del editor de
  * texto, elegidas del catalogo general (las mismas fuentes que usa el navegador). Los cambios se aplican al momento y se guardan. */
 #include "settings.h"
+#include "raton_quieto.h"
 #include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "agenda.h"                    /* SOMA_272_AGENDA */
 #include "agenda_gui.h"
@@ -2482,9 +2483,8 @@ int settings_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32
     if (click_reset(&L, mx, my, L.reset_y)) return 1;
     return 0;
 }
-int settings_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int held)
+static int settings_mouse_de(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int held)
 {
-    st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     int pg = sc_page();
     if (g_sdrag) {                                                      /* SOMA_227_IMAGEN: arrastre de la barra */
         if (!held) { g_sdrag = 0; return 1; }
@@ -2503,6 +2503,12 @@ int settings_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
     if (!held) { g_drag = 0; save(); return 1; }
     struct sl L; lay(&L, x, (uint32_t)((int)y - g_sc[0]), w, h);
     return set_opacity_from(&L, mx);
+}
+int settings_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int held)
+{   /* SOMA_1613_RATON_QUIETO: un paseo del puntero que no cambia nada no sube la version */
+    static int antes; const int r = settings_mouse_de(mx, my, x, y, w, h, held);
+    if (raton_cambia(r, held, 0, &antes)) ++st_ver; /* SOMA_559_AJUSTES_QUIETOS */
+    return r;
 }
 int settings_wheel(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel)   /* SOMA_227_IMAGEN */
 {

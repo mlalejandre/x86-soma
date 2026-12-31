@@ -128,3 +128,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | Del primer informe del T480s: la red sin cable paraba el escritorio | [1609](PARCHE_1609_SIN_CABLE.md) | Hecho, con pruebas en el PC. Falta verlo en el T480s |
 | C. Arrastrar sin escalones, hasta que llegue el cambio de búfer de la Intel | [1610](PARCHE_1610_ARRASTRE_LISO.md) | Hecho y probado con un barrido simulado. Falta verlo en el T480s |
 | A. El banco y la sonda, corregidos; las medidas del T480s | [1611](PARCHE_1611_BANCO_PORTATIL.md) | Hecho y probado en QEMU. Hay que repetir en el T480s las escenas de arrastre |
+| C. Las aplicaciones avisan solo de los cambios de verdad: el ratón | [1613](PARCHE_1613_RATON_QUIETO.md) | Hecho y probado en QEMU. Falta la Terminal |
