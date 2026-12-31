@@ -485,6 +485,9 @@ static int e_send(const void *frame, uint16_t len)
         int atasco = tx_atascada();
         if (atasco) { rescata(); if (fase_rescate < 2 || !sin_salida_dicho) continue; }
         if ((tx_next + 1) % NTX != tx_sucio) break;                         /* queda un hueco (uno siempre libre: TDT nunca alcanza a TDH) */
+        /* SOMA_1609_SIN_CABLE: llena y sin enlace no se va a vaciar: esperar aqui era dar vueltas 50 ms sin soltar el procesador en cada
+         * trama (en el T480s sin cable, el escritorio y los juegos parados 50-60 ms varias veces por segundo mientras algo pedia red) */
+        if (!(rd(R_STATUS) & 2u)) { st_txerr++; __sync_lock_release(&tx_lock); return -1; }
         if (timer_get_uptime_ms() > t) { st_txerr++; __sync_lock_release(&tx_lock); return -1; }
         __asm__ volatile ("pause");
     }

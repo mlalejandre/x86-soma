@@ -932,6 +932,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Arrastrar es componer**: al mover una ventana, lo de detrás se pinta una vez y se guarda, en vez de repintar el escritorio en cada movimiento ([1606](docs/PARCHE_1606_CAPA_ARRASTRE.md)). <!-- SOMA_1606_CAPA_ARRASTRE -->
 - **La barra, por franjas**: resaltar un icono, enseñar un rótulo o esconder una solapa recompone solo la barra, también con ventanas translúcidas ([1607](docs/PARCHE_1607_RITMO.md)). <!-- SOMA_1607_RITMO -->
 - **Medir en el equipo de verdad, con una orden**: `escritorio banco compara` mide el escritorio antes y después, lee la gráfica y deja los informes en el pendrive ([1608](docs/PARCHE_1608_INFORMES.md)). <!-- SOMA_1608_INFORMES -->
+- **Sin cable de red no hay tirones**: enviar por una tarjeta sin enlace ya no para el sistema ([1609](docs/PARCHE_1609_SIN_CABLE.md)). <!-- SOMA_1609_SIN_CABLE -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

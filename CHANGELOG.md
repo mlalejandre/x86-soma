@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1609_SIN_CABLE -->
+### Sin cable de red, el sistema ya no se para a ratos (1609)
+
+- Arreglado: sin cable y con la cola de la tarjeta llena, cada intento de enviar paraba el núcleo 0 hasta 50 ms. En el T480s se veía como fotogramas de unos 60 ms con el escritorio quieto.
+- Ahora ese envío falla en el acto. Con cable, todo igual.
+- Ver [docs/PARCHE_1609_SIN_CABLE.md](docs/PARCHE_1609_SIN_CABLE.md).
+
 <!-- SOMA_1608_INFORMES -->
 ### Los informes llegan al pendrive, con una sola orden (1608)
 

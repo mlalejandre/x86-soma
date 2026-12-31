@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1121 documentos.
+1122 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1609 | [sin cable de red, el sistema ya no se para a ratos](PARCHE_1609_SIN_CABLE.md) |
 | 1608 | [los informes llegan al pendrive, con una sola orden](PARCHE_1608_INFORMES.md) |
 | 1607 | [el ritmo del escritorio y la barra por franjas](PARCHE_1607_RITMO.md) |
 | 1606 | [arrastrar una ventana no repinta lo de detrás](PARCHE_1606_CAPA_ARRASTRE.md) |

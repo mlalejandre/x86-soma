@@ -125,3 +125,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | C. Arrastrar y estirar: lo de detrás, guardado | [1606](PARCHE_1606_CAPA_ARRASTRE.md) | Hecho y probado en QEMU |
 | C. Ritmo del latido y barra por franjas | [1607](PARCHE_1607_RITMO.md) | Hecho y probado en QEMU |
 | A. Los informes llegan al pendrive; `escritorio banco compara` | [1608](PARCHE_1608_INFORMES.md) | Hecho y probado en QEMU desde un pendrive. Falta pasarlo en el T480s |
+| Del primer informe del T480s: la red sin cable paraba el escritorio | [1609](PARCHE_1609_SIN_CABLE.md) | Hecho, con pruebas en el PC. Falta verlo en el T480s |
