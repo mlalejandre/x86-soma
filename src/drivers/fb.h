@@ -47,7 +47,14 @@ void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_present(void);
 
 /* SOMA_PARCHE_012_RENDER */
-void fb_clear_changed(uint32_t color);               /* borra solo lo dibujado desde el ultimo borrado */
+void fb_clear_changed(uint32_t color);
+/* SOMA_1606_CAPA_ARRASTRE: guardar el bufer de dibujo y volver a el reponiendo solo lo dibujado desde entonces (1 = hecho) */
+int  fb_capa_guarda(void);
+int  fb_capa_repone(void);
+void fb_capa_suelta(void);
+int  fb_capa_aparta(void);                          /* solo para comprobarla: aparta el bufer y su cuenta, y vuelve a ellos */
+void fb_capa_vuelve(void);
+size_t fb_capa_bytes(void);               /* borra solo lo dibujado desde el ultimo borrado */
 void fb_fondo_pon(const uint32_t *px, uint32_t w, uint32_t h);   /* SOMA_501_FONDO: imagen de fondo del escritorio (0 = color) */
 void fb_fondo_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color);   /* SOMA_921_BARRA_FLOTANTE: el fondo del escritorio en un rectangulo */
 void fb_clear_fondo(uint32_t color);                 /* SOMA_501_FONDO: como fb_clear, con la imagen de fondo si la hay */

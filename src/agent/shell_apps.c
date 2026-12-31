@@ -641,6 +641,23 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
               if (w) { kprint("dentro de la ventana #"); kprint_dec(w); kprint("\n"); } else kprint("fuera del cuerpo de las ventanas (cuenta el punto exacto)\n"); }
             kprint("  no estaba al dia por:"); for (int i = 0; i < 7; i++) if (hz_lq_fallo[i]) { kprint(" "); kprint(n[i]); kprint(" "); kprint_dec(hz_lq_fallo[i]); kprint(";"); } kprint("\n"); } }
     }
+    else if (args && args[0] == 'c' && args[1] == 'a' && args[2] == 'p' && args[3] == 'a') {   /* SOMA_1606_CAPA_ARRASTRE: escritorio capa [on|off|comprueba [off]|reinicia] */
+        extern int her_capa_on, her_capa_comprueba; extern uint32_t her_capa_stat[8]; extern int32_t her_capa_dmal[8]; extern size_t gui_capa_memoria(void);
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') her_capa_on = 0; else if (q[0] == 'o' && q[1] == 'n') her_capa_on = 1;
+        else if (q[0] == 'c') { const char *v = q; while (*v && *v != ' ') v++; while (*v == ' ') v++; her_capa_comprueba = !(v[0] == 'o' && v[1] == 'f'); }
+        else if (q[0] == 'r') for (int i = 0; i < 8; i++) her_capa_stat[i] = 0;
+        kprint(her_capa_on ? "escritorio: al arrastrar una ventana, lo de detras se pinta una vez y se guarda\n" : "escritorio: al arrastrar una ventana se repinta todo en cada movimiento\n");
+        kprint("  fotogramas con lo de detras guardado: "); kprint_dec(her_capa_stat[0]); kprint("; veces que se ha pintado: "); kprint_dec(her_capa_stat[1]);
+        kprint("; interiores reutilizados: "); kprint_dec(her_capa_stat[2]); kprint("; sin memoria: "); kprint_dec(her_capa_stat[7]);
+        kprint("; memoria cogida ahora: "); kprint_dec((uint32_t)(gui_capa_memoria() >> 10)); kprint(" KiB\n");
+        if (her_capa_stat[3] || her_capa_stat[6]) {
+            kprint("  comprobados contra pintarlo todo: "); kprint_dec(her_capa_stat[3]); kprint(", distintos "); kprint_dec(her_capa_stat[4]); kprint(" ("); kprint_dec(her_capa_stat[5]); kprint(" puntos), sin comparar "); kprint_dec(her_capa_stat[6]);
+            if (her_capa_stat[4]) { kprint("; el primero en x="); kprint_dec((uint32_t)her_capa_dmal[0]); kprint(" y="); kprint_dec((uint32_t)her_capa_dmal[1]); kprint(" "); kprint_dec((uint32_t)her_capa_dmal[2]); kprint("x"); kprint_dec((uint32_t)her_capa_dmal[3]);
+                                    kprint(", con la ventana en x="); kprint_dec((uint32_t)her_capa_dmal[4]); kprint(" y="); kprint_dec((uint32_t)her_capa_dmal[5]); kprint(" "); kprint_dec((uint32_t)her_capa_dmal[6]); kprint("x"); kprint_dec((uint32_t)her_capa_dmal[7]); }
+            kprint("\n");
+        }
+    }
     else if (args && args[0] == 'z' && args[1] == 'o') {     /* SOMA_807_RECOMPONER_ZONA: escritorio zona [on|off|comprueba|reinicia] */
         extern int her_zona_activo, her_zona_comprueba; extern uint32_t her_zona_stat[8];
         extern int hz_late_tr_on; extern uint32_t hz_late_stat[5];   /* SOMA_1605_LATIDO_TRANSLUCIDO */

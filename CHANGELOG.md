@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1606_CAPA_ARRASTRE -->
+### Arrastrar una ventana no repinta lo de detrás (1606)
+
+- Al arrastrar o estirar una ventana, el fondo y las demás ventanas se pintan una vez y se guardan; cada movimiento repone solo lo necesario. El interior de la ventana arrastrada también se reutiliza, y al soltar se pinta de verdad.
+- En QEMU, con cinco ventanas, recomponer al arrastrar pasa de 10 a 4 ms, y con transparencia de 22 a 5 ms. La pantalla es la misma punto a punto.
+- Cuesta un búfer de pantalla (8,1 MiB a 1080p) mientras dura el arrastre.
+- `escritorio capa on|off|comprueba`; para las pruebas, `escritorio banco estira W H` y `escritorio banco clic X Y`.
+- Ver [docs/PARCHE_1606_CAPA_ARRASTRE.md](docs/PARCHE_1606_CAPA_ARRASTRE.md).
+
 <!-- SOMA_1605_LATIDO_TRANSLUCIDO -->
 ### Con ventanas translúcidas, el escritorio quieto deja de trabajar (1605)
 

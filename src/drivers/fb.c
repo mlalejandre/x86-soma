@@ -334,6 +334,7 @@ static inline int clip_rect(int32_t *x, int32_t *y, int32_t *w, int32_t *h)
 static struct fb_dirty_rect drawn_rects[FB_MAX_DIRTY_RECTS];
 static int drawn_count = 0;
 static int drawn_valid = 0;          /* 1 = el backbuffer es drawn_bg salvo lo listado en drawn_rects */
+static uint32_t *capa_px, capa_w, capa_h; static int capa_base;   /* SOMA_1606_CAPA_ARRASTRE: fb_capa_guarda, mas abajo */
 static uint32_t drawn_bg = 0;
 
 static void rect_add(struct fb_dirty_rect *list, int *count, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
@@ -2075,6 +2076,7 @@ void fb_clear(uint32_t color) { fb_clear_c(tema_c(color, 0)); }   /* SOMA_502_TE
 static void fb_clear_c(uint32_t color)
 {
     if (!fb_active) return;
+    capa_base = 0;                                                    /* SOMA_1606 */
     if (fb_clear_zona(color, 0)) return;                              /* SOMA_807 */
     fb_cguard_drop();                /* SOMA_PARCHE_028_UI: el fondo guardado ya no vale */
     uint32_t *target = fb_target();
@@ -2138,6 +2140,7 @@ void fb_clear_fondo(uint32_t color)
 {
     if (!fb_active) return;
     if (!fb_fondo_vale()) { fb_clear(color); return; }
+    capa_base = 0;                                                    /* SOMA_1606 */
     if (fb_clear_zona(color, 1)) return;                              /* SOMA_807 */
     fb_cguard_drop();
     uint32_t *target = fb_target();
@@ -2150,6 +2153,7 @@ void fb_clear_changed_fondo(uint32_t color)
 {
     if (!fb_active) return;
     if (!fb_fondo_vale()) { fb_clear_changed(color); return; }
+    capa_base = 0;                                                    /* SOMA_1606 */
     if (fb_clear_zona(color, 1)) return;                              /* SOMA_807 */
     if (!drawn_valid || drawn_bg != FB_BG_IMAGEN) { fb_clear_fondo(color); return; }
     fb_cguard_drop();
@@ -2175,6 +2179,7 @@ void fb_clear_changed(uint32_t color)
 {
     if (!fb_active) return;
     color = tema_c(color, 0);                                            /* SOMA_502_TEMA */
+    capa_base = 0;                                                    /* SOMA_1606 */
     if (fb_clear_zona(color, 0)) return;                              /* SOMA_807 */
     if (!drawn_valid || color != drawn_bg) { fb_clear_c(color); return; }
     fb_cguard_drop();
@@ -2193,6 +2198,63 @@ void fb_clear_changed(uint32_t color)
         rect_add(dirty_rects, &dirty_count, snap[i].x0, snap[i].y0, snap[i].x1, snap[i].y1);
     }
 }
+
+/* SOMA_1606_CAPA_ARRASTRE: una copia del bufer de dibujo a la que se vuelve reponiendo solo lo dibujado desde entonces. Es lo mismo que
+ * fb_clear_changed, pero en vez de un color o la imagen del fondo pone la capa. capa_base = 1: el bufer es la capa salvo lo apuntado en
+ * drawn_rects; cualquier otro borrado la pone a 0 y la siguiente reposicion es entera. Mientras hay capa, la lista de lo dibujado no
+ * vale para los borrados de siempre (drawn_valid = 0): el primero que llegue sera entero. */
+struct capa_ctx { const uint32_t *src; int32_t x, w; };
+static void capa_rows(void *c, int32_t y0, int32_t y1)
+{
+    const struct capa_ctx *k = (const struct capa_ctx *)c;
+    for (int32_t y = y0; y < y1; y++) memcpy(fb_backbuffer + (size_t)y * fb_cur_w + (size_t)k->x, k->src + (size_t)y * fb_cur_w + (size_t)k->x, (size_t)k->w * 4u);
+}
+int fb_capa_guarda(void)
+{
+    if (!fb_active || !fb_backbuffer || tg_on || zona_on || fb_otro_hilo()) return 0;
+    if (capa_px && (capa_w != fb_cur_w || capa_h != fb_cur_h)) fb_capa_suelta();
+    if (!capa_px) { capa_px = (uint32_t *)kmalloc((size_t)fb_cur_w * fb_cur_h * 4u); if (!capa_px) return 0; capa_w = fb_cur_w; capa_h = fb_cur_h; }
+    struct cp_ctx k = { capa_px, fb_cur_w, 0, 0, (int32_t)fb_cur_w, 0 };
+    fb_rows_run(copy_rows, &k, 0, (int32_t)fb_cur_h, (int64_t)fb_cur_w * fb_cur_h);
+    drawn_count = 0; drawn_valid = 0; capa_base = 1;
+    return 1;
+}
+int fb_capa_repone(void)
+{
+    if (!fb_active || !fb_backbuffer || !capa_px || capa_w != fb_cur_w || capa_h != fb_cur_h || tg_on || zona_on || fb_otro_hilo()) return 0;
+    fb_cguard_drop();
+    struct fb_dirty_rect snap[FB_MAX_DIRTY_RECTS]; int n = drawn_count;
+    if (!capa_base) { n = 1; snap[0].x0 = 0; snap[0].y0 = 0; snap[0].x1 = (int32_t)fb_cur_w; snap[0].y1 = (int32_t)fb_cur_h; }
+    else for (int i = 0; i < n; ++i) snap[i] = drawn_rects[i];
+    for (int i = 0; i < n; ++i) {
+        struct capa_ctx k = { capa_px, snap[i].x0, snap[i].x1 - snap[i].x0 };
+        fb_rows_run(capa_rows, &k, snap[i].y0, snap[i].y1, (int64_t)k.w * (snap[i].y1 - snap[i].y0));
+        rect_add(dirty_rects, &dirty_count, snap[i].x0, snap[i].y0, snap[i].x1, snap[i].y1);
+    }
+    drawn_count = 0; drawn_valid = 0; capa_base = 1;
+    return 1;
+}
+void fb_capa_suelta(void) { if (capa_px) kfree(capa_px); capa_px = 0; capa_w = capa_h = 0; capa_base = 0; }
+/* para comprobarla: se aparta el bufer con la cuenta de lo dibujado, se pinta otra cosa encima y se vuelve exactamente a donde estaba */
+static uint32_t *capa_ap; static struct fb_dirty_rect capa_ap_r[FB_MAX_DIRTY_RECTS]; static int capa_ap_n, capa_ap_v, capa_ap_b;
+int fb_capa_aparta(void)
+{
+    if (!fb_backbuffer || !capa_px || tg_on || zona_on || capa_ap) return 0;
+    capa_ap = (uint32_t *)kmalloc((size_t)fb_cur_w * fb_cur_h * 4u);
+    if (!capa_ap) return 0;
+    memcpy(capa_ap, fb_backbuffer, (size_t)fb_cur_w * fb_cur_h * 4u);
+    memcpy(capa_ap_r, drawn_rects, sizeof capa_ap_r); capa_ap_n = drawn_count; capa_ap_v = drawn_valid; capa_ap_b = capa_base;
+    return 1;
+}
+void fb_capa_vuelve(void)
+{
+    if (!capa_ap) return;
+    memcpy(fb_backbuffer, capa_ap, (size_t)fb_cur_w * fb_cur_h * 4u);
+    kfree(capa_ap); capa_ap = 0;
+    fb_damage(0, 0, (int32_t)fb_cur_w, (int32_t)fb_cur_h);
+    memcpy(drawn_rects, capa_ap_r, sizeof capa_ap_r); drawn_count = capa_ap_n; drawn_valid = capa_ap_v; capa_base = capa_ap_b;
+}
+size_t fb_capa_bytes(void) { return capa_px ? (size_t)capa_w * capa_h * 4u : 0; }
 
 /* ---- Verificador (depuracion): pixeles distintos del fondo FUERA de lo marcado como sucio ---- */
 volatile int fb_verify_enabled = 0;

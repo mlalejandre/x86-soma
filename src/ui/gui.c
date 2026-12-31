@@ -594,6 +594,12 @@ static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     return 1;
 }
 #include "gui_orbe_min.c"        /* SOMA_469_HZ_ORBE: el orbe minimo (disco, aro, halo y tres orbitas) */
+/* SOMA_1606_CAPA_ARRASTRE (gui_capa.c): lo de detras de la ventana que se arrastra, guardado */
+static int her_capa_construye;                              /* 1 mientras se pinta lo de detras: la ventana de arriba, como si no estuviera */
+static int her_capa_empieza(uint64_t now); static void her_capa_lista(void); static void her_capa_compara(void);
+static int her_capa_cuerpo_pon(const struct her_win_node *win, uint64_t now); static void her_capa_cuerpo_guarda(const struct her_win_node *win, uint64_t now);
+static int gui_capa_suelta(void);
+extern int her_capa_comprueba;
 #include "gui_fotograma.c"       /* dibujo de cada fotograma */
 #include "gui_borde.c"           /* SOMA_452_BORDE_VIVO: el destello que recorre el borde de las ventanas que trabajan */
 int pres_cambiada(void); const char *pres_ruta(void); int pres_guarda(const char *ruta, char *usada, uint32_t ucap);   /* SOMA_953_A_SALVO (pres.h choca con los nombres del escritorio) */
@@ -631,6 +637,7 @@ static int gui_rueda_toca(uint64_t now, int clic); static int gui_rueda_entrega(
 #include "gui_rueda.c"                                   /* SOMA_1304_RUEDA */
 #include "gui_tactil.c"          /* SOMA_910_TACTIL_DESLIZA: desplazar con un dedo en la pantalla tactil */
 #include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
+#include "gui_capa.c"            /* SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras */
 
 static int gui_desktop_live;
 /* SOMA_225_AJUSTES: cambio de resolucion de trabajo pedido por Ajustes; se aplica al principio de una vuelta del bucle del escritorio */
@@ -1777,6 +1784,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     her_dragging = 0;
                     her_resizing = 0;
                     mouse_set_cursor(CURSOR_ARROW);
+                    if (gui_capa_suelta()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_1606: su interior, pintado de verdad donde ha quedado */
                 }
                 hz_arr_max = 0;                                 /* SOMA_473_HZ_VENTANAS */
                 if (current_app == APP_PAINT) {

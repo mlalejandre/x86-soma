@@ -545,7 +545,7 @@ static int hz_visible(int i, struct hz_rc *c)
     v[0].x0 = (int32_t)w->x; v[0].y0 = (int32_t)w->y; v[0].x1 = (int32_t)(w->x + w->w); v[0].y1 = (int32_t)(w->y + w->h);
     if (!hz_tapadas_on || w->cajon || settings_opacity() < 100) return 2;
     int tocada = 0;
-    for (int j = i + 1; j < her_num_windows && n > 0; j++) {
+    for (int j = i + 1; j < her_num_windows - her_capa_construye && n > 0; j++) {   /* SOMA_1606: en la capa, la de arriba no tapa */
         const struct her_win_node *a = &her_windows[j];
         if (a->cajon) return 2;
         if (hz_tapada_en_pila(j)) continue;
@@ -594,7 +594,9 @@ static void her_refresh_all_real(void)
     }
     her_in_refresh = 1;
     hz_tema_shell();                                             /* SOMA_502_TEMA: el escritorio */
-    render_desktop();
+    const int capa = her_capa_empieza(bc_now);                   /* SOMA_1606_CAPA_ARRASTRE: 2 = lo de detras ya esta puesto */
+    her_capa_construye = capa == 1;
+    if (capa != 2) render_desktop();
     tmp_pf[0] += tmp_tsc() - t0; tmp_pfn++;
     her_in_refresh = 0;
     if (!her_zona_on) fb_cguard_keep(0);                         /* SOMA_807: en una zona, la de arriba guarda sus esquinas de fuera */
@@ -605,6 +607,8 @@ static void her_refresh_all_real(void)
         struct her_win_node *win = &her_windows[i];
         int top = (i == her_num_windows - 1);
         struct fb_cguard *cg = &her_cguards[i];
+        if (capa == 2 && !top) continue;                          /* SOMA_1606: esta en la capa */
+        if (capa == 1 && top) { her_capa_construye = 0; her_capa_lista(); }
         if (hz_tapada_en_pila(i)) continue;   /* SOMA_477_HZ_PILAS: tapada entera por otra de su pila: no se dibuja (sus tick siguen) */
         if (her_zona_on && !her_zona_toca(win)) continue;          /* SOMA_807: ni ella ni su sombra caen en la zona */
         int lee = top && acc_lee_pendiente();                    /* SOMA_601_ACCESIBILIDAD: se pinta entera y se recoge su texto */
@@ -630,7 +634,9 @@ static void her_refresh_all_real(void)
         her_draw_one_window_chrome(win, top);
         uint64_t t2 = tmp_tsc(); tmp_pf[1] += t2 - t1; tmp_rd[7] += t2 - tC;
         int lim = vis == 1;
+        int copia = 0;                                            /* SOMA_1606: su interior, de la copia del arrastre */
         if (bc_live[i] && !her_eco_verify) { her_bc_put(win, 0); her_eco_stat[2]++; }
+        else if (capa && top && her_capa_cuerpo_pon(win, bc_now)) copia = 1;
         else {
             /* SOMA_519_TAPADAS: una aplicacion con version guarda su copia y la reutiliza hasta que cambie: se pinta entera para
              * poder guardarla (si no, al no haber copia, se repintaria en cada fotograma mientras siga tapada a medias) */
@@ -643,7 +649,9 @@ static void her_refresh_all_real(void)
             if (!lim && !her_zona_on) her_bc_store(win, top, bc_now);   /* SOMA_519_TAPADAS: recortada, la copia saldria a medias (SOMA_807: y en una zona) */
             if (top) her_ca_stat[1]++;                               /* SOMA_804: la de arriba se pinto */
         }
-        if (top && !lim && !her_zona_on) her_ca_arma(win, 1);                    /* SOMA_804: al dia, con sus esquinas antes de redondearlas */
+        if (capa && top && !copia) her_capa_cuerpo_guarda(win, bc_now);
+        if (copia) her_ca.ok = 0;                                 /* SOMA_1606: puesta, no pintada: que no pase por la pintada */
+        else if (top && !lim && !her_zona_on) her_ca_arma(win, 1);                    /* SOMA_804: al dia, con sus esquinas antes de redondearlas */
         if (lim) fb_clip_sin_limite();
         if (lee) acc_captura_fin();                              /* SOMA_601 */
         uint64_t t3 = tmp_tsc(); tmp_pf[2] += t3 - t2;
@@ -661,6 +669,7 @@ static void her_refresh_all_real(void)
     arr_dibuja();                                            /* SOMA_764_ARRASTRAR: lo que se arrastra, encima de todo */
     hz_tema_app(current_app);                                /* SOMA_502_TEMA: lo siguiente lo dibuja la aplicacion activa */
     if (ca_usada) her_ca_stat[0]++;
+    if (capa == 2 && her_capa_comprueba) her_capa_compara();     /* SOMA_1606 */
     if (ca_usada && her_ca_comprueba) {                          /* SOMA_804: 'escritorio cuerpo comprueba': lo mismo que pintandola? */
         const struct her_win_node *t = &her_windows[her_num_windows - 1];
         int32_t x = (int32_t)t->x, y = (int32_t)t->y, w = (int32_t)t->w, h = (int32_t)t->h;

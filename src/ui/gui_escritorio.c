@@ -91,7 +91,7 @@ static int esc_tapado(uint32_t W, uint32_t H)
     int n = esc_n(); if (!n) return 1;
     int cols = (n + g.filas - 1) / g.filas;
     int32_t x1 = g.x0 + cols * ESC_CW, y1 = g.y0 + (n < g.filas ? n : g.filas) * ESC_CH;
-    for (int i = 0; i < her_num_windows; ++i) {
+    for (int i = 0; i < her_num_windows - her_capa_construye; ++i) {   /* SOMA_1606: en la capa, la de arriba no tapa */
         const struct her_win_node *w = &her_windows[i];
         if (hz_tapada_en_pila(i)) continue;
         if ((int32_t)w->x <= g.x0 && (int32_t)w->y <= g.y0 && (int32_t)(w->x + w->w) >= x1 && (int32_t)(w->y + w->h) >= y1) return 1;

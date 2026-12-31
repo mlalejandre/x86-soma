@@ -247,11 +247,40 @@ static int lleva(const char *q, char *o, uint32_t cap)
     e[p] = 0;
     return 0;
 }
+/* SOMA_1606_CAPA_ARRASTRE: escritorio banco estira W H (coge la esquina de abajo a la derecha de la ventana de delante y la lleva hasta
+ * que mida eso) y escritorio banco clic X Y (un clic en ese punto de la ventana de delante, contado desde su esquina) */
+static int estira_o_clic(const char *q, int clic)
+{
+    int32_t v[2] = { 0, 0 }, r[5] = { 0, 0, 0, 0, 0 };
+    for (int i = 0; i < 2; i++) { while (*q == ' ') q++; while (*q >= '0' && *q <= '9' && v[i] < 100000) v[i] = v[i] * 10 + (*q++ - '0'); }
+    if (!gui_banco_listo() || !gui_banco_frente(r)) return -1;
+    if (clic) {
+        for (int k = 0; k < 3; k++) { gui_banco_raton(r[0] + v[0], r[1] + v[1], k == 1, 0); gui_despierta(); thread_sleep(70); }
+        thread_sleep(150);
+        return 0;
+    }
+    const int32_t x0 = r[0] + r[2] - 2, y0 = r[1] + r[3] - 2, dx = v[0] - r[2], dy = v[1] - r[3];
+    gui_banco_raton(x0, y0, 0, 0); gui_despierta(); thread_sleep(60);
+    gui_banco_raton(x0, y0, 1, 0); gui_despierta(); thread_sleep(60);
+    for (int k = 1; k <= 30; k++) { gui_banco_raton(x0 + dx * k / 30, y0 + dy * k / 30, 1, 0); gui_despierta(); thread_sleep(BQ_PASO_MS); }
+    thread_sleep(80);
+    gui_banco_raton(x0 + dx, y0 + dy, 0, 0); gui_despierta(); thread_sleep(250);
+    return 0;
+}
 int banco_esc_orden(const char *args, char *out, uint32_t max)
 {
     const char *t;
     int r = -1;
     while (args && *args == ' ') args++;
+    if (args && !g_busy && ((args[0] == 'e' && args[1] == 's' && args[2] == 't' && args[3] == 'i') || (args[0] == 'c' && args[1] == 'l'))) {   /* escritorio banco estira W H | clic X Y */
+        const int clic = args[0] == 'c'; int32_t f[5] = { 0, 0, 0, 0, 0 };
+        const int mal = estira_o_clic(tras_palabra(args), clic) != 0;
+        (void)gui_banco_frente(f);
+        kprint(mal ? "escritorio banco: no hay ninguna ventana abierta\n" : clic ? "escritorio banco clic: hecho\n" : "escritorio banco estira: la ventana de delante mide ");
+        if (!mal && !clic) { kprint_dec((uint32_t)f[2]); kprint("x"); kprint_dec((uint32_t)f[3]); kprint("\n"); }
+        if (out && max) out[0] = 0;
+        return mal ? -1 : 0;
+    }
     if (args && args[0] == 'l' && args[1] == 'l' && !g_busy) {     /* escritorio banco lleva X Y */
         static char d[96];
         if (lleva(tras_palabra(args), d, sizeof d) != 0) { const char *m = "escritorio banco lleva: no hay ninguna ventana abierta\n"; uint32_t i = 0; while (m[i] && i + 1u < sizeof d) { d[i] = m[i]; i++; } d[i] = 0; }
