@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1102 documentos.
+1103 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1434 | [abrir en el estudio un juego desmontado](PARCHE_1434_NEOGEO_DESMONTADO.md) |
 | 1433 | [el Deconstructor sigue las direcciones cortas del 68000](PARCHE_1433_DECO_CORTOS.md) |
 | 1432 | [el suelo en perspectiva](PARCHE_1432_NEOGEO_SUELO.md) |
 | 1431 | [traer música de un MIDI, y el ritmo con decimales](PARCHE_1431_NEOGEO_MIDI.md) |

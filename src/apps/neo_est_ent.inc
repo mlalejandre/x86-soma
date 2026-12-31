@@ -29,7 +29,7 @@ static void dlg_acepta(void)
     case D_INN: if (g_isel < g_nin) ins_nombre(g_isel, t); break;
     case D_PTAM: { const char *p = t; int w, h; if (entero(&p, &w) && *(p = salta(p)) && (p++, entero(&p, &h))) pix_tam(w, h); else avisa_("As\303\255: 32x32", "", 1); break; }
     case D_TAM: { const char *p = t; int w, h; if (entero(&p, &w) && *(p = salta(p)) && (p++, entero(&p, &h))) niv_tam(w, h); else avisa_("As\303\255: 64x14", "", 1); break; }
-    case D_BORRA_PROY: { char r[320]; cpy(r, nj_base(), sizeof r); cat(r, "/", sizeof r); cat(r, arg, sizeof r); if (empieza(r, "/tmp")) { char q[340]; cpy(q, r, sizeof q); cat(q, "/proyecto.txt", sizeof q); (void)vfs_delete(q); } else (void)vfs_unid_borrar_rec(r); proy_lista(); avisa("Borrado."); break; }
+    case D_BORRA_PROY: { char r[320]; car_de(arg, r, sizeof r); /* SOMA_1434_NEOGEO_DESMONTADO */ if (empieza(r, "/tmp")) { char q[340]; cpy(q, r, sizeof q); cat(q, arg[0] == DES_MARCA ? "/codigo/p_00.asm" : "/proyecto.txt", sizeof q); (void)vfs_delete(q); } else (void)vfs_unid_borrar_rec(r); proy_lista(); avisa("Borrado."); break; }
     default: break;
     }
     g_ver++;
@@ -107,7 +107,7 @@ static void accion(int a, int v, int mx, int my)
     case A_ERROR: error_ir(v); break;
     case A_ERR_CIERRA: g_nerr = 0; break;
     case A_PROY: (void)abre_proy(g_pr[v].n); break;
-    case A_PROY_MENU: { char t[200] = "\302\253"; cat(t, g_pr[v].tit, sizeof t); cat(t, "\302\273 y todo lo que lleva se borran del disco. No se puede deshacer.", sizeof t); dlg_abre(D_BORRA_PROY, "\302\277Borrar este juego?", t, "Borrarlo", 0, g_pr[v].n); break; }
+    case A_PROY_MENU: { char t[200] = "\302\253"; cat(t, g_pr[v].tit, sizeof t); cat(t, "\302\273 y todo lo que lleva se borran del disco. No se puede deshacer.", sizeof t); if (g_pr[v].n[0] == DES_MARCA) cat(t, " La ROM se queda donde est\303\241.", sizeof t); dlg_abre(D_BORRA_PROY, "\302\277Borrar este juego?", t, "Borrarlo", 0, g_pr[v].n); break; }
     case A_PLANT: g_plant = v; break;
     case A_NUEVO_NOM: tf_press(&g_ntf, mx, my, keyboard_shift_held()); break;
     case A_NUEVO: if (!g_creando) crea_proy(); break;

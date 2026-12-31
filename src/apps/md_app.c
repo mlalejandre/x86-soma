@@ -1728,7 +1728,7 @@ enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_
        A_CREA, A_EDITA,                                                   /* SOMA_723_CREADOR_MD */
        A_PM0, A_PM_FIN = A_PM0 + 7,                                       /* SOMA_727_MANDO_SOFA: el menu de pausa */
        A_JT_SEGUIR,                                                       /* SOMA_727: Continuar donde lo dejaste */
-       A_DECO, A_DECO_VOLVER, A_DECO_PARA, A_DECO_CARPETA, A_DECO_REHACE, A_DECO_OTRA, A_DECO_JUEGA,   /* SOMA_731_DECONSTRUCTOR */
+       A_DECO, A_DECO_VOLVER, A_DECO_PARA, A_DECO_CARPETA, A_DECO_REHACE, A_DECO_OTRA, A_DECO_ESTUDIO, A_DECO_JUEGA,   /* SOMA_731_DECONSTRUCTOR; ESTUDIO, SOMA_1434_NEOGEO_DESMONTADO */
        A_JT_DESC_EDITA, A_JT_DESC_GUARDA, A_JT_DESC_CANCELA, A_JT_DESC_RESTAURA,   /* SOMA_732_DESCRIPCION */
        A_PK_ABRE, A_PK_CANCELA, A_PK_USA, A_PK_QUITA, A_PK_ARRIBA, A_PK_LUGAR0, A_PK_LUGAR_FIN = A_PK_LUGAR0 + 5,   /* SOMA_732_CARATULA_MANUAL */
        A_PK_ROM,                                                          /* SOMA_738_ROM_DISCO */

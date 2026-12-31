@@ -54,5 +54,6 @@ int  nj_trabaja(int op, const char *carpeta, const char *nombre, const char *pla
 struct nj_res { int op, r; char err[300]; uint32_t instrucciones, avisos, tam, ms; };
 void nj_cancela(void);
 int  nj_trabajo(int *pct, struct nj_res *r);   /* 0 nada; 1 en marcha; 2 acaba de acabar (una sola vez) */
+const char *nj_base_des(void);            /* SOMA_1434_NEOGEO_DESMONTADO: donde van las carpetas del Deconstructor */
 const char *nj_base(void);                /* donde van los proyectos: /usuario/neogeo, o /tmp/neogeo sin la unidad del usuario */
 #endif

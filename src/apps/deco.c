@@ -222,6 +222,7 @@ static int palabra(const char *l, const char *w, const char **resto)
     if (w[i] || es_ident(l[i])) return 0;
     *resto = l + i; return 1;
 }
+const struct deco_mira *deco_mira;                                        /* SOMA_1434_NEOGEO_DESMONTADO: ver deco_int.h */
 static void ens_error(struct ens *e, const char *que)
 {
     if (e->err_ya) return;
@@ -254,12 +255,22 @@ static int cadena(const char **ps, char *o, uint32_t cap)
     return 0;
 }
 static const char *salta(const char *s) { while (*s == ' ' || *s == '\t') s++; return s; }
+/* SOMA_1434: los n bytes que tocan ahora, si quien mira ya los tiene. 1: puestos */
+static int ya_esta(struct ens *e, const char *ruta, uint32_t n)
+{
+    if (!deco_mira || !deco_mira->ya || e->pasada != 2 || !n || e->rpos > e->rom_tam || n > e->rom_tam - e->rpos) return 0;
+    for (uint32_t i = 0; i < n; i++) if (e->escrito[(e->rpos + i) >> 3] & (1u << ((e->rpos + i) & 7))) return 0;
+    if (!deco_mira->ya(deco_mira->ctx, ruta, e->rpos, e->rom + e->rpos, n)) return 0;
+    for (uint32_t i = 0; i < n; i++) e->escrito[(e->rpos + i) >> 3] |= (uint8_t)(1u << ((e->rpos + i) & 7));
+    e->rpos += n; e->pc += n; return 1;
+}
 /* un archivo con tiles (PNG con sus colores en vistas o los grises de siempre) -> bytes */
 static int incluye_png(struct ens *e, const char *ruta, int fmt, int32_t ntejas, const char *resto)
 {
     uint32_t tb = teja_bytes(fmt);
     if (ntejas <= 0 || ntejas > 65536) { ens_error(e, "incpng: falta el numero de tiles"); return -1; }
     if (e->pasada == 1) { e->rpos += (uint32_t)ntejas * tb; e->pc += (uint32_t)ntejas * tb; return 0; }
+    if (ya_esta(e, ruta, (uint32_t)ntejas * tb)) return 0;               /* SOMA_1434 */
     /* los colores: los que vengan detras ("#FFFFFF #AAAAAA ..."), o los grises */
     uint32_t col[16]; int nc = teja_colores(fmt);
     for (int i = 0; i < nc; i++) { uint32_t g = (uint32_t)(255 - i * 255 / (nc - 1)); col[i] = 0xFF000000u | g << 16 | g << 8 | g; }
@@ -554,6 +565,7 @@ static int incluye_bin(struct ens *e, const char *ruta, int32_t cuantos)
 {
     if (cuantos <= 0) { ens_error(e, "incbin: falta el tamano"); return -1; }
     if (e->pasada == 1) { e->rpos += (uint32_t)cuantos; e->pc += (uint32_t)cuantos; return 0; }
+    if (ya_esta(e, ruta, (uint32_t)cuantos)) return 0;                   /* SOMA_1434 */
     uint8_t *d = 0; int n = e->es->lee(e->es->ctx, ruta, &d);
     if (n < cuantos) { if (d) deco_free(d); ens_error(e, "incbin: el archivo no esta o es mas corto"); return -1; }
     for (int32_t i = 0; i < cuantos; i++) emite(e, d[i]);
@@ -565,6 +577,17 @@ static void linea(struct ens *e, char *l)
     /* fuera el comentario (lo que va tras ; fuera de comillas) */
     { int dentro = 0; for (char *p = l; *p; p++) { if (*p == '"') dentro = !dentro; else if (*p == ';' && !dentro) { *p = 0; break; } } }
     const char *s = salta(l);
+    /* SOMA_1434_NEOGEO_DESMONTADO: "vidas equ $100234": un nombre para un numero o una direccion */
+    { const char *p = s, *z = 0; while (es_ident(*p)) p++;
+      if (p > s && (*p == ' ' || *p == '\t') && palabra(salta(p), "equ", &z)) {
+          char n[64]; uint32_t k = (uint32_t)(p - s); if (k >= sizeof n) { ens_error(e, "nombre demasiado largo"); return; }
+          for (uint32_t i = 0; i < k; i++) n[i] = s[i];
+          n[k] = 0; int32_t v = 0; int sr = 0; if (deco_expr(&z, sim_fn, e, &v, &sr) || *salta(z)) { ens_error(e, "equ: falta el valor"); return; }
+          if (sr) { ens_error(e, "equ: usa un nombre que todav\303\255a no ha salido"); return; }
+          if (e->pasada == 1) { int r = sim_pon(e, n, v); if (r == -1) { ens_error(e, "ese nombre ya existe con otro valor"); return; } if (r < 0) { ens_error(e, "no caben mas etiquetas"); return; } }
+          else if (e->cpu == ENS_68K && deco_mira && deco_mira->nombre) deco_mira->nombre(deco_mira->ctx, n, (uint32_t)v);
+          return;
+      } }
     /* etiqueta: nombre: */
     { const char *p = s; while (es_ident(*p)) p++;
       int seg_ = e->cpu == ENS_V30 && p - s == 2 && (s[1] == 's' || s[1] == 'S') && (s[0] == 'e' || s[0] == 'c' || s[0] == 's' || s[0] == 'd' || s[0] == 'E' || s[0] == 'C' || s[0] == 'S' || s[0] == 'D');   /* SOMA_788: es: cs: ss: ds: son prefijos del V30MZ */
@@ -573,7 +596,7 @@ static void linea(struct ens *e, char *l)
           for (uint32_t i = 0; i < k; i++) n[i] = s[i];
           n[k] = 0;
           if (e->pasada == 1) { int r = sim_pon(e, n, (int32_t)e->pc); if (r == -1) { ens_error(e, "esta etiqueta ya existe en otro sitio"); return; } if (r < 0) { ens_error(e, "no caben mas etiquetas"); return; } }
-          else { int32_t v; if (!sim_busca(e, n, &v) && v != (int32_t)e->pc) { ens_error(e, "la etiqueta se ha movido entre pasadas"); return; } }
+          else { int32_t v; if (!sim_busca(e, n, &v) && v != (int32_t)e->pc) { ens_error(e, "la etiqueta se ha movido entre pasadas"); return; } if (e->cpu == ENS_68K && deco_mira && deco_mira->nombre) deco_mira->nombre(deco_mira->ctx, n, e->pc); }
           s = salta(p + 1);
       } }
     if (!*s) return;
@@ -699,6 +722,7 @@ static void linea(struct ens *e, char *l)
     if (e->pasada == 2) {
         if (e->falta) { struct tx t; dzero(&t, sizeof t); tx_pon(&t, "la etiqueta "); tx_pon(&t, e->falta_n); tx_pon(&t, " no existe"); ens_error(e, t.d ? t.d : "etiqueta"); tx_libera(&t); return; }
         if (ee) { ens_error(e, ee); return; }
+        if (e->cpu == ENS_68K && deco_mira && deco_mira->instr) deco_mira->instr(deco_mira->ctx, e->archivo, e->linea, e->pc, s, o, n);   /* SOMA_1434 */
     }
     for (int i = 0; i < n; i++) emite(e, o[i]);
 }

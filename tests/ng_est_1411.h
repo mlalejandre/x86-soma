@@ -92,7 +92,10 @@ static int t_trab, t_op; static struct nj_res t_res; static uint8_t t_ram[65536]
 static char t_carp[200];
 static int es_e(void *c, const char *r, const uint8_t *d, uint32_t n) { (void)c; char b[300]; snprintf(b, sizeof b, "%s/%s", t_carp, r); return vfs_write(b, (const char *)d, n) < 0 ? -1 : 0; }
 static int es_l(void *c, const char *r, uint8_t **d) { (void)c; char b[300]; snprintf(b, sizeof b, "%s/%s", t_carp, r); uint32_t n; char *t = vfs_read_alloc(b, &n); if (!t) return -1; *d = (uint8_t *)t; return (int)n; }
-static const struct deco_es T_ES = { 0, es_e, es_l, 0, 0, 0 };
+static uint32_t t_trozos;                                                 /* SOMA_1434_NEOGEO_DESMONTADO: lo leido a trozos */
+static int es_t(void *c, const char *r, uint32_t off, uint8_t *d, uint32_t n, uint32_t *tot) { (void)c; char b[300]; snprintf(b, sizeof b, "%s/%s", t_carp, r); int i = busca(b); if (i < 0) return -1; if (tot) *tot = F[i].n; if (off >= F[i].n) return 0; if (n > F[i].n - off) n = F[i].n - off; memcpy(d, F[i].d + off, n); t_trozos += n; return (int)n; }
+static const struct deco_es T_ES = { 0, es_e, es_l, 0, 0, es_t };
+const char *nj_base_des(void) { return "/usuario/deconstruidos"; }
 const char *nj_base(void) { return "/usuario/neogeo"; }
 static int t_cancela; void nj_cancela(void) { t_cancela = 1; }
 int nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla)

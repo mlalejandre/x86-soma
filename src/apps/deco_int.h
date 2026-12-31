@@ -62,6 +62,15 @@ struct ens {
     int err_ya, falta; char falta_n[40];
     char err[200];
 };
+/* SOMA_1434_NEOGEO_DESMONTADO: quien quiera enterarse de lo que se va montando (0: nadie). instr: cada instruccion del 68000, en la ultima pasada; nombre:
+ * cada etiqueta del 68000 y cada "nombre equ valor"; ya: los bytes de un archivo de dibujos o de datos, si ya los sabe (1 y en o; 0, se leen) */
+struct deco_mira {
+    void *ctx;
+    void (*instr)(void *ctx, const char *archivo, uint32_t linea, uint32_t pc, const char *txt, const uint8_t *o, int n);
+    void (*nombre)(void *ctx, const char *n, uint32_t v);
+    int  (*ya)(void *ctx, const char *ruta, uint32_t off, uint8_t *o, uint32_t n);
+};
+extern const struct deco_mira *deco_mira;
 int  ens_monta(struct ens *e, const char *const *archivos, uint32_t narch);
 void ens_libera(struct ens *e);
 int  vistas_aplica(const struct deco_es *es, uint8_t *rom, uint32_t rom_tam, uint32_t *cambios, char *err, uint32_t cap);

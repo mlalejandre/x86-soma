@@ -31,6 +31,10 @@ static int pix_paletas(void)
 }
 static void pix_colores(void)
 {
+    if (g_desm) {                                                         /* SOMA_1434_NEOGEO_DESMONTADO: la figura, sus paletas; una hoja, los quince grises */
+        if (fig_es(g_pruta)) g_npal = fig_colores(g_pal, 96); else for (g_npal = 0; g_npal < 15; g_npal++) g_pal[g_npal] = gris_de(g_npal + 1);
+        g_ncol = g_npal > 15 ? 15 : g_npal; g_npaletas = 1; return;
+    }
     static uint32_t c[512]; int n = 0; for (int i = 0; i < g_pw * g_ph; i++) { uint32_t p = g_px[i]; if (!p) continue; if (i && g_px[i - 1] == p) continue; int k = 0; while (k < n && c[k] != p) k++; if (k == n && n < 512) c[n++] = p; }
     g_ncol = n; int m = 0; for (int i = 0; i < g_npal; i++) { int hay = 0; for (int k = 0; k < n; k++) hay |= c[k] == g_pal[i]; if (hay || g_pal[i] == g_color) g_pal[m++] = g_pal[i]; } g_npal = m;   /* los que ya estaban, en su sitio */
     for (int k = 0; k < n && g_npal < 96; k++) { int hay = 0; for (int i = 0; i < g_npal; i++) hay |= g_pal[i] == c[k]; if (!hay) g_pal[g_npal++] = c[k]; }
@@ -40,7 +44,7 @@ static int pix_lee(void)                                                  /* 1 s
 {
     char r[96]; pix_ruta(r, sizeof r); struct img *m = r[0] ? im(r) : 0; if (!m) { g_pruta[0] = 0; return 0; }
     if (igual(r, g_pruta) && g_pver == m->ver && g_px) return 1;
-    int otra = !igual(r, g_pruta) || m->w != g_pw || m->h != g_ph; if (g_px) kfree(g_px); if (g_px0) kfree(g_px0);
+    int otra = !igual(r, g_pruta) || m->w != g_pw || m->h != g_ph || g_fig_otra; g_fig_otra = 0; if (g_px) kfree(g_px); if (g_px0) kfree(g_px0);
     g_px = (uint32_t *)kmalloc((uint32_t)(m->w * m->h) * 4u); g_px0 = (uint32_t *)kmalloc((uint32_t)(m->w * m->h) * 4u); if (!g_px || !g_px0) { if (g_px) kfree(g_px); if (g_px0) kfree(g_px0); g_px = g_px0 = 0; g_pruta[0] = 0; return 0; }
     memcpy(g_px, m->px, (uint32_t)(m->w * m->h) * 4u); g_pw = m->w; g_ph = m->h; g_pver = m->ver; g_ptraz = 0; if (!igual(r, g_pruta)) { g_npal = 0; g_ssi = 0; g_cuadro = 0; } cpy(g_pruta, r, sizeof g_pruta); if (otra) g_pzauto = 1;
     pix_colores(); if (g_npal && otra) g_color = g_pal[0];
@@ -100,7 +104,7 @@ static void pix_opera(int o)
     case OP_CEB: g_cebolla = !g_cebolla; break;
     case OP_GROSOR: g_grosor = g_grosor == 1 ? 2 : g_grosor == 2 ? 4 : 1; break;
     case OP_TODO: g_ssi = 0; break;
-    case OP_TAM: { struct persj *q = pix_pers(); char t[24]; t[0] = 0; num(t, sizeof t, q ? q->fw : g_pw); cat(t, "x", sizeof t); num(t, sizeof t, q ? q->fh : g_ph); dlg_abre(D_PTAM, q ? "Lo que mide cada dibujo" : "Lo que mide la imagen", q ? "Ancho por alto, de 16 en 16 (hasta 256). Lo dibujado se queda abajo y en el centro." : "Ancho por alto, en puntos. Las hojas de casillas, de 16 en 16.", "Cambiarlo", t, 0); break; }
+    case OP_TAM: if (g_desm) { avisa_("Las casillas del cartucho no cambian de sitio ni de tama\303\261o.", "", 1); return; } { struct persj *q = pix_pers(); char t[24]; t[0] = 0; num(t, sizeof t, q ? q->fw : g_pw); cat(t, "x", sizeof t); num(t, sizeof t, q ? q->fh : g_ph); dlg_abre(D_PTAM, q ? "Lo que mide cada dibujo" : "Lo que mide la imagen", q ? "Ancho por alto, de 16 en 16 (hasta 256). Lo dibujado se queda abajo y en el centro." : "Ancho por alto, en puntos. Las hojas de casillas, de 16 en 16.", "Cambiarlo", t, 0); break; }
     case OP_NUEVO: case OP_DUP: case OP_QUITA: {                          /* los cuadros del personaje: se rehace la hoja, de 16 en 16 por fila, y se arreglan las animaciones */
         struct persj *q = pix_pers(); int n = pix_cuadros(); if (!q || (o == OP_QUITA && n < 2) || (o != OP_QUITA && n >= 255)) return;
         int fw = q->fw, fh = q->fh, nx = g_pw / fw, m = o == OP_QUITA ? n - 1 : n + 1, cx = m < 16 ? m : 16, cy = (m + cx - 1) / cx, k = g_cuadro; uint32_t *z = (uint32_t *)kmalloc((uint32_t)(cx * fw * cy * fh) * 4u); if (!z) return; memset(z, 0, (uint32_t)(cx * fw * cy * fh) * 4u);
@@ -227,7 +231,7 @@ static int pix_rueda(int wheel, int mx, int my)
 }
 static void pix_color_pon(int i, int v)                                   /* rojo, verde o azul (0-31) del color elegido, en todo el dibujo */
 {
-    int c[3] = { c5((int)(g_color >> 16 & 255)), c5((int)(g_color >> 8 & 255)), c5((int)(g_color & 255)) }; if (v < 0) v = 0; if (v > 31) v = 31; if (c[i] == v) return; c[i] = v; uint32_t n = de5(c[0], c[1], c[2]), a = g_color; int hay = 0;
+    int c[3] = { c5((int)(g_color >> 16 & 255)), c5((int)(g_color >> 8 & 255)), c5((int)(g_color & 255)) }; if (g_desm) { avisa("En un juego desmontado, los colores los pone el programa: elige uno de su paleta."); return; } if (v < 0) v = 0; if (v > 31) v = 31; if (c[i] == v) return; c[i] = v; uint32_t n = de5(c[0], c[1], c[2]), a = g_color; int hay = 0;
     for (int k = 0; k < g_pw * g_ph; k++) if (g_px[k] == a) { g_px[k] = n; hay = 1; }
     for (int k = 0; k < g_npal; k++) if (g_pal[k] == a) g_pal[k] = n;
     g_color = n; if (hay) pix_guarda(0xC01u);

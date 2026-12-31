@@ -2,7 +2,7 @@
  * fija; y las casillas del cartucho con la paleta que se elija. Se pinta aqui, con lo que dice la consola (nj_video) y los graficos de salida/juego.neo */
 static uint16_t *g_vv, *g_vp; static uint32_t g_vreg[3]; static int g_vhay, g_vque, g_vsel = -1, g_vpal, g_vdesp, g_vz = 1, g_vcol = 1;
 static uint8_t *g_vneo; static uint32_t g_vneo_leido, g_vs, g_vsn, g_vc, g_vcn; static uint32_t *g_vimg; static struct rc g_rvimg;
-static int16_t g_vsx[382], g_vsy[382], g_vsw[382], g_vsh[382], g_vsc[382]; static int g_vfilas[382], g_vnf;
+static int16_t g_vsx[382], g_vsy[382], g_vsw[382], g_vsh[382], g_vsc[382], g_vsg[382]; static int g_vfilas[382], g_vnf;
 static uint32_t vid_rgb(uint16_t c)                                       /* como ng_color, en ng.c */
 {
     uint32_t r = ((c >> 7) & 0x1Eu) | ((c >> 14) & 1u), g = ((c >> 3) & 0x1Eu) | ((c >> 13) & 1u), b = (((uint32_t)c << 1) & 0x1Eu) | ((c >> 12) & 1u);
@@ -35,6 +35,8 @@ static void vid_sprites(void)
         uint16_t b2 = g_vv[0x8000 + s], b3 = g_vv[0x8200 + s], b4 = g_vv[0x8400 + s]; int hw = (b2 >> 8 & 15) + 1;
         if (b3 & 0x40 && cab) x += g_vsw[s - 1]; else { cab = s; y = (496 - (b3 >> 7)) & 0x1FF; if (y > 0x110) y -= 0x200; tam = b3 & 0x3F; if (tam > 32) tam = 32; vs = b2 & 0xFF; x = b4 >> 7; if (x >= 0x1E0) x -= 0x200; }
         g_vsx[s] = (int16_t)x; g_vsy[s] = (int16_t)y; g_vsw[s] = (int16_t)hw; g_vsh[s] = (int16_t)(tam * 16 * (vs + 1) / 256); g_vsc[s] = (int16_t)cab;
+        /* SOMA_1434: las que hacen una figura: las unidas y, si el juego no las une, las seguidas que estan a la misma altura y miden y tocan a la anterior */
+        g_vsg[s] = (int16_t)(cab != s ? g_vsg[cab] : s > 1 && tam && tam == (g_vv[0x8200 + g_vsc[s - 1]] & 0x3F) && g_vsy[s - 1] == y && g_vsh[s - 1] == g_vsh[s] && x == g_vsx[s - 1] + g_vsw[s - 1] ? g_vsg[s - 1] : s);
         if (tam) g_vfilas[g_vnf++] = s;
     }
 }
@@ -64,17 +66,18 @@ static void pinta_video(int x, int y, int w, int h)
     if (g_vque == 0) {                                                   /* los sprites: la pantalla solo con ellos, y la lista */
         vid_sprites(); int z = w >= 980 ? 2 : 1, iw = 320 * z, ih = 224 * z; g_vz = z; for (int i = 0; i < 320 * 224; i++) g_vimg[i] = 0x00101826u;
         if (g_vsel > 381) g_vsel = -1;
-        for (int s = 1; s <= 381; s++) if (g_vsel < 0 || g_vsc[s] != g_vsc[g_vsel]) vid_pinta_sprite(s, 0);      /* los ultimos quedan encima, como en la consola */
-        if (g_vsel >= 1) { for (int i = 0; i < 320 * 224; i++) { uint32_t c = g_vimg[i]; g_vimg[i] = (c >> 1 & 0x7F7F7Fu) + 0x00080C13u; } for (int s = 1; s <= 381; s++) if (g_vsc[s] == g_vsc[g_vsel]) vid_pinta_sprite(s, 1); }
+        for (int s = 1; s <= 381; s++) if (g_vsel < 0 || g_vsg[s] != g_vsg[g_vsel]) vid_pinta_sprite(s, 0);      /* los ultimos quedan encima, como en la consola */
+        if (g_vsel >= 1) { for (int i = 0; i < 320 * 224; i++) { uint32_t c = g_vimg[i]; g_vimg[i] = (c >> 1 & 0x7F7F7Fu) + 0x00080C13u; } for (int s = 1; s <= 381; s++) if (g_vsg[s] == g_vsg[g_vsel]) vid_pinta_sprite(s, 1); }
         fb_blit_scale(x, yy, iw, ih, g_vimg, 320, 224, 320); borde(x - 1, yy - 1, iw + 2, ih + 2, 0, K_LINE); g_rvimg.x = x; g_rvimg.y = yy; g_rvimg.w = iw; g_rvimg.h = ih; zona(x, yy, iw, ih, A_VIDI, 0);
-        if (g_vsel >= 1) { corta(x, yy, iw, ih); int c = g_vsc[g_vsel], x0 = g_vsx[c], x1 = x0; for (int s = c; s <= 381 && g_vsc[s] == c; s++) x1 = g_vsx[s] + g_vsw[s]; borde(x + x0 * z - 1, yy + g_vsy[c] * z - 1, (x1 - x0) * z + 2, g_vsh[c] * z + 2, 0, K_ACC); corta_no(); }
+        if (g_vsel >= 1) { corta(x, yy, iw, ih); int c = g_vsg[g_vsel], x0 = g_vsx[c], x1 = x0; for (int s = c; s <= 381 && g_vsg[s] == c; s++) x1 = g_vsx[s] + g_vsw[s]; borde(x + x0 * z - 1, yy + g_vsy[c] * z - 1, (x1 - x0) * z + 2, g_vsh[c] * z + 2, 0, K_ACC); corta_no(); }
         t[0] = 0; num(t, sizeof t, g_vnf); cat(t, " tiras puestas de 381. Pulsa en una para verla sola.", sizeof t); txc(x, yy + ih + 6, iw, 18, t, 12, K_DIM, 0);
+        if (g_desm && g_vsel >= 1) (void)boton(x, yy + ih + 30, 0, 32, I_LAPIZ, "Dibujar en esta figura", 2, A_VIDE, 0, "Sus casillas juntas y con sus colores, en el editor de dibujos");   /* SOMA_1434 */
         int lx = x + iw + 16, lw = w - iw - 16, fh = 20; if (lw < 200) return;
         static const char *const C[] = { "N\302\272", "X", "Y", "Alto", "Casilla", "Paleta", "Va con" }; static const int CX[] = { 0, 12, 24, 36, 50, 68, 84 };
         for (int i = 0; i < 7; i++) tx(lx + 6 + lw * CX[i] / 100, yy, fh, C[i], 11, K_DIM, 0);
         int ly = yy + fh + 2, al = y + 32 + h - ly; if (g_vdesp > g_vnf * fh - al) g_vdesp = g_vnf * fh - al;
         if (g_vdesp < 0) g_vdesp = 0;
-        corta(lx, ly, lw, al); for (int k = 0; k < g_vnf; k++) { int f = ly + k * fh - g_vdesp; if (f < ly - fh || f > ly + al) continue; int s = g_vfilas[k], c = g_vsc[s], on = g_vsel >= 1 && g_vsc[g_vsel] == c, b = bajo(A_VIDS, s);
+        corta(lx, ly, lw, al); for (int k = 0; k < g_vnf; k++) { int f = ly + k * fh - g_vdesp; if (f < ly - fh || f > ly + al) continue; int s = g_vfilas[k], c = g_vsc[s], on = g_vsel >= 1 && g_vsg[g_vsel] == g_vsg[s], b = bajo(A_VIDS, s);
             if (on) rr(lx, f, lw, fh, 4, K_CAJA2); else if (b) rr(lx, f, lw, fh, 4, K_CAJA); else if (!(k & 1)) rect(lx, f, lw, fh, 0x000F1522u);
             uint16_t w0 = g_vv[s * 64], w1 = g_vv[s * 64 + 1]; int v[7] = { s, g_vsx[s], g_vsy[s], g_vv[0x8200 + c] & 0x3F, 0, w1 >> 8, c == s ? 0 : c };
             for (int i = 0; i < 7; i++) { t[0] = 0; if (i == 4) { cat(t, "$", sizeof t); hex(t, sizeof t, (uint32_t)w0 | (uint32_t)(w1 & 0xF0) << 12, 5); } else if (i == 6 && !v[6]) continue; else num(t, sizeof t, v[i]); tx(lx + 6 + lw * CX[i] / 100, f, fh, t, 12, i == 0 ? K_TXT : 0x00B4BED0u, WF_FAM_MONO); }
@@ -111,13 +114,26 @@ static void pinta_video(int x, int y, int w, int h)
     if (bajo(A_VIDI, 1)) { int c = (g_mx - x) / lado, f = (g_my - yy + g_vdesp) / lado; uint32_t te = (uint32_t)(f * cols + c); if (c >= 0 && c < cols && te < nt) { static char ay[48]; ay[0] = 0; cat(ay, "Casilla ", sizeof ay); num(ay, sizeof ay, te); cat(ay, " ($", sizeof ay); hex(ay, sizeof ay, te, 5); cat(ay, ")", sizeof ay); g_ayuda = ay; borde(x + c * lado - 1, yy + f * lado - g_vdesp - 1, 34, 34, 0, K_ACC); } }
     corta_no();
 }
+/* SOMA_1434_NEOGEO_DESMONTADO: la figura elegida (con las tiras que cuelgan de ella), o una casilla suelta, al editor de dibujos */
+static void vid_figura(void)
+{
+    if (!vid_trae() || g_vsel < 1) return;
+    vid_sprites(); int c = g_vsg[g_vsel], n = 0, al = g_vv[0x8200 + c] & 0x3F; if (al > 32) al = 32;
+    for (int s = c; s <= 381 && g_vsg[s] == c && n < 32; s++) n++;
+    memset(g_fc, 0, sizeof g_fc); g_fcw = n; g_fch = al; memcpy(g_fpal, g_vp, sizeof g_fpal);
+    for (int k = 0; k < n; k++) for (int t = 0; t < al; t++) { uint16_t w0 = g_vv[(c + k) * 64 + t * 2], w1 = g_vv[(c + k) * 64 + t * 2 + 1]; uint32_t te = (uint32_t)w0 | (uint32_t)(w1 & 0xF0) << 12; struct figc *q = &g_fc[t * n + k]; if (te >= g_vcn / 128) continue; q->te = te; q->pal = (uint8_t)(w1 >> 8); q->dh = w1 & 1; q->dv = w1 >> 1 & 1; q->hay = 1; }
+    fig_abre();
+}
+static void vid_casilla(uint32_t te) { if (te >= g_vcn / 128) return; memset(g_fc, 0, sizeof g_fc); g_fcw = g_fch = 1; memcpy(g_fpal, g_vp, sizeof g_fpal); g_fc[0].te = te; g_fc[0].pal = (uint8_t)g_vpal; g_fc[0].hay = 1; fig_abre(); }
 static int vid_accion(int a, int v, int mx, int my)
 {
     switch (a) {
+    case A_VIDE: vid_figura(); return 1;
     case A_VIDQ: g_vque = v; g_vdesp = 0; return 1;
-    case A_VIDS: g_vsel = g_vsel >= 1 && g_vsc[g_vsel] == g_vsc[v] ? -1 : v; return 1;
+    case A_VIDS: g_vsel = g_vsel >= 1 && g_vsg[g_vsel] == g_vsg[v] ? -1 : v; return 1;
     case A_VIDP: g_vpal = v; return 1;
-    case A_VIDI: if (v == 0 && g_rvimg.w) { int px = (mx - g_rvimg.x) / g_vz, py = (my - g_rvimg.y) / g_vz, s = 381; for (; s >= 1; s--) if (g_vsh[s] > 0 && px >= g_vsx[s] && px < g_vsx[s] + g_vsw[s] && py >= g_vsy[s] && py < g_vsy[s] + g_vsh[s] && (g_vsel < 1 || g_vsc[s] != g_vsc[g_vsel])) break; g_vsel = s >= 1 ? s : -1;   /* el de encima; pulsando otra vez, el de debajo */ if (g_vsel >= 1) for (int k = 0; k < g_vnf; k++) if (g_vfilas[k] == g_vsc[g_vsel]) g_vdesp = k * 20 - 60; } return 1;
+    case A_VIDI: if (v == 1) { int c = (mx - g_rvimg.x) / 34, f = (my - g_rvimg.y + g_vdesp) / 34; if (g_desm && c >= 0 && c < g_vcol) vid_casilla((uint32_t)(f * g_vcol + c)); return 1; }   /* SOMA_1434 */
+        if (v == 0 && g_rvimg.w) { int px = (mx - g_rvimg.x) / g_vz, py = (my - g_rvimg.y) / g_vz, s = 381; for (; s >= 1; s--) if (g_vsh[s] > 0 && px >= g_vsx[s] && px < g_vsx[s] + g_vsw[s] && py >= g_vsy[s] && py < g_vsy[s] + g_vsh[s] && (g_vsel < 1 || g_vsg[s] != g_vsg[g_vsel])) break; g_vsel = s >= 1 ? s : -1;   /* el de encima; pulsando otra vez, el de debajo */ if (g_vsel >= 1) for (int k = 0; k < g_vnf; k++) if (g_vfilas[k] == g_vsg[g_vsel]) g_vdesp = k * 20 - 60; } return 1;
     default: return 0;
     }
 }

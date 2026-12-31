@@ -49,7 +49,9 @@ static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     else if ((r = palabra(args, "estudio"))) {                             /* SOMA_1411_NEOGEO_ESTUDIO */
         char n[96], d[240]; dc_nombre_de(r, n, sizeof n); for (char *c = n; *c; c++) if (*c == ' ') *c = '-';
         cpy(d, py_base(), sizeof d); cat(d, "/", sizeof d); cat(d, n, sizeof d); cat(d, "/proyecto.txt", sizeof d);
-        if (n[0] && vfs_size(d) < 0) { put(out, max, pp, "No hay ning\303\272n proyecto que se llame "); put(out, max, pp, n); put(out, max, pp, ". megadrive neogeo proyectos: los que hay.\n"); return 1; }
+        if (n[0] && vfs_size(d) < 0) {                                       /* SOMA_1434_NEOGEO_DESMONTADO: o uno de los del Deconstructor, con sus espacios */
+            char m[96] = "*"; dc_nombre_de(r, m + 1, sizeof m - 1); cpy(d, dc_base(), sizeof d); cat(d, "/", sizeof d); cat(d, m + 1, sizeof d); cat(d, "/codigo/p_00.asm", sizeof d);
+            if (vfs_size(d) > 0) { abre_estudio(m); put(out, max, pp, "Abierto en el estudio: es un juego desmontado.\n"); return 1; } put(out, max, pp, "No hay ning\303\272n proyecto que se llame "); put(out, max, pp, n); put(out, max, pp, ". megadrive neogeo proyectos: los que hay.\n"); return 1; }
         if (n[0]) cpy(g_py_ultimo, n, sizeof g_py_ultimo);
         abre_estudio(n); put(out, max, pp, n[0] ? "Abierto en el estudio.\n" : "El estudio de juegos de Neo Geo est\303\241 abierto.\n"); return 1;
     }

@@ -402,6 +402,7 @@ static void dc_accion(int a)
     case A_DECO_CARPETA: abre_archivos(g_dc.carpeta); { char m[260]; m[0] = 0; cat(m, "Abierta ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, " en Archivos.", sizeof m); avisa(m); } break;
     case A_DECO_REHACE: if (g_dc.hecho) dc_empieza(2); break;
     case A_DECO_OTRA: if (g_dc.estado != 1) { (void)vfs_unid_borrar_rec(g_dc.carpeta); g_dc.hecho = 0; g_dc.rehecha = 0; if (g_dc.prev) { kfree(g_dc.prev); g_dc.prev = 0; } dc_empieza(1); } break;
+    case A_DECO_ESTUDIO: { const char *q = g_dc.carpeta, *z = q; for (; *q; q++) if (*q == '/') z = q + 1; char n[96] = "*"; cat(n, z, sizeof n); abre_estudio(n); break; }   /* SOMA_1434_NEOGEO_DESMONTADO: ver neo_est_des.inc */
     case A_DECO_JUEGA: if (g_dc.rehecha && !g_dc.rehecha_r) { char r[320]; dc_completa(r, sizeof r, g_dc.rom_nombre); md_app_abre(r); } break;
     }
 }
@@ -485,6 +486,7 @@ static void pinta_deco(int x, int y, int w, int h)
     bx += ibtn(bx, by, 0, I_CHIP, "Reconstruir la ROM", "Montar la ROM con lo que hay en la carpeta (con tus cambios)", 0, A_DECO_REHACE, 0x0086EFACu) + 10;
     bx += ibtn(bx, by, 0, I_REINICIA, "Deconstruir otra vez", "Borrar la carpeta (y tus cambios) y hacerla de nuevo", 0, A_DECO_OTRA, 0) + 10;
     by += 44;
+    if (g_dc.consola == JT_NG) { ibtn(rx, by, 0, I_CREA, "Abrir en Crear juegos", "Jugarlo, verlo por dentro y cambiar sus dibujos y su programa, en el estudio de Neo Geo", 0, A_DECO_ESTUDIO, K_ACC2); by += 44; }   /* SOMA_1434 */
     if (g_dc.rehecha) {
         if (g_dc.rehecha_r) { fb_fill_rrect_aa(rx, by, rw, 48, 8, 0xFF3B1111u); txc(rx + 12, by + 4, rw - 24, 40, g_dc.rehecha_err, 12, 0x00FCA5A5u, 0); }
         else {

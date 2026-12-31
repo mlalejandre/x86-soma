@@ -8,6 +8,7 @@ static uint32_t *tmp_px(uint32_t n) { if (g_tmp_n < n) { if (g_tmp) kfree(g_tmp)
 /* la imagen de ese archivo, o 0. Vale hasta que se pidan otras MAX_IMG */
 static struct img *im(const char *ruta)
 {
+    if (g_desm && fig_es(ruta)) return fig_im();                          /* SOMA_1434_NEOGEO_DESMONTADO */
     struct fich *f = fi(ruta); if (!f) return 0;
     struct img *m = 0; for (int i = 0; i < MAX_IMG; i++) if (igual(g_im[i].ruta, ruta)) { m = &g_im[i]; break; }
     if (!m) { m = &g_im[0]; for (int i = 1; i < MAX_IMG; i++) if (g_im[i].uso < m->uso) m = &g_im[i]; if (m->px) kfree(m->px); memset(m, 0, sizeof *m); cpy(m->ruta, ruta, sizeof m->ruta); }
@@ -17,7 +18,7 @@ static struct img *im(const char *ruta)
         m->px = 0; m->ver = f->ver; struct wimg o; memset(&o, 0, sizeof o);
         if (!wi_decode_fit(f->d, f->n, &o, 8192, 8192) && o.px && o.w > 0 && o.h > 0) {
             m->w = o.w; m->h = o.h; m->px = (uint32_t *)kmalloc((uint32_t)(o.w * o.h) * 4u);
-            if (m->px) for (int i = 0; i < o.w * o.h; i++) { uint32_t p = o.px[i]; m->px[i] = nada(p) ? 0 : p | 0xFF000000u; }
+            if (m->px) for (int i = 0; i < o.w * o.h; i++) { uint32_t p = o.px[i]; m->px[i] = nada(p) || (g_desm && (p & 0xFFFFFFu) == 0xFFFFFFu) ? 0 : p | 0xFF000000u; }   /* SOMA_1434: en las hojas, el blanco es el color 0 */
         }
         wi_free(&o);
     }
@@ -70,7 +71,18 @@ static uint8_t *png_hace(const uint32_t *px, int w, int h, uint32_t *n)
     kfree(ix); if (c) kfree(c); if (wk) kfree(wk); if (!r && o) kfree(o);
     return r;
 }
-static void im_guarda(const char *ruta, const uint32_t *px, int w, int h, uint32_t etq) { uint32_t n; uint8_t *d = png_hace(px, w, h, &n); if (d) fi_pon(ruta, d, n, etq); else avisa_("No hay memoria para guardar ", ruta, 1); }
+static void im_guarda(const char *ruta, const uint32_t *px, int w, int h, uint32_t etq)
+{
+    uint32_t n; uint32_t *z = 0;
+    if (g_desm) {                                                         /* SOMA_1434: la figura, a sus hojas; una hoja, con su tamano de siempre y lo transparente en blanco */
+        if (fig_es(ruta)) { fig_guarda(px, w, h, etq); return; }
+        struct img *m = im(ruta); int W = m ? m->w : w, H = m ? m->h : h; z = (uint32_t *)kmalloc((uint32_t)(W * H) * 4u); if (!z) return;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint32_t p = x < w && y < h ? px[y * w + x] : 0; z[y * W + x] = nada(p) ? 0xFFFFFFFFu : p; }
+        px = z; w = W; h = H;
+    }
+    uint8_t *d = png_hace(px, w, h, &n); if (d) fi_pon(ruta, d, n, etq); else avisa_("No hay memoria para guardar ", ruta, 1);
+    if (z) kfree(z);
+}
 
 /* ---------------------------------------------------------------- un personaje: su imagen, sus cuadros y sus animaciones */
 static const char *const MODOS[] = { "jugador", "nave", "patrulla", "saltador", "volador", "persigue", "torreta", "bala", "premio", "vida", "cura", "meta", "caja", "jefe", "decorado", "caida", "propio", "control", "muelle", "plataforma", "arma", "llave", "puerta", 0 };

@@ -95,6 +95,7 @@ void nj_ram_pon(uint32_t dir, uint32_t v, int bytes)
 /* ---------------------------------------------------------------- los trabajos */
 static uint64_t g_nj_t0;
 const char *nj_base(void) { return py_base(); }
+const char *nj_base_des(void) { return dc_base(); }                          /* SOMA_1434_NEOGEO_DESMONTADO */
 int nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla)
 {
     md_app_init();

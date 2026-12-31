@@ -3,6 +3,7 @@
 #include "neo_ens.h"
 #include "neo_ns.h"
 #include "neo_dat.h"
+#include "neo_des.h"
 #include "neo_plantilla.h"
 #include "arc_inflate.h"
 
@@ -108,6 +109,10 @@ static int chips(const struct deco_es *es, const struct nens_res *n, uint32_t ng
     }
     return 0;
 }
+int neo_proy_chips(const struct deco_es *es, uint8_t *neo, uint32_t p, uint32_t s, uint32_t m, uint32_t v1, uint32_t v2, uint32_t c, uint32_t ngh, struct deco_res *r, char *err, uint32_t cap)   /* SOMA_1434_NEOGEO_DESMONTADO */
+{
+    struct nens_res n; dzero(&n, sizeof n); n.neo = neo; n.p = p; n.s = s; n.m = m; n.v1 = v1; n.v2 = v2; n.c = c; return chips(es, &n, ngh, r, err, cap);
+}
 static int genero(const char *g)
 {
     static const char *const G[] = { "accion", "pelea", "deportes", "conduccion", "plataformas", "mahjong", "disparos", "preguntas", "lucha", "puzle" };
@@ -128,6 +133,7 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
     uint8_t *pt = 0; int pn = es->lee(es->ctx, "proyecto.txt", &pt);
     if (pn < 0) { derr(err, cap, "En esa carpeta no hay ning\303\272n proyecto (falta proyecto.txt).", "", ""); return DECO_E_FORMATO; }
     char nom[64], aut[64], aut2[8], v[96], prin[96]; uint32_t anio = 0, ngh = 0; int gen = 0;
+    if (texto_valor(pt, (uint32_t)pn, "desmontado", v, sizeof v) && (v[0] | 32) == 's') { deco_free(pt); return neo_des_monta(es, con_chips, r, err, cap); }   /* SOMA_1434_NEOGEO_DESMONTADO */
     if (!texto_valor(pt, (uint32_t)pn, "nombre", nom, sizeof nom) || !nom[0]) dcp(nom, "Sin nombre", sizeof nom);
     if (!texto_valor(pt, (uint32_t)pn, "autor", aut, sizeof aut)) aut[0] = 0;
     if (!texto_valor(pt, (uint32_t)pn, "codigo", prin, sizeof prin) || !prin[0]) dcp(prin, "codigo/principal.asm", sizeof prin);

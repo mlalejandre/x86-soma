@@ -1,5 +1,5 @@
 /* SOMA_1411_NEOGEO_ESTUDIO: abrir y crear proyectos, y anadir, copiar, quitar y cambiar de nombre lo que llevan (incluido en neo_est.c) */
-struct proy { char n[96], tit[64], img[96]; int fw, fh; };
+struct proy { char n[96], tit[64]; };
 static struct proy g_pr[80]; static int g_npr, g_pr_desp;
 static int g_plant; static struct tfield g_ntf; static char g_nbuf[64]; static int g_nfoco; static int g_creando;
 static char g_ultimo[96];
@@ -8,22 +8,28 @@ static void ajustes_guarda(void) { char r[200], t[200]; ajustes_ruta(r, sizeof r
 static void ajustes_lee(void) { char r[200], q[16]; ajustes_ruta(r, sizeof r); uint32_t n = 0; char *t = vfs_size(r) > 0 ? vfs_read_alloc(r, &n) : 0; if (!t) return; char b[200]; uint32_t k = n < sizeof b - 1 ? n : (uint32_t)sizeof b - 1; memcpy(b, t, k); b[k] = 0; kfree(t); (void)dt_de(b, "ultimo", g_ultimo, sizeof g_ultimo); if (dt_de(b, "vista", q, sizeof q) && q[0] >= '0' && q[0] <= '2') g_vista = q[0] - '0'; }
 static void proy_mira(const char *nom)                                    /* un proyecto de la lista: su nombre y un dibujo */
 {
-    char r[320]; cpy(r, nj_base(), sizeof r); cat(r, "/", sizeof r); cat(r, nom, sizeof r); cat(r, "/proyecto.txt", sizeof r); uint32_t n = 0; char *t = vfs_size(r) > 0 ? vfs_read_alloc(r, &n) : 0; if (!t || g_npr >= 80) { if (t) kfree(t); return; }
+    char r[320]; car_de(nom, r, sizeof r);
+    if (nom[0] == DES_MARCA) { if (g_npr < 80 && des_vale(r)) { struct proy *p = &g_pr[g_npr++]; memset(p, 0, sizeof *p); cpy(p->n, nom, sizeof p->n); cpy(p->tit, nom + 1, sizeof p->tit); } return; }   /* SOMA_1434 */
+    cat(r, "/proyecto.txt", sizeof r); uint32_t n = 0; char *t = vfs_size(r) > 0 ? vfs_read_alloc(r, &n) : 0; if (!t || g_npr >= 80) { if (t) kfree(t); return; }
     char *b = (char *)kmalloc(n + 1); if (!b) { kfree(t); return; }
     memcpy(b, t, n); b[n] = 0; kfree(t); struct proy *p = &g_pr[g_npr++]; memset(p, 0, sizeof *p); cpy(p->n, nom, sizeof p->n); if (!dt_de(b, "nombre", p->tit, sizeof p->tit) || !p->tit[0]) cpy(p->tit, nom, sizeof p->tit);
     kfree(b);
 }
-static void proy_lista(void)
+static void proy_carpetas(int des)                                         /* des: los del Deconstructor */
 {
-    g_npr = 0; const char *b = nj_base();
-    if (b[1] == 't') { static char l[16384]; (void)vfs_format_list_ext(1, b, l, sizeof l); for (const char *p = l; *p; p++) if (empieza(p, "/tmp/neogeo/")) { const char *q = p + 12; char n[96]; uint32_t k = 0; while (q[k] && q[k] != '/' && q[k] != ',' && k < 95) { n[k] = q[k]; k++; } n[k] = 0; if (igual(n, "") || !empieza(q + k, "/proyecto.txt")) continue; proy_mira(n); } }
+    const char *b = des ? nj_base_des() : nj_base(), *fin = des ? "/codigo/p_00.asm" : "/proyecto.txt"; char n[96]; n[0] = DES_MARCA;
+    if (b[1] == 't') { static char l[16384]; uint32_t L = sl(b); (void)vfs_format_list_ext(1, b, l, sizeof l); for (const char *p = l; *p; p++) if (empieza(p, b) && p[L] == '/') { const char *q = p + L + 1; uint32_t k = 0; while (q[k] && q[k] != '/' && q[k] != ',' && k < 90) { n[k + (uint32_t)des] = q[k]; k++; } n[k + (uint32_t)des] = 0; if (!k || !empieza(q + k, fin)) continue; proy_mira(n); } }
     else {
         int tot = 0; if (unid_listar(b, 0, 0, &tot) < 0 || tot <= 0) return;
         if (tot > 400) tot = 400;
         struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((uint32_t)(tot + 1) * sizeof *d); if (!d) return;
-        int k = unid_listar(b, d, tot, &tot); for (int i = 0; i < k; i++) if (d[i].is_dir && sl(d[i].name) < 96) proy_mira(d[i].name);
+        int k = unid_listar(b, d, tot, &tot); for (int i = 0; i < k; i++) if (d[i].is_dir && sl(d[i].name) < 94) { cpy(n + des, d[i].name, sizeof n - 1); proy_mira(n); }
         kfree(d);
     }
+}
+static void proy_lista(void)
+{
+    g_npr = 0; proy_carpetas(0); proy_carpetas(1);                         /* SOMA_1434_NEOGEO_DESMONTADO: y los del Deconstructor */
     for (int i = 0; i < g_npr; i++) if (igual(g_pr[i].n, g_ultimo) && i) { struct proy t = g_pr[i]; memmove(g_pr + 1, g_pr, sizeof g_pr[0] * (size_t)i); g_pr[0] = t; }
 }
 static void cierra_proy(void)
@@ -34,9 +40,10 @@ static void cierra_proy(void)
 }
 static int abre_proy(const char *nom)
 {
-    char r[320]; cpy(r, nj_base(), sizeof r); cat(r, "/", sizeof r); cat(r, nom, sizeof r); cat(r, "/proyecto.txt", sizeof r);
+    char r[320], c[200]; car_de(nom, c, sizeof c); cpy(r, c, sizeof r); cat(r, "/proyecto.txt", sizeof r);
+    if (nom[0] == DES_MARCA && !des_prepara(c, nom + 1)) { avisa_("Esa carpeta no es de un juego de Neo Geo desmontado: ", nom + 1, 1); return 0; }   /* SOMA_1434 */
     if (vfs_size(r) <= 0) { avisa_("No encuentro ese proyecto: ", nom, 1); return 0; }
-    cierra_proy(); g_ref_hay = -1; g_pr_ver = 0; /* SOMA_1430_NEOGEO_COMPARA */ cpy(g_carpeta, nj_base(), sizeof g_carpeta); cat(g_carpeta, "/", sizeof g_carpeta); cat(g_carpeta, nom, sizeof g_carpeta); cpy(g_nombre, nom, sizeof g_nombre); g_pant = P_PROY; g_cur_leido = g_cop_leidas = 0; cpy(g_ultimo, nom, sizeof g_ultimo); ajustes_guarda();
+    cierra_proy(); g_ref_hay = -1; g_pr_ver = 0; /* SOMA_1430_NEOGEO_COMPARA */ cpy(g_carpeta, c, sizeof g_carpeta); { char q[8]; g_desm = dt("proyecto.txt", "desmontado", q, sizeof q) && q[0] == 's'; g_dcam_todo = 1; g_dtod_va = 0; g_dcam[0] = g_dcam_va[0] = 0; g_fcw = g_fch = 0; } cpy(g_nombre, nom, sizeof g_nombre); g_pant = P_PROY; g_cur_leido = g_cop_leidas = 0; cpy(g_ultimo, nom, sizeof g_ultimo); ajustes_guarda();
     lee_carpetas(); arbol(); int k = 0; for (int i = g_nno - 1; i >= 0; i--) if (g_no[i].tipo == N_NIVEL) k = i;
     elige(&g_no[k], PE_MAPA, 0); g_ver++; return 1;
 }

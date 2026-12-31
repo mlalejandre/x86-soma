@@ -230,6 +230,12 @@ Medir frena un poco el emulador. Solo se mide con esas páginas a la vista, con 
 En **El juego**, **Resumen** lleva diez pasos para conocerlo todo: jugar, cambiar al protagonista, hacer un trozo de nivel, dibujar, animar, la música, contar
 algo, que lo juegue SOMA, el código y sacar el cartucho. Pulsa en uno y te lleva. Se marcan solos al hacerlos, en el orden que quieras.
 
+## Un juego desmontado
+
+Los juegos de Neo Geo que desmonta el Deconstructor (en Consolas) también se abren aquí: salen en la lista de inicio. No tienen niveles ni personajes: a la
+izquierda están su programa, en ensamblador, y sus casillas. Se pulsa **Jugar**, y en *Por dentro → Vídeo* se elige un personaje y **Dibujar en esta figura**. El
+paso a paso, las paradas y las variables van como en los demás. Todo está en `docs/PARCHE_1434_NEOGEO_DESMONTADO.md`.
+
 ## Copias
 
 La pestaña **Copias** guarda el juego entero como está. Para volver, pulsa **Volver** en la que quieras: lo que tengas en ese momento se guarda antes en otra. Hay

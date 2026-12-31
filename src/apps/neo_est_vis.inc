@@ -35,7 +35,7 @@ static void pinta_inicio(int x, int y, int w, int h)
     for (int i = 0; i < g_npr; i++) {
         int px = x0 + i % nc * (tw_ + 12), py = yy + i / nc * 84 - g_pr_desp; if (py > yy + al || py < yy - 84) continue;
         int b = bajo(A_PROY, i); rr(px, py, tw_, 74, 10, b ? K_CAJA2 : K_CAJA); rr(px + 10, py + 11, 52, 52, 8, 0x00101725u); ico(px + 20, py + 21, 32, I_CART, i ? K_DIM : K_ACC);
-        txc(px + 74, py + 14, tw_ - 110, 24, g_pr[i].tit, 15, K_TXT, WF_BOLD); txc(px + 74, py + 38, tw_ - 110, 20, g_pr[i].n, 12, K_DIM, 0); zona(px, py, tw_ - 34, 74, A_PROY, i); if (b) g_ayuda = "Abrirlo";
+        txc(px + 74, py + 14, tw_ - 110, 24, g_pr[i].tit, 15, K_TXT, WF_BOLD); txc(px + 74, py + 38, tw_ - 110, 20, g_pr[i].n[0] == DES_MARCA ? "desmontado por el Deconstructor" : g_pr[i].n, 12, K_DIM, 0); zona(px, py, tw_ - 34, 74, A_PROY, i); if (b) g_ayuda = "Abrirlo";
         ico(px + tw_ - 28, py + 28, 18, I_BORRA, bajo(A_PROY_MENU, i) ? K_ERR : K_DIM); zona(px + tw_ - 34, py, 34, 74, A_PROY_MENU, i); if (bajo(A_PROY_MENU, i)) g_ayuda = "Borrar este juego";
     }
     corta_no();
@@ -60,7 +60,7 @@ static void pinta_barra(int x, int y, int w)
     xx += boton(xx, by, bh, bh, I_DES, 0, g_ndes ? 0 : -1, A_DES, 0, "Deshacer (Ctrl+Z)") + 4; xx += boton(xx, by, bh, bh, I_REH, 0, g_nreh ? 0 : -1, A_REH, 0, "Rehacer (Ctrl+Y)") + 14;
     int xd = x + w - 10; const char *jt = g_monta == M_JUGAR || g_monta == M_NIVEL ? "Montando\342\200\246" : "Jugar"; int jw = 116; xd -= jw; (void)boton(xd, by, jw, bh, I_PLAY, jt, 2, A_JUGAR, 0, "Montarlo y jugar desde el principio (F9)"); xd -= 8;
     if (g_sel.tipo == N_NIVEL) { int q = tw("Este nivel", 13, 0) + 46; xd -= q; (void)boton(xd, by, q, bh, I_PLAY, "Este nivel", 0, A_JUGAR_NIVEL, 0, "Jugar empezando por este nivel (F10)"); xd -= 14; } else xd -= 6;
-    xd -= bh; (void)boton(xd, by, bh, bh, I_IA, 0, g_ia_ver, A_IA, 0, "El ayudante: le pides algo y lo hace. Usa la IA que tengas puesta en Ajustes"); xd -= 12;   /* SOMA_1418 */
+    xd -= bh; if (!g_desm) (void)boton(xd, by, bh, bh, I_IA, 0, g_ia_ver, A_IA, 0, "El ayudante: le pides algo y lo hace. Usa la IA que tengas puesta en Ajustes"); xd -= 12;   /* SOMA_1418 */
     static const char *const V[] = { "Sencilla", "Completa", "Experta" }; static const char *const VQ[] = { "Solo lo que hace falta para hacer un juego", "Tambi\303\251n los dibujos, el c\303\263digo y lo que gasta de la consola", "Todo: el motor, el ensamblador y el procesador por dentro" };
     for (int i = 2; i >= 0; i--) { int q = tw(V[i], 12, 0) + 20; xd -= q; int on = g_vista == i, b = bajo(A_VISTA, i); rr(xd, by + 3, q - 2, bh - 6, 6, on ? K_CAJA2 : b ? K_CAJA : K_BAR); tx(xd + 9, by, bh, V[i], 12, on ? K_ACC : K_DIM, 0); zona(xd, by, q, bh, A_VISTA, i); if (b) g_ayuda = VQ[i]; }
     xd -= 10;
@@ -139,7 +139,7 @@ static int ins_celdas(int x, int y, int w, int pinta)                     /* las
         C(c_elige(cx, cy, cw, "Suelo en perspectiva", r, "suelo", Q_DIBUJO, "nada", "Un dibujo de 16, 32, 64 o 128 de ancho que se repite: cada l\303\255nea se mueve a su velocidad, m\303\241s deprisa cuanto m\303\241s abajo"));
         if (dt(r, "suelo", ci, sizeof ci) && ci[0] && !igual(ci, "no")) { C(c_num(cx, cy, cw, "El suelo, desde la l\303\255nea", r, "suelo_linea", 6400, 21600, 400, 16000, "De la pantalla, que tiene 224")); C(c_num(cx, cy, cw, "Arriba se mueve", r, "suelo_velocidad#0", 0, 400, 5, 60, "1: como lo de delante")); C(c_num(cx, cy, cw, "Abajo se mueve", r, "suelo_velocidad#1", 0, 400, 5, 140, "1: como lo de delante")); }
         for (int i = 0; i < 3; i++) C(c_num(cx, cy, cw, CO[i], r, CC[i], 0, 3100, 100, i == 0 ? 600 : i == 1 ? 1000 : 1800, "Lo que se ve donde no hay nada dibujado"));
-    } else if (g_sel.tipo == N_JUEGO) {
+    } else if (g_sel.tipo == N_JUEGO && !g_desm) {
         C(c_elige(cx, cy, cw, "Nombre", r, "nombre", Q_TEXTO, "Mi juego", "Sale en el t\303\255tulo y en el cartucho"));
         C(c_elige(cx, cy, cw, "Autor", r, "autor", Q_TEXTO, "", "Sale debajo del t\303\255tulo"));
         C(c_elige(cx, cy, cw, "A\303\261o", r, "anio", Q_NUMERO, "2026", "El a\303\261o del juego"));
@@ -204,7 +204,7 @@ static void pinta_der(int x, int y, int w, int h)
         int c = (int)((uint64_t)q->cpu_ult * 100 / NGM_CUADRO); t[0] = 0; num(t, sizeof t, c); cat(t, " %", sizeof t); barrita(x + m, yy, bw, "Procesador", c, 100, t, "Lo que tarda cada cuadro. Si llega al 100 %, el juego va m\303\241s despacio");
         t[0] = 0; num(t, sizeof t, q->paletas_max); cat(t, " de 256", sizeof t); barrita(x + m + bw + 16, yy, bw, "Paletas", (int)q->paletas_max, 256, t, "Juegos de 15 colores a la vez"); yy += 42;
     }
-    if (g_vista == 2 && g_j.hay_cpu && yy + 150 < y + h) {
+    if ((g_vista == 2 || g_desm) && g_j.hay_cpu && yy + 150 < y + h) {
         char t[120]; tx(x + m, yy, 20, "EL PROCESADOR", 11, K_DIM, WF_BOLD); yy += 22; t[0] = 0; cat(t, "PC ", sizeof t); hex(t, sizeof t, g_j.pc, 6); cat(t, "  ", sizeof t); cat(t, funcion_de(g_j.pc), sizeof t); txc(x + m, yy, jw, 18, t, 12, K_TXT, WF_FAM_MONO); yy += 20;
         for (int i = 0; i < 8; i += 2) { t[0] = 0; for (int k = 0; k < 2; k++) { cat(t, k ? "  D" : "D", sizeof t); num(t, sizeof t, i + k); cat(t, " ", sizeof t); hex(t, sizeof t, g_j.d[i + k], 8); } tx(x + m, yy, 16, t, 11, K_DIM, 0); t[0] = 0; for (int k = 0; k < 2; k++) { cat(t, k ? "  A" : "A", sizeof t); num(t, sizeof t, i + k); cat(t, " ", sizeof t); hex(t, sizeof t, g_j.a[i + k], 6); } tx(x + m + jw * 11 / 20, yy, 16, t, 11, K_DIM, 0); yy += 17; }
         yy += 8;
@@ -228,7 +228,14 @@ static void pinta_curso(int x, int y, int w, int h);
 static void pinta_resumen(int x, int y, int w, int h, int cart)
 {
     int yy = y + 6;
-    if (!cart) {
+    if (!cart && g_desm) {                                                 /* SOMA_1434_NEOGEO_DESMONTADO */
+        static const char *const T[] = { "Cambiar un dibujo", "Saber qui\303\251n hace algo", "Cambiar el programa" };
+        static const char *const Q[] = { "Juega, para, y en \302\253Por dentro\302\273, V\303\255deo, pulsa en un personaje y luego en \302\253Dibujar en esta figura\302\273. Lo que dibujes sale en el juego, sin parar la partida.",
+            "En \302\253Por dentro\302\273 est\303\241n las variables que usa el programa, con lo que valen ahora. Con el ojo, el juego se para en cuanto cambie una, en la l\303\255nea que la cambia.",
+            "En PROGRAMA est\303\241 en ensamblador. Puedes poner nombre a una rutina (cambia su L_ en todos los sitios) y a una variable: vidas equ $100234. Si quitas o pones instrucciones, lo de detr\303\241s se mueve." };
+        int cw = (w - 24) / 3; for (int i = 0; i < 3; i++) { int px = x + i * (cw + 12); rr(px, yy, cw, 206, 10, K_CAJA); txc(px + 14, yy + 10, cw - 28, 24, T[i], 14, K_ACC, WF_BOLD); (void)parrafo(px + 14, yy + 38, cw - 28, 19, Q[i], 13, 0x00C3CBDAu, 8); }
+        yy += 220; struct fich *f = fi("juego.txt"); if (f && y + h - yy > 60) pinta_texto_largo(x, yy, w, y + h - yy, (const char *)f->d);
+    } else if (!cart) {
         static const char *const Q[] = { "Niveles", "Personajes", "Canciones", "Efectos" }; int v[4] = { g_lni.k, g_lpe.k, g_lca.k, g_lef.k }, cw = (w - 36) / 4; for (int i = 0; i < 4; i++) { char t[12]; t[0] = 0; num(t, sizeof t, v[i]); rr(x + i * (cw + 12), yy, cw, 66, 10, K_CAJA); tx(x + i * (cw + 12) + 14, yy + 6, 34, t, 24, K_ACC, WF_BOLD); tx(x + i * (cw + 12) + 14, yy + 38, 20, Q[i], 13, K_DIM, 0); }
         yy += 82; pinta_curso(x, yy, w, y + h - yy);
     } else {
@@ -250,7 +257,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_cop.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
-    rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); { int q = tw("Que lo arregle la IA", 12, 0) + 40; (void)boton(x + w - 42 - q, y + 5, q, 26, I_IA, "Que lo arregle la IA", 0, A_IA, 11, "Se lo pide al ayudante, y te ense\303\261a el cambio antes de hacerlo"); }
+    rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); { int q = tw("Que lo arregle la IA", 12, 0) + 40; if (!g_desm) (void)boton(x + w - 42 - q, y + 5, q, 26, I_IA, "Que lo arregle la IA", 0, A_IA, 11, "Se lo pide al ayudante, y te ense\303\261a el cambio antes de hacerlo"); }
     ico(x + w - 28, y + 10, 16, I_CIERRA, K_DIM); zona(x + w - 36, y, 36, 34, A_ERR_CIERRA, 0);
     for (int i = 0; i < n; i++) { int b = bajo(A_ERROR, i); txc(x + 38, y + 30 + i * 24, w - 50, 24, g_err_t[i], 13, b ? K_ACC : 0x00F3C6CDu, 0); zona(x, y + 30 + i * 24, w, 24, A_ERROR, i); if (b) g_ayuda = "Ir a ese sitio"; }
 }
@@ -258,14 +265,14 @@ static void pinta_centro(int x, int y, int w, int h)
 {
     int p[8]; const char *t[8]; int n = pestanas(g_sel.tipo, p, t), m = 16; rect(x, y, w, h, K_WIN); int xx = x + m; char ti[60]; cpy(ti, g_sel.n, sizeof ti); int an = tw(ti, 17, WF_BOLD); if (an > w / 3) an = w / 3; txc(xx, y + 8, an + 2, 34, ti, 17, K_TXT, WF_BOLD); xx += an + 18;
     if (n > 1) for (int i = 0; i < n; i++) { int on = p[i] == g_pest, q = tw(t[i], 13, on ? WF_BOLD : 0) + 22; tx(xx + 11, y + 8, 34, t[i], 13, on ? K_TXT : bajo(A_PEST, p[i]) ? 0x00C3CBDAu : K_DIM, on ? WF_BOLD : 0); if (on) rr(xx + 8, y + 40, q - 16, 3, 1, K_ACC); zona(xx, y + 6, q, 38, A_PEST, p[i]); xx += q; }
-    int xd = x + w - m, bh = 30; if (g_sel.tipo != N_JUEGO && g_sel.tipo != N_EFECTOS && g_sel.tipo != N_INSTR && g_sel.tipo != N_TEXTOS && g_sel.tipo != N_CRED && !(g_sel.tipo == N_COD && g_sel.i >= 100)) {
+    int xd = x + w - m, bh = 30; if (!g_desm && g_sel.tipo != N_JUEGO && g_sel.tipo != N_EFECTOS && g_sel.tipo != N_INSTR && g_sel.tipo != N_TEXTOS && g_sel.tipo != N_CRED && !(g_sel.tipo == N_COD && g_sel.i >= 100)) {
         xd -= bh; (void)boton(xd, y + 10, bh, bh, I_BORRA, 0, 0, A_BORRA, 0, "Quitarlo del juego"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_COPIA, 0, 0, A_COPIA, 0, "Hacer otro igual"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_LAPIZ, 0, 0, A_RENOM, 0, "Cambiarle el nombre");
         if (g_sel.tipo == N_NIVEL) { xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_ABAJO, 0, g_sel.i + 1 < g_lni.k ? 0 : -1, A_BAJA_N, 0, "Que vaya despu\303\251s"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_ARRIBA, 0, g_sel.i > 0 ? 0 : -1, A_SUBE, 0, "Que vaya antes"); }
     }
     int cy = y + 52, ch = h - 52, ne = g_nerr > 5 ? 5 : g_nerr; if (ne) { int eh = 34 + ne * 24 + 10; pinta_errores(x + m, y + h - eh, w - 2 * m, ne); ch -= eh + 6; }
     if (g_sel.tipo == N_NADA || ch < 40) return;
     switch (g_pest) {
-    case PE_TEXTO: case PE_GEN: { int de = g_pest == PE_TEXTO && g_vista == 2 && g_sel.tipo == N_COD ? 34 : 0; ch -= de; ce_render(x, cy, w, ch, !g_foco_juego && !g_dlg.si); if (de) pinta_dep_linea(x, cy + ch, w); }   /* SOMA_1419 */
+    case PE_TEXTO: case PE_GEN: { int de = g_pest == PE_TEXTO && (g_vista == 2 || g_desm) && g_sel.tipo == N_COD ? 34 : 0; ch -= de; ce_render(x, cy, w, ch, !g_foco_juego && !g_dlg.si); if (de) pinta_dep_linea(x, cy + ch, w); }   /* SOMA_1419 */
         g_red.x = x; g_red.y = cy; g_red.w = w; g_red.h = ch; break;
     case PE_VER: case PE_CART: pinta_resumen(x + m, cy, w - 2 * m, ch - 8, g_pest == PE_CART); break;
     case PE_ANIM: pinta_animaciones(x + m, cy, w - 2 * m, ch - 8); break;

@@ -913,6 +913,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Música de un MIDI** (1431): los juegos de Neo Geo traen canciones de archivos `.mid`, repartidas entre los canales de la consola.  <!-- SOMA_1431_NEOGEO_MIDI -->
 - **Suelo en perspectiva** (1432): los niveles de Neo Geo pueden tener un suelo en el que cada línea se mueve a su velocidad.  <!-- SOMA_1432_NEOGEO_SUELO -->
 - **El Deconstructor y las direcciones cortas** (1433): `jsr ($0400).w` sale con su etiqueta, y su código, como instrucciones.    <!-- SOMA_1433_DECO_CORTOS -->
+- **Abrir juegos desmontados** (1434): los de Neo Geo que saca el Deconstructor se juegan, se miran por dentro y se cambian en «Crear juegos».  <!-- SOMA_1434_NEOGEO_DESMONTADO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

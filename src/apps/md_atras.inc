@@ -92,6 +92,7 @@ static void nd_suelta(void)
 static void nd_tras_cuadro(void);
 static void nd_paso(void)
 {
+    if (g_nd.pide) nd_pon();                                             /* SOMA_1434_NEOGEO_DESMONTADO: un paso con el juego en marcha: lo que medir se acaba de pedir */
     uint32_t modo = g_nd.modo; int r = -1; if (!g_jugando || S != &EMU_NG || !g_nd.on) return;
     g_pausa = 1; if (!g_nd.ram && !(g_nd.ram = (uint8_t *)kmalloc(65536))) return;
 #ifdef EMU_REMOTO

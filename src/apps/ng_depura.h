@@ -10,7 +10,7 @@
 /* SOMA_1426_NEOGEO_PASOS: ademas, ir paso a paso y pararse cuando cambia una variable. El juego no se para de verdad a mitad de un cuadro: al
  * empezar cada cuadro se guarda como estaba todo (est0), y un paso es repetir ese mismo cuadro desde el principio, que sale igual, y hacer la
  * foto un poco mas adelante. Asi lo que se ve es exacto y volver atras sigue valiendo */
-enum { NGD_SIGUE, NGD_INSTR, NGD_LINEA, NGD_SOBRE, NGD_SALE };            /* hasta la proxima parada; una instruccion; hasta el siguiente trozo; sin entrar en lo que llame; hasta salir */
+enum { NGD_SIGUE, NGD_INSTR, NGD_LINEA, NGD_SOBRE, NGD_SALE, NGD_SOBRE1, NGD_SALE1 };            /* SOBRE1 y SALE1 (SOMA_1434_NEOGEO_DESMONTADO): lo mismo, pero vale cualquier instruccion y no solo el principio de un trozo; hasta la proxima parada; una instruccion; hasta el siguiente trozo; sin entrar en lo que llame; hasta salir */
 enum { NGD_POR_PUNTO = 1, NGD_POR_PASO, NGD_POR_CAMBIO };
 struct ngd_foto { uint32_t pc, sr, d[8], a[8]; uint32_t por, antes, cuenta, v_antes, v_ahora; uint8_t cod[12]; };   /* por: NGD_POR_*; antes: la instruccion anterior (la que cambio la variable); cod: lo que hay en pc */
 struct ng_dep {
@@ -35,6 +35,7 @@ static inline void ngd_traza(void *ctx, uint32_t pc)
     d->cuenta++; int mira = !d->hay && d->cuenta > d->desde;
     if (d->v_n) { uint32_t v = ngd_ve(n, d->v_dir, d->v_n); if (v != d->v_val) { d->v_ant = d->v_val; d->v_val = v; if (mira) { ngd_para_ya(n, d, pc, NGD_POR_CAMBIO); mira = 0; } } }
     if (mira && d->modo == NGD_INSTR && (n->cpu.sr >> 8 & 7u) <= d->ipl0) { ngd_para_ya(n, d, pc, NGD_POR_PASO); mira = 0; }
+    if (mira && d->modo >= NGD_SOBRE1 && (n->cpu.sr >> 8 & 7u) <= d->ipl0 && (d->modo == NGD_SOBRE1 ? n->cpu.a[7] >= d->sp0 : n->cpu.a[7] > d->sp0)) { ngd_para_ya(n, d, pc, NGD_POR_PASO); mira = 0; }
     d->pc_ant = pc;
     if (i >= d->nc || d->cor[i] != pc) return;
     d->vec[i]++; if (!mira) return;

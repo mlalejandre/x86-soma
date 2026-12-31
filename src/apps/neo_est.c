@@ -203,7 +203,10 @@ static int boton(int x, int y, int w, int h, int ic, const char *t, int on, int 
     if (b && ayuda) g_ayuda = ayuda;
     return an;
 }
+/* SOMA_1434_NEOGEO_DESMONTADO: g_desm: el proyecto es un juego desmontado; g_dcam: sus dibujos y muestras que han cambiado y no estan en ningun montaje (g_dcam_va, en el de ahora) */
+static int g_desm, g_dcam_todo, g_dtod_va; static char g_dcam[3000], g_dcam_va[3000]; static void des_cambia(const char *ruta); static void des_antes(void); static void des_montado(void);
 #include "neo_est_doc.inc"
+struct img; static struct img *fig_im(void); static void fig_guarda(const uint32_t *px, int w, int h, uint32_t etq); static int fig_es(const char *ruta); static int fig_colores(uint32_t *o, int max);
 #include "neo_est_img.inc"
 
 /* ---------------------------------------------------------------- lo que se elige */
@@ -214,7 +217,7 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA,   /* SOMA_1413_NEOGEO_DIBUJO */
        A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP,
        A_HPAG, A_HOP, A_HIMG, A_HTXT, A_IDI, A_HCEL, A_HQUITA,
-       A_PRU, A_PRC, A_PRVE, A_CMP, /* SOMA_1430_NEOGEO_COMPARA */ A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_DEPS, A_DEPW, A_DEPQ, A_VIDQ, A_VIDS, A_VIDI, A_VIDP, /* SOMA_1426_NEOGEO_PASOS */ A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO };   /* SOMA_1417_NEOGEO_PRUEBAS */
+       A_PRU, A_PRC, A_PRVE, A_CMP, /* SOMA_1430_NEOGEO_COMPARA */ A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_DEPS, A_DEPW, A_DEPQ, A_VIDQ, A_VIDS, A_VIDI, A_VIDP, A_VIDE, /* SOMA_1426_NEOGEO_PASOS */ A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO };   /* SOMA_1417_NEOGEO_PRUEBAS */
          /* SOMA_1416_NEOGEO_HISTORIA */
          /* SOMA_1414_NEOGEO_MUSICA */
 static int g_pr_ver, g_ref_hay = -1;                                      /* SOMA_1430_NEOGEO_COMPARA: neo_est_pru.inc */
@@ -261,7 +264,7 @@ static void monta(int para)
 {
     if (!hay_proy()) return;
     if (g_monta) { if (!g_monta_luego || para == M_JUGAR || para == M_NIVEL) g_monta_luego = para; return; }
-    texto_cierra(); vuelca(1); if (para != M_EXPORTA) { son_antes_de_montar(); prueba_escribe(); }
+    texto_cierra(); vuelca(1); if (g_desm) des_antes(); else if (para != M_EXPORTA) { son_antes_de_montar(); prueba_escribe(); }   /* SOMA_1434 */
     if (!nj_trabaja(para == M_EXPORTA ? 5 : 4, g_carpeta, g_nombre, 0)) { g_monta_luego = para; return; }
     g_monta = para; g_cambio = 0; g_ver++;
 }
@@ -297,14 +300,14 @@ static void monta_acaba(const struct nj_res *r)
 {
     int para = g_monta; g_monta = 0; g_ver++; if (para == M_PRUEBA) { if (!r->r) cur_hecho(7); pru_acaba(r); return; } fi_olvida("salida/informe.txt"); fi_olvida("salida/errores.txt"); fi_olvida("salida/indice.txt"); fi_olvida("salida/generado.asm");
     if (r->r) { lee_errores(); if (!g_nerr) { cpy(g_err_t[0], r->err[0] ? r->err : "No se pudo montar.", sizeof g_err_t[0]); g_nerr = 1; } if (para != M_VIVO) g_foco_juego = 0; g_monta_luego = 0; return; }
-    g_nerr = 0; g_monta_ms = r->ms; g_monta_tam = r->tam; g_monta_ins = r->instrucciones; g_monta_avi = r->avisos;
+    des_montado(); g_nerr = 0; g_monta_ms = r->ms; g_monta_tam = r->tam; g_monta_ins = r->instrucciones; g_monta_avi = r->avisos;
     if (para == M_EXPORTA) { cur_hecho(9); avisa("Exportado: salida/juego.neo y, en salida/chips, un archivo por chip."); return; }
     char neo[320]; completa(neo, sizeof neo, NEO_PROY_NEO); uint32_t n = 0; char *t = lee_salida("salida/simbolos.txt", &n); uint32_t h = t ? suma_sim(t) : 0;
     char *sa = lee_salida("salida/sonido.asm", &n); uint32_t hs = sa ? suma_h(2166136261u, (const uint8_t *)sa, n) : 0; int son = hs != g_sim_son; if (sa) kfree(sa);
     uint32_t jn = 0; char *ju = 0; (void)jn; (void)ju;
     nj_estado(&g_j); int marcha = g_j.puesto && (g_j.jugando || g_j.cargando);
     if (para == M_VIVO && marcha && g_sala && h != g_sim) { if (t) kfree(t); g_sim = 0; g_tocar_al_montar |= g_toca; monta(M_SONIDO); return; }
-    if (para == M_VIVO && marcha && h == g_sim) { nj_abre(neo, son ? 2 : 1); g_sim_son = hs; if (g_sala) son_montado(); else nj_ram_pon(g_dir_rehaz, son ? 3 : 1, 1); }
+    if (para == M_VIVO && marcha && h == g_sim) { nj_abre(neo, son ? 2 : 1); g_sim_son = hs; if (g_sala) son_montado(); else if (!g_desm) nj_ram_pon(g_dir_rehaz, son ? 3 : 1, 1); }
     else if (para == M_VIVO && marcha && (g_prueba_e[0] || g_prueba_g[0])) { if (t) kfree(t); g_sim = 0; monta(M_NIVEL); return; }   /* la escena o la partida, desde el principio */
     else if (para == M_VIVO && marcha) {
         /* otro programa u otras medidas: no vale la partida que habia. Si solo han cambiado los datos, vuelve al mismo sitio */
@@ -378,6 +381,12 @@ static void arbol(void)
 {
     g_nno = 0; g_arbol_mal = 0; char r[96]; lee_lista("personajes", &g_lpe); lee_lista("niveles", &g_lni); lee_lista("canciones", &g_lca); lee_lista("escenas", &g_les); lee_efectos();
     nodo_pon(N_JUEGO, 0, "El juego", "proyecto.txt", I_CART);
+    if (g_desm) {                                                         /* SOMA_1434 */
+        nodo_pon(N_TIT, N_COD, "PROGRAMA", "", 0); for (int i = 0; i < g_ncod; i++) { cpy(r, "codigo/", sizeof r); cat(r, g_cod[i], sizeof r); nodo_pon(N_COD, i, g_cod[i], r, I_COD); }
+        if (fig_im()) nodo_pon(N_DIB, -1, "La figura elegida", "figura", I_IMG);
+        nodo_pon(N_TIT, N_DIB, "CASILLAS", "", 0); for (int i = 0; i < g_ndib; i++) { cpy(r, "tiles/", sizeof r); cat(r, g_dib[i], sizeof r); nodo_pon(N_DIB, i, g_dib[i], r, I_IMG); }
+        return;
+    }
     nodo_pon(N_TIT, N_NIVEL, "NIVELES", "", 1); for (int i = 0; i < g_lni.k; i++) { ruta_de(r, sizeof r, "niveles", g_lni.n[i]); nodo_pon(N_NIVEL, i, g_lni.n[i], r, I_NIVEL); }
     nodo_pon(N_TIT, N_PERS, "PERSONAJES Y COSAS", "", 1); for (int i = 0; i < g_lpe.k; i++) { ruta_de(r, sizeof r, "personajes", g_lpe.n[i]); nodo_pon(N_PERS, i, g_lpe.n[i], r, I_PERS); }
     nodo_pon(N_TIT, N_CANCION, "SONIDO", "", 1); nodo_pon(N_EFECTOS, 0, "Efectos", "sonido/efectos.txt", I_SON); nodo_pon(N_INSTR, 0, "Instrumentos", "sonido/instrumentos.txt", I_ENGR);
@@ -396,7 +405,8 @@ static int pestanas(int tipo, int *p, const char **t)                     /* las
     int n = 0;
 #define PES(a, b) p[n] = a, t[n++] = b
     switch (tipo) {
-    case N_JUEGO: PES(PE_VER, "Resumen"); PES(PE_PRU, "Pruebas"); if (g_vista >= 1) PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); PES(PE_COP, "Copias"); break;
+    case N_JUEGO: if (g_desm) { PES(PE_VER, "Resumen"); PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); return n; }   /* SOMA_1434 */
+        PES(PE_VER, "Resumen"); PES(PE_PRU, "Pruebas"); if (g_vista >= 1) PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); PES(PE_COP, "Copias"); break;
     case N_PERS: PES(PE_ANIM, "Animaciones"); PES(PE_DIB, "Dibujo"); break;
     case N_NIVEL: PES(PE_MAPA, "Mapa"); break;
     case N_EFECTOS: case N_INSTR: case N_CANCION: PES(PE_SON, tipo == N_CANCION ? "M\303\272sica" : tipo == N_EFECTOS ? "Efectos" : "Instrumentos"); break;
@@ -406,7 +416,7 @@ static int pestanas(int tipo, int *p, const char **t)                     /* las
     case N_CRED: PES(PE_HIS, "C\303\263mo salen"); if (!g_vista) PES(PE_TEXTO, "Texto"); break;
     default: break;
     }
-    if (tipo == N_COD) { PES(PE_TEXTO, "C\303\263digo"); if (g_vista == 2) PES(PE_GEN, "Ensamblador generado"); } else if (g_vista >= 1 && tipo != N_DIB) PES(PE_TEXTO, "Texto");
+    if (tipo == N_COD) { PES(PE_TEXTO, "C\303\263digo"); if (g_vista == 2 && !g_desm) PES(PE_GEN, "Ensamblador generado"); } else if (g_vista >= 1 && tipo != N_DIB) PES(PE_TEXTO, "Texto");
 #undef PES
     return n;
 }
@@ -441,6 +451,7 @@ static int elige_ruta(const char *ruta, int pest, int linea)
     return 0;
 }
 
+#include "neo_est_des.inc"                                              /* SOMA_1434_NEOGEO_DESMONTADO */
 #include "neo_est_proy.inc"
 #include "neo_est_vis.inc"
 #include "neo_est_ent.inc"

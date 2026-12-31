@@ -48,6 +48,7 @@ static void cur_toca(const char *r);
 static void fi_cambia(struct fich *f, uint8_t *d, uint32_t n, int hay)     /* sin apuntar nada para deshacer */
 {
     f->d = d; f->n = n; f->hay = (uint8_t)(hay ? 1 : 0); f->sucio = 1; f->t = g_cambio = ahora(); f->ver = ++g_fver; if (es_codigo(f->ruta)) g_cambio_cod = 1;
+    des_cambia(f->ruta);                                                   /* SOMA_1434_NEOGEO_DESMONTADO */
     cur_toca(f->ruta);                                                     /* SOMA_1422: el curso */
     if (igual(f->ruta, "proyecto.txt")) g_arbol_mal = 1;
     g_ver++;
@@ -165,4 +166,5 @@ static int lee_dir(const char *dir, const char *e1, const char *e2, char (*o)[48
     for (int i = 1; i < n; i++) for (int j = i; j > 0; j--) { const char *a = o[j - 1], *b = o[j]; while (*a && *a == *b) { a++; b++; } if ((uint8_t)*a <= (uint8_t)*b) break; char t[48]; cpy(t, o[j], 48); cpy(o[j], o[j - 1], 48); cpy(o[j - 1], t, 48); }
     return n;
 }
-static void lee_carpetas(void) { g_ndib = lee_dir("graficos", ".png", 0, g_dib, 160); g_ncod = lee_dir("codigo", ".ns", ".asm", g_cod, 64); g_nmot = lee_dir("motor", ".ns", ".asm", g_mot, 32); g_arbol_mal = 1; }
+static void lee_carpetas(void) { if (g_desm) { g_ndib = lee_dir("tiles", ".png", 0, g_dib, 160); g_ncod = lee_dir("codigo", ".asm", 0, g_cod, 64); g_nmot = 0; g_arbol_mal = 1; return; }   /* SOMA_1434 */
+    g_ndib = lee_dir("graficos", ".png", 0, g_dib, 160); g_ncod = lee_dir("codigo", ".ns", ".asm", g_cod, 64); g_nmot = lee_dir("motor", ".ns", ".asm", g_mot, 32); g_arbol_mal = 1; }
