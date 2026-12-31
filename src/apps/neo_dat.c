@@ -263,6 +263,33 @@ static void lee_pers(struct dat *d, const char *t, struct pers *p)
 }
 
 #include "neo_tex.inc"
+/* SOMA_1443_NEOGEO_MARCADOR: "marcador vidas: 9 1 rojo icono 3": donde (en letras), de que color y como sale cada cosa del marcador. Lo que no se diga, como siempre */
+static const char *const MARCAS[] = { "puntos", "vidas", "energia", "llaves", "jefe", "uno", "dos", "segundo", 0 }, *const MCOLOR[] = { "blanco", "rojo", "amarillo", "gris", "verde", "azul", 0 }, *const MFORMA[] = { "dibujos", "barra", "numero", 0 };
+static void marcador(struct dat *d, const uint8_t *pt, uint32_t pn)
+{
+    int M[7][6] = { { 1, 1, 0, 0, 0, 7 }, { 9, 1, 1, 0, 0, 1 }, { 1, 2, 1, 0, 3, 8 }, { 19, 1, 2, 0, 12, 1 }, { 8, 26, 1, 1, 3, 24 }, { 255, 1, 0, 0, 0, 3 }, { 255, 2, 0, 0, 0, 3 } }, otro = 28, lin = 0; char l[300], q[40]; struct tx *t = &d->t; d->arch = "proyecto.txt";
+    for (uint32_t i = 0; i < pn; i++) {
+        uint32_t k = 0; while (i < pn && pt[i] != '\n') { if (pt[i] != '\r' && k + 1 < sizeof l) l[k++] = (char)pt[i]; i++; } l[k] = 0; lin++;
+        const char *p = sal(l); uint32_t e = 0; static const char PF[] = "marcador "; while (e < 9 && p[e] == PF[e]) e++; if (e < 9) continue;
+        d->lin = (uint32_t)lin; p = sal(p + 9); e = 0; while (letra(*p) && e + 1 < sizeof q) q[e++] = *p++; q[e] = 0; p = sal(p); if (*p != ':') continue;
+        int c = cual(MARCAS, q), x; p++; if (c < 0) { opciones(d, "no conozco eso del marcador: ", q, MARCAS); continue; }
+        if (c == 7) { if (!num(&p, &otro) || otro < 0 || otro > 38) { mal(d, "marcador segundo: cu\303\241ntas letras m\303\241s a la derecha va lo del segundo jugador (28)", 0, 0); otro = 28; } continue; }
+        const char *z = p; if (pal(&z, q, sizeof q) && dig(q, "no")) { M[c][0] = 255; continue; }
+        if (!num(&p, &M[c][0]) || !num(&p, &M[c][1]) || M[c][0] < 0 || M[c][0] > 39 || M[c][1] < 0 || M[c][1] > 27) { mal(d, "en el marcador van primero la columna (0 a 39) y la fila (0 a 27), o no: ", l, 0); M[c][0] = M[c][1] = 1; continue; }
+        while (pal(&p, q, sizeof q)) {
+            if ((x = cual(MCOLOR, q)) >= 0) M[c][2] = x;
+            else if ((x = cual(MFORMA, q)) >= 0) { if (c != 2 && c != 4) mal(d, "solo la energ\303\255a y el jefe pueden ser ", q, 0); M[c][3] = x; }
+            else if (dig(q, "icono")) { if (!num(&p, &x) || x < 0 || x > 255) mal(d, "icono es el n\303\272mero de una letra de motor/letras.png, de 0 a 255 (0: ninguno)", 0, 0); else M[c][4] = x; }
+            else if (dig(q, "largo")) { int mx = c == 4 ? 38 : c == 2 ? 20 : 8; if (!num(&p, &x) || x < 1 || x > mx) mal(d, "ese largo no vale: ", l, 0); else M[c][5] = x; }
+            else { mal(d, "no entiendo esto del marcador: ", q, 0); break; }
+        }
+        x = M[c][0] + ((c == 2 || c == 4) && M[c][3] == 2 ? 3 : M[c][5]) + (c != 2 && c != 4 && M[c][4] ? 1 : 0); if (x > 40) mal(d, "eso del marcador se sale por la derecha: ", l, 0);
+    }
+    d->lin = 0; tx_pon(t, "MARCAS: const Marca[] = [\n"); static const char *const K[] = { "    Marca(col=", ", fila=", ", color=", ", forma=", ", icono=", ", largo=" };
+    for (int c = 0; c < 7; c++) { for (int k = 0; k < 6; k++) { tx_pon(t, K[k]); tx_num(t, M[c][k]); } tx_pon(t, "),\n"); }
+    int sc = M[0][0] == 255 ? 26 : M[0][0] + otro - 3, sf = M[0][0] == 255 ? 1 : M[0][1]; if (sc > 26) sc = 26; if (sc < 0) sc = 0;
+    tx_pon(t, "]\nconst MARCA_2 = "); tx_num(t, otro); tx_pon(t, "\nconst MARCA_START = "); tx_num(t, sc); tx_pon(t, "\nconst MARCA_START_F = "); tx_num(t, sf); tx_c(t, '\n');   /* "Pulsa Start", donde van los puntos del segundo */
+}
 /* ---------------------------------------------------------------- un nivel */
 /* SOMA_1427_NEOGEO_ZONAS: "zona X Y ANCHO ALTO [siempre]: accion; accion...". Cada accion sale como una Zona; devuelve cuantas van */
 static int zona(struct dat *d, const char *s, struct tx *o, int nz, const struct cosa *pe, int npe, const struct cosa *mu, int nmu, const struct cosa *ec, int nec)
@@ -449,6 +476,7 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     una_de(d, pt, pn, "escena_inicio", "ESCENA_INICIO", "E_", ec, nec, "255"); una_de(d, pt, pn, "escena_final", "ESCENA_FINAL", "E_", ec, nec, "255");
     tx_pon(t, "const CUADRO_TITULO = "); tx_num(t, texto_valor(pt, pn, "imagen_titulo", v, sizeof v) && v[0] && !dig(v, "no") ? cuadro_de(d, C, v) : 255); tx_c(t, '\n');
     if (juego) creditos(d);
+    if (juego) marcador(d, pt, pn);
     d->arch = "proyecto.txt";
     if (nec) { tx_pon(t, "enum:\n"); for (int i = 0; i < nec; i++) { tx_pon(t, "    E_"); nombre_c(ec[i].n, t); tx_c(t, '\n'); } }
     {   /* SOMA_1411_NEOGEO_ESTUDIO: probar un nivel, desde un sitio */

@@ -106,6 +106,16 @@ struct Personaje:
     centro: u8                      # 1: al cambiar de talla se queda en su sitio por el centro; 0, por los pies
     anims: Anim[8]
 
+# SOMA_1443_NEOGEO_MARCADOR: donde y como sale cada cosa del marcador (marcador ..., en proyecto.txt)
+enum: MC_PUNTOS, MC_VIDAS, MC_ENERGIA, MC_LLAVES, MC_JEFE, MC_UNO, MC_DOS
+enum: MF_DIBUJOS, MF_BARRA, MF_NUMERO
+struct Marca:
+    col: u8, fila: u8               # en letras: 40 a lo ancho y 28 a lo alto. col 255: no sale
+    color: u8                       # la paleta de las letras
+    forma: u8                       # MF_...
+    icono: u8                       # que letra va delante, o hace de dibujo: 3, un corazon. 0: ninguna
+    largo: u8                       # las cifras del numero, o lo que mide la barra
+
 struct Objeto:                      # algo puesto en un nivel
     x: i16, y: i16
     tipo: u8, dato: u8
@@ -1039,50 +1049,74 @@ _m_p: u32[2]
 _m_v: u8[2]
 _m_h: i8[2]
 _m_ll: u8 = 255
-def _marcador(j: u8, col: u16, todo: bool):
+marcas: u32[2]                      # SOMA_1443_NEOGEO_MARCADOR: dos numeros tuyos para el marcador ("marcador uno: 30 1", en proyecto.txt)
+_m_n: u32[2]
+
+def _marca_num(m: Marca, dx: u16, n: u32):
+    if m.col == 255: return
+    col: u16 = m.col + dx
+    if m.icono:
+        pon_letra(col, m.fila, letra + m.icono, m.color)
+        col += 1
+    escribe_num(col, m.fila, n, m.largo, m.color)
+
+def _marca_tira(m: Marca, col: u16, v: i16, tope: i16):    # v de tope, con dibujos o con una barra
+    si: u16 = letra + (0xDB if m.forma == MF_BARRA else m.icono)
+    no: u16 = letra + (0xB1 if m.forma == MF_BARRA else 0xF9)
+    for i in range(tope): pon_letra(col + i, m.fila, si if i < v else no, m.color)
+
+def _marcador(j: u8, dx: u16, todo: bool):
     a = &actores[j]
     v: i8 = a.vida if a.vivo else 0
     if v < 0: v = 0
-    if todo or puntos[j] != _m_p[j]:
+    if todo or puntos[j] != _m_p[j]:                                    # primero si ha cambiado: esto se mira en todos los cuadros
         _m_p[j] = puntos[j]
-        escribe_num(col, 1, puntos[j], 7)
+        _marca_num(&MARCAS[MC_PUNTOS], dx, puntos[j])
     if todo or vidas[j] != _m_v[j]:
         _m_v[j] = vidas[j]
-        escribe_num(col + 8, 1, vidas[j], 1, 1)
+        _marca_num(&MARCAS[MC_VIDAS], dx, vidas[j])
     if todo or v != _m_h[j]:
         _m_h[j] = v
-        n = min(a.p.vida, 8)
-        if a.p.vida <= 8:
-            for i in range(n):
-                pon_letra(col + i, 2, letra + (0x03 if i < v else 0xF9), 1)
-        else: escribe_num(col, 2, v, 3, 1)
+        m = &MARCAS[MC_ENERGIA]
+        if m.col == 255: return
+        if m.forma == MF_BARRA: _marca_tira(m, m.col + dx, i16(v) * m.largo // max(i16(a.p.vida), 1), m.largo)
+        elif m.forma == MF_DIBUJOS and a.p.vida <= m.largo: _marca_tira(m, m.col + dx, v, a.p.vida)
+        else: escribe_num(m.col + dx, m.fila, v, 3, m.color)
 
-def pinta_marcador():               # los puntos, las vidas y la energia, arriba
+def pinta_marcador():               # los puntos, las vidas y la energia. Donde va cada cosa lo dice proyecto.txt
     todo = _m_gen != _borrados
     _m_gen = _borrados
-    if activo[0]: _marcador(0, 1, todo)
+    if activo[0]: _marcador(0, 0, todo)
     if JUGADORES > 1:
-        if activo[1]: _marcador(1, 29, todo or _m_v[1] == 255)
+        if activo[1]: _marcador(1, MARCA_2, todo or _m_v[1] == 255)
         else:
             _m_v[1] = 255
             if cuadros & 63 == 0:
-                borra_trozo(26, 1, 13)
-                if cuadros & 64: escribe(27, 1, texto(TX_PULSA_START), 3)
+                borra_trozo(MARCA_START, MARCA_START_F, 13)
+                if cuadros & 64: escribe(MARCA_START + 1, MARCA_START_F, texto(TX_PULSA_START), 3)
     if todo or llaves != _m_ll:
         _m_ll = llaves
-        if llaves:
-            pon_letra(19, 1, letra + 0x0C, 2)
-            escribe_num(20, 1, llaves, 1, 2)
-        else: borra_trozo(19, 1, 2)
+        m = &MARCAS[MC_LLAVES]
+        if llaves: _marca_num(m, 0, llaves)
+        elif m.col != 255: borra_trozo(m.col, m.fila, m.largo + 1)
+    if todo or marcas[0] != _m_n[0]:
+        _m_n[0] = marcas[0]
+        _marca_num(&MARCAS[MC_UNO], 0, marcas[0])
+    if todo or marcas[1] != _m_n[1]:
+        _m_n[1] = marcas[1]
+        _marca_num(&MARCAS[MC_DOS], 0, marcas[1])
     if todo: _barra = 255
     if _jefe:                       # la barra de vida del jefe
-        v = max(i16(_jefe.vida), 0) * 24 // i16(max(_jefe.p.vida + (_jefe.p.vida >> 1 if dificultad == 2 else 0), 1))
+        m = &MARCAS[MC_JEFE]
+        if m.col == 255: return
+        tope: i16 = m.largo if m.forma != MF_NUMERO else 100
+        v = max(i16(_jefe.vida), 0) * tope // i16(max(_jefe.p.vida + (_jefe.p.vida >> 1 if dificultad == 2 else 0), 1))
         if not _jefe.vivo: v = 0
-        v = min(v, 24)
+        v = min(v, tope)
         if v != _barra:
             _barra = v
-            for i in range(24):
-                pon_letra(8 + i, 26, letra + (0xDB if i < v else 0xB1), 1)
+            if m.forma == MF_NUMERO: escribe_num(m.col, m.fila, v, 3, m.color)
+            else: _marca_tira(m, m.col, v, tope)
 
 def borra_trozo(col: u16, fila: u16, n: u16): # borra n letras
     q_ = guarda_interrupciones()
@@ -1117,7 +1151,7 @@ def _start():
             j = q - 1
             activo[j] = 1
             _pad[j] = j
-            borra_trozo(26, 1, 13)
+            borra_trozo(MARCA_START, MARCA_START_F, 13)
             vidas[j] = VIDAS
             puntos[j] = 0
             k = actores[1 - j]
@@ -1430,6 +1464,7 @@ def juega_nivel(i: u16) -> u8:
         espera_cuadro()
     t: u16 = 0
     _azar = 0x2F6E2B1               # siempre igual: una partida grabada sale siempre lo mismo
+    cuadros = 0                     # SOMA_1443_NEOGEO_MARCADOR: y sin contar lo que ha tardado en cargar, que lo que se mueve va con esta cuenta
     mando = 0
     if _guion_pide:                 # la partida grabada empieza justo aqui, como cuando se grabo
         _guion = _guion_pide

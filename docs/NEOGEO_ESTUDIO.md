@@ -163,6 +163,21 @@ marcan. Los tuyos, con «Un texto tuyo», se usan en el código como `texto(TX_N
 En «El juego»: uno o dos jugadores, vidas, cuántas veces se puede continuar, desde dónde se sigue al perder una vida, el menú, la imagen del
 título y las escenas del principio y del final.
 
+## El marcador
+
+<!-- SOMA_1443_NEOGEO_MARCADOR -->
+
+En «El juego», pestaña **Marcador**, se ve la pantalla de la consola con los puntos, las vidas, la energía, las llaves y la barra del jefe. Arrastra cada cosa a su sitio,
+o muévela con las flechas. Al arrastrar, el recuadro marca lo que se ve seguro en una tele de tubo.
+
+- **Sale / No sale**, el color, las cifras y el dibujo que va delante.
+- La energía y la del jefe pueden ir en dibujos, en una barra o en cifras.
+- **Número 1** y **Número 2** son tuyos: un cronómetro, unas monedas. En el código, `marcas[0] = 5` y `marcas[1] = 5`.
+- Con dos jugadores, lo del segundo sale en azul y se arrastra aparte.
+- **Como al principio** lo deja todo como viene.
+
+Los dibujos son letras de `motor/letras.png`, así que se pueden cambiar en el editor de dibujos. En los juegos de lucha el marcador es otro y no se cambia desde aquí.
+
 ## Traer música de un MIDI
 
 En una canción, el botón **MIDI** trae un archivo `.mid` y lo deja como otra canción del juego, para tocarla y cambiarla como las demás. (La Partitura de

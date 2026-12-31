@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1111 documentos.
+1112 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1443 | [el editor del marcador](PARCHE_1443_NEOGEO_MARCADOR.md) |
 | 1442 | [sonidos en las animaciones](PARCHE_1442_NEOGEO_PISADAS.md) |
 | 1441 | [músicas y voces grabadas](PARCHE_1441_NEOGEO_GRABA.md) |
 | 1440 | [sugerencias y ayuda al escribir](PARCHE_1440_NEOGEO_SUGIERE.md) |

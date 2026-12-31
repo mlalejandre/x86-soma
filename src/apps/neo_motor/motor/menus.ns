@@ -4,6 +4,9 @@ import motor, partida, escenas, datos
 COLORES_MARCADOR: const u16[16] = [0x8000, color(31, 8, 8), color(6, 2, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 COLORES_ELEGIDO: const u16[16] = [0x8000, color(31, 26, 6), color(8, 4, 0), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 COLORES_APAGADO: const u16[16] = [0x8000, color(17, 19, 24), color(3, 3, 6), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+# SOMA_1443_NEOGEO_MARCADOR: dos colores mas para el marcador
+COLORES_VERDE: const u16[16] = [0x8000, color(8, 28, 12), color(2, 7, 4), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+COLORES_AZUL: const u16[16] = [0x8000, color(9, 20, 31), color(2, 5, 9), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 def _pantalla_negra():
     quita_planos()
@@ -13,6 +16,8 @@ def _pantalla_negra():
     pon_paleta(1, &COLORES_MARCADOR)
     pon_paleta(2, &COLORES_ELEGIDO)
     pon_paleta(3, &COLORES_APAGADO)
+    pon_paleta(4, &COLORES_VERDE)
+    pon_paleta(5, &COLORES_AZUL)
     pon_luz(32)
 
 def _fondo_titulo():

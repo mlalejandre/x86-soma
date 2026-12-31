@@ -214,7 +214,7 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_BARRA, A_MENU, A_POP, A_POP_CIERRA, A_SINO, A_TEXTO, A_DLG_OK, A_DLG_NO, A_DLG_NADA, A_ERROR, A_PROY, A_PROY_MENU, A_PLANT, A_NUEVO_NOM, A_NUEVO, A_BORRA, A_COPIA, A_RENOM, A_EDITOR,
        A_CARTUCHO, A_EXPORTA, A_ERR_CIERRA, A_ANIM, A_ABRE_CARPETA, A_SUBE, A_BAJA_N,
        A_HMAPA, A_MVER, A_MZOOM, A_MCOSA, A_MTIPO, A_MTAM, A_MEDITA, A_ZONA, /* SOMA_1427_NEOGEO_ZONAS */   /* SOMA_1412_NEOGEO_NIVELES */
-       A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA, A_ASON /* SOMA_1442_NEOGEO_PISADAS */,   /* SOMA_1413_NEOGEO_DIBUJO */
+       A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA, A_ASON /* SOMA_1442_NEOGEO_PISADAS */, A_MR, A_MRO,   /* SOMA_1413_NEOGEO_DIBUJO */
        A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP,
        A_HPAG, A_HOP, A_HIMG, A_HTXT, A_IDI, A_HCEL, A_HQUITA,
        A_PRU, A_PRC, A_PRVE, A_CMP, /* SOMA_1430_NEOGEO_COMPARA */ A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_DEPS, A_DEPW, A_DEPQ, A_VIDQ, A_VIDS, A_VIDI, A_VIDP, A_VIDE, /* SOMA_1426_NEOGEO_PASOS */ A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO, A_GOL, A_GOLE, A_BUS, A_BUSR, A_BUSM, A_SUG };   /* SOMA_1417_NEOGEO_PRUEBAS */
@@ -402,14 +402,15 @@ static void arbol(void)
         if (g_vista == 2) { nodo_pon(N_TIT, N_NADA, "MOTOR", "", 0); for (int i = 0; i < g_nmot; i++) { cpy(r, "motor/", sizeof r); cat(r, g_mot[i], sizeof r); nodo_pon(N_COD, 100 + i, g_mot[i], r, I_COD); } }
     }
 }
-enum { PE_VER, PE_ANIM, PE_DIB, PE_TEXTO, PE_MAPA, PE_SON, PE_CART, PE_GEN, PE_HIS, PE_PRU, PE_DEP, PE_COP, PE_GOL };
+enum { PE_VER, PE_ANIM, PE_DIB, PE_TEXTO, PE_MAPA, PE_SON, PE_CART, PE_GEN, PE_HIS, PE_PRU, PE_DEP, PE_COP, PE_GOL, PE_MARCA /* SOMA_1443_NEOGEO_MARCADOR */ };
+static int mr_hay(void);
 static int pestanas(int tipo, int *p, const char **t)                     /* las del centro, segun lo elegido */
 {
     int n = 0;
 #define PES(a, b) p[n] = a, t[n++] = b
     switch (tipo) {
     case N_JUEGO: if (g_desm) { PES(PE_VER, "Resumen"); PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); return n; }   /* SOMA_1434 */
-        PES(PE_VER, "Resumen"); PES(PE_PRU, "Pruebas"); if (g_vista >= 1) PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); PES(PE_COP, "Copias"); break;
+        PES(PE_VER, "Resumen"); if (mr_hay()) PES(PE_MARCA, "Marcador"); PES(PE_PRU, "Pruebas"); if (g_vista >= 1) PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); PES(PE_COP, "Copias"); break;
     case N_PERS: PES(PE_ANIM, "Animaciones"); { struct persj *z = pers_lee(g_sel.n); if (z && z->modo == 23) PES(PE_GOL, "Golpes"); } PES(PE_DIB, "Dibujo"); break;
     case N_NIVEL: PES(PE_MAPA, "Mapa"); break;
     case N_EFECTOS: case N_INSTR: case N_CANCION: PES(PE_SON, tipo == N_CANCION ? "M\303\272sica" : tipo == N_EFECTOS ? "Efectos" : "Instrumentos"); break;

@@ -66,7 +66,7 @@ static void menu_abre(int k, int x, int y, int w)
 static void menu_elige(int k)
 {
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
-    if (bus_pop(g_pop.a, t) || ani_pop(g_pop.a, t) || son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS; ani_pop, SOMA_1442_NEOGEO_PISADAS */
+    if (bus_pop(g_pop.a, t) || ani_pop(g_pop.a, t) || mr_pop(g_pop.a, t) || son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS; ani_pop, SOMA_1442_NEOGEO_PISADAS; mr_pop, SOMA_1443_NEOGEO_MARCADOR */
     if (g_pop.a != A_MENU) return;
     if (g_pop.quiere >= Q_GBOTON && g_pop.quiere < Q_HZ) { gol_elige(g_pop.quiere, t); return; }   /* SOMA_1437_NEOGEO_GOLPES */
     if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
@@ -128,7 +128,7 @@ static void accion(int a, int v, int mx, int my)
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
     case A_SUG: su_pon(v); break;
-    default: if (!bus_accion(a, v) && !gol_accion(a, v) && !mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
+    default: if (!bus_accion(a, v) && !gol_accion(a, v) && !mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !mr_accion(a, v) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v) && !cop_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
     }
 }
 
@@ -140,7 +140,7 @@ static int est_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     (void)x; (void)y; (void)w; (void)h; neo_est_init(); g_mx = mx; g_my = my; if (selector_activo(&g_selc)) return sel_fin(selector_clic(&g_selc, mx, my));
     g_foco_z = -1; busca_bajo(); g_pulsado = 1; g_ver++;
     for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) { accion(g_z[i].a, g_z[i].v, mx, my); return 1; }
-    if (hay_proy() && !g_grande && !g_pop.si && !g_dlg.si) { if (g_pest == PE_DIB && pix_clic(mx, my)) return 1; if (EN_ANIM && ani_clic(mx, my)) return 1; if (g_pest == PE_SON && son_clic(mx, my)) return 1; }
+    if (hay_proy() && !g_grande && !g_pop.si && !g_dlg.si) { if (g_pest == PE_DIB && pix_clic(mx, my)) return 1; if (EN_ANIM && ani_clic(mx, my)) return 1; if (g_pest == PE_SON && son_clic(mx, my)) return 1; if (g_pest == PE_MARCA && mr_clic(mx, my)) return 1; }
     if (g_dlg.si && g_dlg.campo) { tf_press(&g_dtf, mx, my, keyboard_shift_held()); return 1; }
     g_nfoco = 0; if (hay_proy() && !g_grande && g_pest == PE_MAPA && !g_pop.si && !g_dlg.si && mapa_clic(mx, my)) return 1;
     if (en(&g_red, mx, my)) { g_foco_juego = 0; if (g_pest == PE_TEXTO || g_pest == PE_GEN) { (void)ce_press(mx, my); g_ce_arr = 1; } }
@@ -159,7 +159,7 @@ static int est_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     else if (held && g_arrastra == -2 && movido) accion(A_TIEMPO, 0, mx, my);
     if (held && g_arrastra <= -4 && g_arrastra >= -6 && movido) (void)pix_accion(A_PRGB, -4 - g_arrastra, mx);
     if (held && movido && g_arrastra >= 200 && g_arrastra < 213) can_vol(g_arrastra - 200, mx); else if (held && movido && g_arrastra >= 100 && g_arrastra < 164) son_barra(g_arrastra - 100, mx);
-    if (hay_proy() && !g_grande && !g_pop.si) { if (g_pest == PE_MAPA) mapa_raton(mx, my, held, rclick); else if (g_pest == PE_DIB) pix_raton(mx, my, held, rclick); else if (EN_ANIM) ani_raton(mx, my, held); else if (g_pest == PE_SON) son_raton(mx, my, held); }
+    if (hay_proy() && !g_grande && !g_pop.si) { if (g_pest == PE_MAPA) mapa_raton(mx, my, held, rclick); else if (g_pest == PE_DIB) pix_raton(mx, my, held, rclick); else if (EN_ANIM) ani_raton(mx, my, held); else if (g_pest == PE_SON) son_raton(mx, my, held); else if (g_pest == PE_MARCA) mr_raton(mx, my, held); }
     if (g_pop.si) { if (wheel) { g_pop.desp -= rueda_pasos(wheel) * 2; g_ver++; } return g_ver != v0; }
     if (rclick && hay_proy() && !g_grande && !g_pop.si && bus_derecho(mx, my)) { g_ver++; return 1; }   /* SOMA_1439_NEOGEO_BUSCA */
     if (wheel && hay_proy() && g_pest == PE_TEXTO && en(&g_rha, mx, my)) { g_ha_desp -= rueda_px(wheel, 44); g_ver++; return 1; }
@@ -214,7 +214,7 @@ static int est_key(char ch)
         if (c == 6 && ctrl && shift && teclado_pulsada(0x21)) { bus_pide(); return 1; }                    /* SOMA_1439_NEOGEO_BUSCA: con la F; con la flecha es otra cosa */
         int r = ce_key(ch, ctrl, shift); if (g_pest == PE_TEXTO && g_sel.tipo == N_COD) su_tras(c, ctrl); if (r == CE_ACT_SAVE) { texto_cierra(); monta(g_j.jugando ? M_VIVO : M_JUGAR); } else if (r == CE_ACT_RUN) accion(A_JUGAR, 0, 0, 0); return 1;
     }
-    if (hay_proy() && !g_grande && ((g_pest == PE_MAPA && mapa_tecla(c, ctrl, shift)) || (g_pest == PE_DIB && pix_tecla(c, ctrl, shift)) || (EN_ANIM && !ctrl && ani_tecla(c)) || (g_pest == PE_SON && son_tecla(c, ctrl, shift)))) return 1;
+    if (hay_proy() && !g_grande && ((g_pest == PE_MAPA && mapa_tecla(c, ctrl, shift)) || (g_pest == PE_DIB && pix_tecla(c, ctrl, shift)) || (EN_ANIM && !ctrl && ani_tecla(c)) || (g_pest == PE_MARCA && !ctrl && mr_tecla(c)) || (g_pest == PE_SON && son_tecla(c, ctrl, shift)))) return 1;
     if (c == 27) return 0;
     if (!ctrl && (c == 16 || c == 14 || c == 2 || c == 6)) {
         if (g_foco_z >= 0 && g_foco_z < g_nz && (c == 2 || c == 6) && g_z[g_foco_z].a == A_BARRA && g_z[g_foco_z].v < g_nbar) { struct barra *b = &g_bar[g_z[g_foco_z].v]; char t[24]; int v = b->min; if (dt(b->ruta, b->clave, t, sizeof t)) (void)centesimas(t, &v); int p = (b->max - b->min) / 40; if (p < b->paso) p = b->paso; barra_pon(b, v + (c == 6 ? p : -p) / b->paso * b->paso); return 1; }

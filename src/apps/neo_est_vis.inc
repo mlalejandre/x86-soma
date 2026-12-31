@@ -293,6 +293,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_son.inc"
 #include "neo_est_sac.inc"
 #include "neo_est_gra.inc"
+#include "neo_est_mar.inc"                                              /* SOMA_1443_NEOGEO_MARCADOR */
 #include "neo_est_mid.inc"                                              /* SOMA_1431_NEOGEO_MIDI */
 #include "neo_est_his.inc"
 #include "neo_est_pru.inc"
@@ -329,6 +330,7 @@ static void pinta_centro(int x, int y, int w, int h)
     case PE_SON: if (g_sel.tipo == N_CANCION) pinta_cancion(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_EFECTOS) pinta_efectos(x + m, cy, w - 2 * m, ch - 8); else pinta_instrumentos(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_COP: pinta_copias(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_DEP: pinta_dentro(x + m, cy, w - 2 * m, ch - 8); break;
+    case PE_MARCA: pinta_marca(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_PRU: pinta_pruebas(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_HIS: if (g_sel.tipo == N_ESCENA) pinta_escena_ed(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_TEXTOS) pinta_textos(x + m, cy, w - 2 * m, ch - 8); else pinta_creditos(x + m, cy, w - 2 * m, ch - 8); break;
     default: break;
@@ -379,7 +381,7 @@ static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int f
             if (de > 480) de = 480;
             if (g_pest == PE_TEXTO || g_pest == PE_GEN) de = de * 85 / 100;
             int cw = w - iz - de, ih = ins_celdas(0, 0, cw - 32, 0); g_rizq.x = x; g_rizq.y = cy; g_rizq.w = iz; g_rizq.h = ch; g_rcen.x = x + iz; g_rcen.y = cy; g_rcen.w = cw; g_rcen.h = ch; g_rder.x = x + iz + cw; g_rder.y = cy; g_rder.w = de; g_rder.h = ch;
-            if (g_pest == PE_TEXTO || g_pest == PE_GEN || g_pest == PE_DIB || g_pest == PE_PRU || g_pest == PE_CART || g_pest == PE_DEP || g_pest == PE_COP) ih = 0;
+            if (g_pest == PE_TEXTO || g_pest == PE_GEN || g_pest == PE_DIB || g_pest == PE_PRU || g_pest == PE_CART || g_pest == PE_DEP || g_pest == PE_COP || g_pest == PE_MARCA) ih = 0;
             if (ih > ch / 2) ih = ch / 2 / CEL_H * CEL_H;
             if (g_pest == PE_GOL && ih > 4 * CEL_H) ih = 4 * CEL_H;           /* SOMA_1437_NEOGEO_GOLPES: que se vea grande el dibujo; lo demas, con la rueda */
             int ch1 = ih ? ch - ih - 20 : ch; pinta_centro(x + iz, cy, cw, ch1);

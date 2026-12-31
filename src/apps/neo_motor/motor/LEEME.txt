@@ -100,6 +100,16 @@ LA PARTIDA, en proyecto.txt
   escenas: inicio final            los archivos de escenas/. "escena_inicio: inicio" y "escena_final: final" dicen cuando
   imagen_titulo: graficos/x.png    320x224 por lo menos. "musica_titulo:" y "musica_creditos:", sus canciones
 
+EL MARCADOR, tambien en proyecto.txt     lo que no se diga sale como siempre
+  marcador puntos: 1 1 blanco largo 7       columna (0 a 39), fila (0 a 27), color y cifras
+  marcador vidas: 9 1 rojo icono 3          icono: el numero de una letra de motor/letras.png, que va delante
+  marcador energia: 1 2 rojo barra largo 12 en dibujos, en barra o en numero
+  marcador llaves: no                       esto no sale
+  marcador jefe: 8 26 rojo barra largo 24
+  marcador uno: 30 1 amarillo largo 3       un numero tuyo: marcas[0] = 5 en el codigo. "dos" es marcas[1]
+  marcador segundo: 28                      cuantas letras mas a la derecha va lo del segundo jugador
+Colores: blanco rojo amarillo gris verde azul.
+
 UNA ESCENA, en escenas/
   musica: campo
   pagina: graficos/castillo.png    320x224 por lo menos. "igual" deja la que habia; "no", en negro

@@ -30,14 +30,48 @@ def pon_luz(nivel: u16):
     if nivel == _luz:
         return
     _luz = nivel
+    for k in range(16): _luces[k] = u16(k) * nivel >> 5
     n = 0
     for p in _puestas:
         if p:
             d = ptr[u16](PALETAS + n * 32)
-            for j in range(16):
-                d[j] = _oscuro(p[j], nivel)
+            if nivel < 32: _oscurece(p, d)
+            else:                   # tal cual, con sus medios tonos
+                for j in range(16):
+                    d[0] = p[0]
+                    d += 1
+                    p += 1
         n += 1
     luz_lineas(nivel)               # SOMA_1422_NEOGEO_LINEAS
+
+# SOMA_1443_NEOGEO_MARCADOR: los 16 colores de una paleta, con esa luz. Se hace con todas en cada cuadro del fundido: ha de ser rapido
+_luces: u8[16]                      # en que se queda cada una de las 16 intensidades
+extern def _oscurece(de: ptr[u16], a: ptr[u16])
+asm:
+    _oscurece:
+        movem.l d3/a2,-(sp)
+        lea     _luces,a2
+        moveq   #15,d2
+    .uno:
+        move.w  (a0)+,d0
+        moveq   #15,d1
+        and.w   d0,d1
+        move.b  0(a2,d1.w),d3
+        lsr.w   #4,d0
+        moveq   #15,d1
+        and.w   d0,d1
+        move.b  0(a2,d1.w),d1
+        lsl.b   #4,d1
+        or.b    d1,d3
+        lsr.w   #4,d0
+        and.w   #15,d0
+        move.b  0(a2,d0.w),d0
+        lsl.w   #8,d0
+        move.b  d3,d0
+        move.w  d0,(a1)+
+        dbra    d2,.uno
+        movem.l (sp)+,d3/a2
+        rts
 
 def _oscuro(c: u16, nivel: u16) -> u16:
     if nivel >= 32:
