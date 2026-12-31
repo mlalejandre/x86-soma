@@ -1856,7 +1856,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         if (t407 - her407_ult >= 16u) { her407_ult = t407; her_refresh_all(); }   /* SOMA_514_SIN_GELATINA: el arrastre rigido de siempre */
                     }
                     mouse_draw_cursor(mouse_x, mouse_y);
-                    fb_present();
+                    fb_liso(1); fb_present(); fb_liso(0);         /* SOMA_1610_ARRASTRE_LISO: sin que el barrido la parta */
                 } else if (!mouse_left_held() && her_num_windows > 0) {
                     /* Hover de bordes: cambiar cursor a CROSSHAIR al posarse en un marco */
                     int over_edge = 0;

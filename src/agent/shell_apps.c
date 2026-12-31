@@ -641,6 +641,15 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
               if (w) { kprint("dentro de la ventana #"); kprint_dec(w); kprint("\n"); } else kprint("fuera del cuerpo de las ventanas (cuenta el punto exacto)\n"); }
             kprint("  no estaba al dia por:"); for (int i = 0; i < 7; i++) if (hz_lq_fallo[i]) { kprint(" "); kprint(n[i]); kprint(" "); kprint_dec(hz_lq_fallo[i]); kprint(";"); } kprint("\n"); } }
     }
+    else if (args && args[0] == 'l' && args[1] == 'i' && args[2] == 's') {   /* SOMA_1610_ARRASTRE_LISO: escritorio liso [on|off|simula|real] */
+        extern int fb_liso_on; extern uint32_t fb_liso_stat[3]; extern void gui_liso_simula(int on);
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') fb_liso_on = 0; else if (q[0] == 'o' && q[1] == 'n') fb_liso_on = 1;
+        else if (q[0] == 's') { gui_liso_simula(1); fb_liso_stat[0] = fb_liso_stat[1] = fb_liso_stat[2] = 0; } else if (q[0] == 'r') gui_liso_simula(0);
+        kprint(!fb_liso_on ? "escritorio: al arrastrar una ventana se copia sin mirar el barrido del panel\n" : fb_barrido_espera ? "escritorio: al arrastrar una ventana se copia cuando el barrido del panel no pasa por ella\n"
+                           : "escritorio: esta pantalla no dice por donde va su barrido: al arrastrar se copia sin esperar\n");
+        kprint("  fotogramas que lo han mirado: "); kprint_dec(fb_liso_stat[0]); kprint("; han esperado: "); kprint_dec(fb_liso_stat[1]); kprint(", "); kprint_dec(fb_liso_stat[1] ? fb_liso_stat[2] / fb_liso_stat[1] : 0); kprint(" ms de media\n");
+    }
     else if (args && args[0] == 'c' && args[1] == 'a' && args[2] == 'p' && args[3] == 'a') {   /* SOMA_1606_CAPA_ARRASTRE: escritorio capa [on|off|comprueba [off]|reinicia] */
         extern int her_capa_on, her_capa_comprueba; extern uint32_t her_capa_stat[8]; extern int32_t her_capa_dmal[8]; extern size_t gui_capa_memoria(void);
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;

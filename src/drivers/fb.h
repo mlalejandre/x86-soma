@@ -48,6 +48,8 @@ void fb_present(void);
 
 /* SOMA_PARCHE_012_RENDER */
 void fb_clear_changed(uint32_t color);
+/* SOMA_1610_ARRASTRE_LISO: 1 mientras se arrastra o estira una ventana: copiar cuando el barrido no pase por ella */
+void fb_liso(int on);
 /* SOMA_1606_CAPA_ARRASTRE: guardar el bufer de dibujo y volver a el reponiendo solo lo dibujado desde entonces (1 = hecho) */
 int  fb_capa_guarda(void);
 int  fb_capa_repone(void);

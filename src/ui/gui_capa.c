@@ -144,5 +144,26 @@ static void her_capa_compara(void)
     if (a) kfree(a);
     if (b) kfree(b);
 }
+/* SOMA_1610_ARRASTRE_LISO: un barrido de mentira para las pruebas en QEMU (escritorio liso simula): 1112 lineas en 16670 us, como el panel
+ * del T480s, y la misma espera que src/arch/x86_64/barrido.c */
+static uint64_t cpu_tsc_us(void) { return tsc_ticks_per_ms ? tmp_tsc() * 1000u / tsc_ticks_per_ms : timer_get_uptime_ms() * 1000u; }
+static uint32_t liso_linea(void) { return (uint32_t)((cpu_tsc_us() % 16670u) * 1112u / 16670u); }
+static uint32_t liso_simulado(int32_t y0, int32_t y1)
+{
+    const uint64_t t0 = cpu_tsc_us();
+    for (;;) {
+        const int32_t l = (int32_t)liso_linea();
+        if (l < y0 || l >= y1 || cpu_tsc_us() - t0 > 25000u) break;
+        const uint32_t falta = (uint32_t)(y1 - l) * 15u;
+        if (falta > 2500u) thread_sleep(falta / 1000u - 1u); else __asm__ volatile ("" ::: "memory");
+    }
+    return (uint32_t)(cpu_tsc_us() - t0);
+}
+static uint32_t (*liso_de_verdad)(int32_t, int32_t); static int liso_sim;
+void gui_liso_simula(int on)
+{
+    if (on && !liso_sim) { liso_de_verdad = fb_barrido_espera; fb_barrido_espera = liso_simulado; liso_sim = 1; }
+    else if (!on && liso_sim) { fb_barrido_espera = liso_de_verdad; liso_sim = 0; }
+}
 /* para 'escritorio banco' y 'escritorio capa': lo que ocupan ahora la capa y el interior guardado */
 size_t gui_capa_memoria(void) { return fb_capa_bytes() + her_cap_total(); }

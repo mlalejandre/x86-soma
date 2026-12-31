@@ -1317,6 +1317,29 @@ static void fb_barrido_antes(void)
     if (fb_barrido_med) { fb_barrido_med->ini(y0, y1); fb_zona_ok = 1; }   /* SOMA_903_MEDIR_VOLCADO: desde aqui se copia */
 }
 
+/* SOMA_1610_ARRASTRE_LISO: mientras se arrastra o se estira una ventana (lo dice el escritorio), cada fotograma se copia cuando el
+ * barrido del panel no esta pasando por ella: sin escalones. Espera antes de tomar la llave de la pantalla, asi que el puntero de
+ * rescate sigue libre. Jugando ya espera fb_barrido_antes (885); con cambio de bufer no hace falta. `escritorio liso on|off` */
+#include "fb_liso.h"
+uint64_t timer_get_uptime_ms(void);
+int fb_liso_on = 1; static int fb_liso_activo; uint32_t fb_liso_stat[3];   /* fotogramas que miraron el barrido, los que esperaron, ms esperados */
+void fb_liso(int on) { fb_liso_activo = on; }
+#ifndef SOMA_WEBSVC
+static int fb_liso_sobra(void);                                       /* 1 = hay cambio de bufer en marcha */
+#else
+static int fb_liso_sobra(void) { return 1; }
+#endif
+static void fb_liso_espera(void)
+{
+    if (!fb_liso_activo || !fb_liso_on || !fb_barrido_espera || fb_sincro_n > 0 || dirty_count <= 0 || fb_user_owned || fb_liso_sobra()) return;
+    int32_t r[FB_MAX_DIRTY_RECTS][4], z0, z1; int n = dirty_count;
+    for (int i = 0; i < n; i++) { r[i][0] = dirty_rects[i].x0; r[i][1] = fb_linea_fisica(dirty_rects[i].y0); r[i][2] = dirty_rects[i].x1; r[i][3] = fb_linea_fisica(dirty_rects[i].y1); }
+    if (!liso_zona(&r[0][0], n, (int32_t)fb_hw_h, &z0, &z1)) return;
+    const uint64_t t0 = timer_get_uptime_ms();
+    fb_liso_stat[0]++;
+    if (fb_barrido_espera(z0, z1) > 20u) fb_liso_stat[1]++;           /* us */
+    fb_liso_stat[2] += (uint32_t)(timer_get_uptime_ms() - t0);
+}
 /* SOMA_929_TRANSICION: del logo de arranque al escritorio sin saltos. Cuando el escritorio toma la pantalla con el logo puesto
  * (bootfb), no se vuelca nada (el logo sigue a la vista) hasta que el escritorio dice que ya ha pintado lo que toca (la bienvenida,
  * el escritorio o la contrasena: fb_arranque_transicion); entonces, una sola vez, se funde el logo con eso en ~0,7 s y se sueltan
@@ -1374,6 +1397,7 @@ void fb_present(void)
     if (!fb_mapped) return;
     if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB */
     if (fb_tr_retiene()) return;                                      /* SOMA_929_TRANSICION: el logo sigue a la vista */
+    fb_liso_espera();                                                 /* SOMA_1610: fuera de la cuenta de lo que cuesta volcar */
     uint64_t t0 = fb_ciclos();
     vram_toma();                                                      /* SOMA_816_RATON_PRIMERO */
     fb_present_real();
@@ -1399,6 +1423,7 @@ static struct cb_estado cb_e;
 static int cb_ipunt[2] = { -1, -1 };                                  /* donde esta el puntero en lo pintado encima de cada memoria */
 static uint32_t cb_cambios, cb_directos, cb_esperas;
 void fb_cambio_pon(const struct pantalla_cambio *c) { cb_ctl = c; cb_modo = 0; }
+static int fb_liso_sobra(void) { return cb_modo > 0 && cb_quiere; }   /* SOMA_1610 */
 /* SOMA_1603_VIRTIO_GPU: salida propia (pantalla_ctl.h). sal_on = el modo puesto es el suyo: fb_vram es su memoria y tras cada volcado
  * se le dice que zonas han cambiado (las del cuadro y lo que se pinta encima). */
 static const struct pantalla_salida *sal_ctl; static int sal_on; static uint32_t sal_envios;

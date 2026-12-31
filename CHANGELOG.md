@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1610_ARRASTRE_LISO -->
+### Arrastrar ventanas sin escalones (1610)
+
+- Al arrastrar o estirar una ventana, cada fotograma se copia cuando el panel no está pasando por ella: los bordes ya no salen partidos al moverla deprisa. Falta verlo en el panel del T480s.
+- `escritorio liso on|off` lo pone o lo quita.
+- Ver [docs/PARCHE_1610_ARRASTRE_LISO.md](docs/PARCHE_1610_ARRASTRE_LISO.md).
+
 <!-- SOMA_1609_SIN_CABLE -->
 ### Sin cable de red, el sistema ya no se para a ratos (1609)
 
