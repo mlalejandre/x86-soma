@@ -38,7 +38,6 @@
 #define PC_REMOTO 1
 #include "sandbox.h"
 #include "usermode.h"
-extern const uint8_t _binary_pcsvc_elf_start[], _binary_pcsvc_elf_end[];
 #else
 #include "pc_motor.h"
 #endif
@@ -254,7 +253,7 @@ static void maq_apaga(void)
 static int maq_enciende(const struct pc_req *q, uint32_t ram)
 {
     sbx_prepare(&g_rc, 0, (const uint8_t *)q, sizeof *q, ram + (2u << 20));
-    g_idx = sbx_lanza_ex(&g_rc, "somapc", _binary_pcsvc_elf_start, (size_t)(_binary_pcsvc_elf_end - _binary_pcsvc_elf_start), 0x7FFFFFFFu, 1u << SYS_SLEEP, &g_sh, PC_SH_VA, PC_SH_PAGES, SBX_L_AVISO | SBX_L_NUCLEO);      /* SOMA_1240_MAQ_NUCLEO */
+    g_idx = sbx_lanza_mod(&g_rc, "somapc", SBX_MOD(pcsvc), 0x7FFFFFFFu, 1u << SYS_SLEEP, &g_sh, PC_SH_VA, PC_SH_PAGES, SBX_L_AVISO | SBX_L_NUCLEO);      /* SOMA_1240_MAQ_NUCLEO */
     if (g_idx < 0) { g_idx = -1; return -1; }
     g_c = (struct pc_ctl *)(uintptr_t)g_sh.frames[0];
     uint64_t t0 = timer_get_uptime_ms();

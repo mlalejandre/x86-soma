@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1630_MAQUINAS_MODULO -->
+### Las máquinas, fuera del núcleo (1630)
+
+- Los programas de las consolas, el Deconstructor, SOMA PC y SOMA Mac ya no ocupan memoria dentro del núcleo desde el arranque: van comprimidos en `programas.mod` y se abren con su aplicación.
+- Ver [docs/PARCHE_1630_MAQUINAS_MODULO.md](docs/PARCHE_1630_MAQUINAS_MODULO.md).
+
 <!-- SOMA_1629_ANILLOS -->
 ### Los anillos de las conexiones se devuelven (1629)
 

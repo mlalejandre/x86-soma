@@ -43,7 +43,6 @@
 #include "sandbox.h"
 #include "usermode.h"
 #include "emu_abi.h"
-extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
 #endif
 #include "ng_depura.h"      /* SOMA_1419_NEOGEO_DEPURADOR */
 #include "ng.h"             /* SOMA_1401_NEOGEO_INSPECTOR: sin el proceso (AArch64), se mide aqui; SOMA_1411: y para saber que hay en una partida (md_atras.inc) */
@@ -486,7 +485,7 @@ static int r_lanza(const struct emu_sis *s, const uint8_t *rom, uint32_t n, int 
     memcpy(buf + sizeof *q, rom, n);
     sbx_prepare(&g_rc, 0, buf, len, EMU_HEAP + g_zip_extra);            /* SOMA_738_ZIP: y la ROM descomprimida */
     const uint32_t caps = (1u << SYS_SLEEP);
-    g_ridx = sbx_lanza_ex(&g_rc, "consolas", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
+    g_ridx = sbx_lanza_mod(&g_rc, "consolas", SBX_MOD(emusvc),
                           0x7FFFFFFFu, caps, &g_rsh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
     kfree(buf);
     if (g_ridx < 0) { g_ridx = -1; return -1; }
@@ -522,7 +521,7 @@ static int r_comprueba_py(const char *src, uint32_t n, char *por, uint32_t pcap)
     cpy(q->ruta, "/tmp/juego.py", sizeof q->ruta);
     memcpy(buf + sizeof *q, src, n);
     sbx_prepare(&rc, 0, buf, len, EMU_HEAP);
-    int idx = sbx_lanza_ex(&rc, "consolas-py", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
+    int idx = sbx_lanza_mod(&rc, "consolas-py", SBX_MOD(emusvc),
                            0x7FFFFFFFu, (1u << SYS_SLEEP), &sh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
     kfree(buf);
     if (idx < 0) return -1;
@@ -804,7 +803,7 @@ static int r_lanza_trozos(const struct emu_sis *s, const char *ruta, uint32_t ta
     if (monton > SBX_HEAP_TOPE) return -1;
     sbx_prepare(&g_rc, 0, &q, sizeof q, (uint32_t)monton);
     const uint32_t caps = (1u << SYS_SLEEP);
-    g_ridx = sbx_lanza_ex(&g_rc, "consolas", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
+    g_ridx = sbx_lanza_mod(&g_rc, "consolas", SBX_MOD(emusvc),
                           0x7FFFFFFFu, caps, &g_rsh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
     if (g_ridx < 0) { g_ridx = -1; return -1; }
     g_rctl = (struct emu_ctl *)(uintptr_t)g_rsh.frames[0];

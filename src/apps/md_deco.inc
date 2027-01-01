@@ -13,7 +13,6 @@
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
 #define DECO_REMOTO 1
 #include "deco_abi.h"
-extern const uint8_t _binary_decosvc_elf_start[], _binary_decosvc_elf_end[];
 #else
 void *deco_alloc(uint32_t n) { return kmalloc(n ? n : 1); }
 void  deco_free(void *p) { kfree(p); }
@@ -186,7 +185,7 @@ static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
     if (fn) memcpy(buf + sizeof *q + rn, ficha, fn);
     if (bn) memcpy(buf + sizeof *q + rn + fn, g_dc_bios, bn);           /* SOMA_785 */
     sbx_prepare(&x->c, 0, buf, len, g_dc.op >= DECO_OP_NEO_NUEVO ? SBX_HEAP_TOPE : DECO_HEAP);   /* SOMA_1408 */
-    x->idx = sbx_lanza_ex(&x->c, "deconstructor", _binary_decosvc_elf_start, (size_t)(_binary_decosvc_elf_end - _binary_decosvc_elf_start),
+    x->idx = sbx_lanza_mod(&x->c, "deconstructor", SBX_MOD(decosvc),
                           0x7FFFFFFFu, 1u << SYS_SLEEP, &x->sh, DECO_SH_VA, DECO_SH_PAGES, SBX_L_AVISO);
     kfree(buf);
     if (x->idx < 0) { kfree(x); cpy(g_dc.err, "No se pudo arrancar el Deconstructor aislado.", sizeof g_dc.err); return DECO_E_MEMORIA; }

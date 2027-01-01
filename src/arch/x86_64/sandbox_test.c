@@ -465,9 +465,9 @@ static void sbx_progz_test(void)
     kprint(" [programas comprimidos del modulo de arranque programas.mod (parches 314 y 643)]\n");
     size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     /* SOMA_643_PROGRAMAS_MODULO: vienen del modulo de arranque programas.mod (con su huella SHA-256 compilada en el nucleo) */
-    static const char *const nom[] = { "websvc", "vplay", "python", "jsrun", "cc", "voz" };
-    struct { const uint8_t *ini, *fin; const char *nombre; } t[6];
-    for (unsigned i = 0; i < 6; ++i) { t[i].nombre = nom[i]; t[i].ini = progmod_ini(nom[i]); t[i].fin = progmod_fin(nom[i]); }
+    static const char *const nom[] = { "websvc", "vplay", "python", "jsrun", "cc", "voz", "decosvc", "pcsvc", "macsvc", "emusvc" };   /* SOMA_1630: + las cuatro maquinas */
+    struct { const uint8_t *ini, *fin; const char *nombre; } t[sizeof nom / sizeof nom[0]];
+    for (unsigned i = 0; i < sizeof nom / sizeof nom[0]; ++i) { t[i].nombre = nom[i]; t[i].ini = progmod_ini(nom[i]); t[i].fin = progmod_fin(nom[i]); }
     {
         const uint8_t *p = 0; uint32_t n = 0;
         ck(progmod_busca("ia", &p, &n) == 0 && p && n > 1024 && progmod_busca("lcm", &p, &n) == 0 && n > 1024,
@@ -484,9 +484,9 @@ static void sbx_progz_test(void)
         progz_cierra(&pz);
         ck(pz.elf == 0 && pz.len == 0, "  progz_cierra deja la estructura vacia");
     }
-    kprint("  "); kprint_dec((uint32_t)bien); kprint(" de 6 descomprimidos: "); kprint_dec((uint32_t)(comp >> 10)); kprint(" KiB -> ");
+    kprint("  "); kprint_dec((uint32_t)bien); kprint(" de "); kprint_dec((uint32_t)(sizeof t / sizeof t[0])); kprint(" descomprimidos: "); kprint_dec((uint32_t)(comp >> 10)); kprint(" KiB -> ");
     kprint_dec((uint32_t)(orig >> 10)); kprint(" KiB en "); kprint_dec((uint32_t)(timer_get_uptime_ms() - t0)); kprint(" ms\n");
-    ck(bien == 6, "los seis programas comprimidos dan un ELF de 64 bits");
+    ck(bien == (int)(sizeof t / sizeof t[0]), "los programas comprimidos dan un ELF de 64 bits");
     {
         const uint8_t *py = 0; uint32_t pyn = 0; (void)progmod_busca("python", &py, &pyn);
         size_t n = py ? pyn : 0;

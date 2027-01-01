@@ -6,6 +6,7 @@
 #include "mem.h"
 #include "thread.h"
 #include "console.h"
+#include "progz.h"     /* SOMA_1630_MAQUINAS_MODULO */
 
 uint64_t timer_get_uptime_ms(void);
 
@@ -206,6 +207,16 @@ int sbx_lanza_ex(struct sbx_call *c, const char *nombre, const void *elf, size_t
     }
     if (idx < 0) { st.spawn_fail++; sbx_release(c); region_free(sh); return SBX_E_SPAWN; }
     return idx;
+}
+/* SOMA_1630_MAQUINAS_MODULO */
+int sbx_lanza_mod(struct sbx_call *c, const char *nombre, const uint8_t *ini, const uint8_t *fin, uint32_t max_ms, uint32_t extra_sysmask, struct uregion *sh, uint64_t sh_va, uint32_t sh_pages, uint32_t opciones)
+{
+    struct progz pz;
+    sh->frames = 0; sh->npages = 0;
+    if (progz_abre(ini, fin, nombre, &pz) != 0) { st.spawn_fail++; return SBX_E_SPAWN; }
+    int r = sbx_lanza_ex(c, nombre, pz.elf, pz.len, max_ms, extra_sysmask, sh, sh_va, sh_pages, opciones);
+    progz_cierra(&pz);
+    return r;
 }
 /* para el proceso (si sigue vivo), lo recoge y libera sus regiones */
 void sbx_termina(struct sbx_call *c, int idx, struct uregion *sh)

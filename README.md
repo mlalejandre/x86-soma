@@ -953,6 +953,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Preguntar al panel si sabe refrescarse solo**: `pantalla panel` ([1627](docs/PARCHE_1627_INTEL_PANEL.md)). <!-- SOMA_1627_INTEL_PANEL -->
 - **40 MiB menos al arrancar**: las tablas grandes de las aplicaciones solo ocupan memoria cuando se usan ([1628](docs/PARCHE_1628_BSS_PEREZOSO.md)). <!-- SOMA_1628_BSS_PEREZOSO -->
 - **La red devuelve su memoria**: hasta 54 MiB después de navegar ([1629](docs/PARCHE_1629_ANILLOS.md)). <!-- SOMA_1629_ANILLOS -->
+- **El núcleo pesa 4,4 MiB menos**: las consolas, el Deconstructor, SOMA PC y SOMA Mac van en `programas.mod` ([1630](docs/PARCHE_1630_MAQUINAS_MODULO.md)). <!-- SOMA_1630_MAQUINAS_MODULO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

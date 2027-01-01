@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SOMA_643_PROGRAMAS_MODULO: el modulo de arranque "programas.mod" con lo grande que no tiene por que ir dentro del nucleo
-x86_64: los programas de ring 3 comprimidos (ia, vplay, websvc, voz, jsrun, cc, python: los .elf.z de tools/progz.py) y el modelo
+x86_64: los programas de ring 3 comprimidos (ia, vplay, websvc, voz, jsrun, cc, python y, desde el 1630, decosvc, pcsvc, macsvc y emusvc: los .elf.z de tools/progz.py) y el modelo
 del traductor de ordenes (LCM, src/agent/lcm_ordenes_pesos.inc). GRUB lo carga junto al nucleo (como fuentes.srcfs, 607).
 
 Formato (little endian):

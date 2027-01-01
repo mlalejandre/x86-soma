@@ -257,6 +257,7 @@ OBJS_ARCH += $(BUILD)/progz.o $(BUILD)/progmod.o   # SOMA_643_PROGRAMAS_MODULO: 
 # SOMA_643_PROGRAMAS_MODULO: programas.mod (modulo de arranque que carga GRUB) con los programas grandes de ring 3 comprimidos y el
 # modelo del traductor de ordenes; el nucleo lleva la lista y la huella SHA-256 de cada entrada (programas_huellas.h).
 PROGMOD_PROGS = ia vplay websvc voz jsrun cc python
+PROGMOD_PROGS += decosvc pcsvc macsvc emusvc    # SOMA_1630_MAQUINAS_MODULO: se lanzan al abrir su aplicacion; iban sin comprimir dentro del nucleo (4,4 MiB)
 CFLAGS += -DSOMA_PROGMOD=1
 $(BUILD)/gen/programas.listo: $(foreach p,$(PROGMOD_PROGS),$(BUILD)/user/$(p).elf.z) src/agent/lcm_ordenes_pesos.inc tools/programas_mod.py
 	@mkdir -p $(BUILD)/gen
@@ -268,7 +269,7 @@ $(BUILD)/progmod.o: src/arch/x86_64/progmod.c $(BUILD)/gen/programas.listo $(KDE
 	$(CC) $(CFLAGS) -I$(BUILD)/gen -c $< -o $@
 $(BUILD)/user/%.elf.z: $(BUILD)/user/%.elf tools/progz.py
 	python3 tools/progz.py $< $@
-.SECONDARY: $(BUILD)/user/websvc.elf.z $(BUILD)/user/vplay.elf.z $(BUILD)/user/python.elf.z $(BUILD)/user/jsrun.elf.z $(BUILD)/user/cc.elf.z $(BUILD)/user/voz.elf.z $(BUILD)/user/ia.elf.z
+.SECONDARY: $(BUILD)/user/decosvc.elf.z $(BUILD)/user/pcsvc.elf.z $(BUILD)/user/macsvc.elf.z $(BUILD)/user/emusvc.elf.z $(BUILD)/user/websvc.elf.z $(BUILD)/user/vplay.elf.z $(BUILD)/user/python.elf.z $(BUILD)/user/jsrun.elf.z $(BUILD)/user/cc.elf.z $(BUILD)/user/voz.elf.z $(BUILD)/user/ia.elf.z
 IMGDEC_SRCS = src/user/imgdec.c src/apps/web_img.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/bmp_dec.c
 $(BUILD)/user/imgdec.elf: $(IMGDEC_SRCS) src/apps/simplewebp.h src/apps/web_svg.inc src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/web_*.h) src/apps/image.h src/core/jpeg.h | $(BUILD)
 	mkdir -p $(BUILD)/user/imgdec
@@ -410,8 +411,8 @@ $(BUILD)/user/decosvc.elf: $(DECOSVC_SRCS) src/apps/deco.h src/apps/deco_int.h s
 	+@$(LOTE) $(BUILD)/user/decosvc decosvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/core -Isrc/arch/x86_64 ::: $(DECOSVC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/decosvc/*.o -o $@
 
-$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf $(BUILD)/user/decosvc.elf $(BUILD)/user/pcsvc.elf $(BUILD)/user/macsvc.elf
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf decosvc.elf pcsvc.elf macsvc.elf
+$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf
+	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf arcsvc.elf btsvc.elf smbsvc.elf
 $(BUILD)/sandbox_test.o: src/arch/x86_64/sbx_testimg.h
 # SOMA_237_PYTHON: interprete de Python (MicroPython, third_party/micropython, MIT) como programa de ring 3 con SSE (como ssetest).
 # Va dentro del nucleo (orden "python"), no en /bin. Sin -Isrc/core: ulib.h debe ver el errno.h de la biblioteca del sistema.
