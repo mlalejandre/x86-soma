@@ -128,6 +128,7 @@ OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
 OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
+OBJS_ARCH += $(BUILD)/caja.o        # SOMA_1632_CAJA_NEGRA: el registro del nucleo, donde sobreviva a un reinicio
 OBJS_ARCH += $(BUILD)/perezosa.o    # SOMA_1628_BSS_PEREZOSO: los arrays grandes de las aplicaciones, con memoria solo cuando se usan
 OBJS_ARCH += $(BUILD)/kpti.o        # SOMA_940_KPTI: la vista de usuario de las tablas de paginas (contra Meltdown)
 OBJS_ARCH += $(BUILD)/actualiza.o    # SOMA_586_ACTUALIZA_SEGURA: la version nueva a prueba y la vuelta a la anterior
@@ -1478,6 +1479,7 @@ test:
 	@echo "[prueba] test_capa_1606"; python3 tests/test_capa_1606.py   # SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras
 	@echo "[prueba] test_ritmo_1607"; python3 tests/test_ritmo_1607.py   # SOMA_1607_RITMO: el ritmo del latido y la barra por franjas
 	@echo "[prueba] test_informes_1608"; python3 tests/test_informes_1608.py   # SOMA_1608_INFORMES: los informes tienen su hueco en la imagen del pendrive
+	@echo "[prueba] test_caja_1632"; $(HOST_CC) $(TEST_CFLAGS) tests/test_caja_1632.c -o build/tests/test_caja_1632 && ./build/tests/test_caja_1632   # SOMA_1632_CAJA_NEGRA
 	@echo "[prueba] test_informe_1631"; $(HOST_CC) $(TEST_CFLAGS) tests/test_informe_1631.c -o build/tests/test_informe_1631 && ./build/tests/test_informe_1631   # SOMA_1631_INFORME
 	@echo "[prueba] test_sin_cable_1609"; if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then $(HOST_CC) $(TEST_CFLAGS) -Wno-unused-function -DPLATFORM_X86 -Isrc -Isrc/core -Isrc/drivers -Isrc/net -Isrc/arch/x86_64 -Isrc/ui -Isrc/fs -Itests tests/test_sin_cable_1609.c -o build/tests/test_sin_cable_1609 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sin_cable_1609; else echo "== test_sin_cable_1609: solo en x86_64: SE OMITE"; fi   # SOMA_1609_SIN_CABLE: sin enlace y con la cola llena, enviar falla en el acto
 	@echo "[prueba] test_liso_1610"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/drivers tests/test_liso_1610.c -o build/tests/test_liso_1610 && ./build/tests/test_liso_1610   # SOMA_1610_ARRASTRE_LISO: la copia no se cruza con el barrido

@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1632_CAJA_NEGRA -->
+### La caja negra (1632)
+
+- Si SOMA se cuelga o cae, el arranque siguiente recupera su registro entero de la memoria y lo guarda en `INFORME.TXT`, aunque el fallo fuera antes de tener disco.
+- Tras un pánico, una tecla reinicia el equipo sin perderlo.
+- `dmesg anterior` lo enseña.
+- Ver [docs/PARCHE_1632_CAJA_NEGRA.md](docs/PARCHE_1632_CAJA_NEGRA.md).
+
 <!-- SOMA_1631_INFORME -->
 ### Un informe de arranque que sirva para arreglar un equipo ajeno (1631)
 

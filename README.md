@@ -955,6 +955,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **La red devuelve su memoria**: hasta 54 MiB después de navegar ([1629](docs/PARCHE_1629_ANILLOS.md)). <!-- SOMA_1629_ANILLOS -->
 - **El núcleo pesa 4,4 MiB menos**: las consolas, el Deconstructor, SOMA PC y SOMA Mac van en `programas.mod` ([1630](docs/PARCHE_1630_MAQUINAS_MODULO.md)). <!-- SOMA_1630_MAQUINAS_MODULO -->
 - **El informe de arranque**, completo y con lo privado tapado ([1631](docs/PARCHE_1631_INFORME.md)). <!-- SOMA_1631_INFORME -->
+- **La caja negra**: tras un cuelgue, el arranque siguiente recupera el registro del anterior ([1632](docs/PARCHE_1632_CAJA_NEGRA.md)). <!-- SOMA_1632_CAJA_NEGRA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

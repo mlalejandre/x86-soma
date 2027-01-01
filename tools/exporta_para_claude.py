@@ -310,7 +310,8 @@ TEMAS = {
                 "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md", "docs/PARCHE_758_*.md",   # SOMA_757_CI_MAC_ENLAZA
                 "docs/PARCHE_861_*.md"],   # SOMA_861_CI_GITHUB
                "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
-    "arranque": (["docs/PARCHE_1631_INFORME.md", "src/arch/x86_64/bootdiag.[ch]", "src/core/informe_tapa.h", "tests/test_informe_1631.c",
+    "arranque": (["docs/PARCHE_1632_CAJA_NEGRA.md", "src/arch/x86_64/caja*.[ch]", "tests/test_caja_1632.c",
+                 "docs/PARCHE_1631_INFORME.md", "src/arch/x86_64/bootdiag.[ch]", "src/core/informe_tapa.h", "tests/test_informe_1631.c",
                  "docs/PARCHE_1630_MAQUINAS_MODULO.md", "src/arch/x86_64/sandbox.[ch]",
                  "docs/PARCHE_1629_ANILLOS.md", "src/net/tcp.c", "tests/test_tcp_anillos_1629.c",
                  "docs/PARCHE_1628_BSS_PEREZOSO.md", "src/arch/x86_64/perezosa.[ch]", "linker_x86_64.ld", "tests/test_perezosa_1628.*", "tests/prueba_perezosa_1628.py",

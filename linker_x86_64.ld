@@ -79,8 +79,8 @@ SECTIONS
         SIZEOF(.virtio_queue) <= 12288,
         "ERROR: virtqueue demasiado grande"
     )
-    ASSERT(__virtq_end <= 0x06000000,
-           "ERROR: la virtqueue sale de los 96 MiB reservados por el PMM (PMMC_LOWER)")
+    ASSERT(__virtq_end <= 0x05F80000,
+           "ERROR: la virtqueue pisa la caja negra (CAJA_DIR en src/arch/x86_64/caja.h), al final de los 96 MiB de PMMC_LOWER")
 
     /* SOMA_1628_BSS_PEREZOSO: arrays grandes a cero, con memoria solo cuando se tocan (src/arch/x86_64/perezosa.c; PZ_VA) */
     .perezoso 0x0000007000000000 (NOLOAD) :

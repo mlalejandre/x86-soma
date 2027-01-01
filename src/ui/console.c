@@ -285,14 +285,27 @@ static char *klog = klog_early;
 static uint32_t klog_cap = KLOG_EARLY;
 static volatile uint64_t klog_total;          /* caracteres escritos desde el arranque (la posicion es total % cap) */
 static volatile int klog_paused;              /* mientras "dmesg" imprime el propio registro */
+void (*klog_linea)(uint64_t total, const char *fin, uint32_t n);   /* SOMA_1632_CAJA_NEGRA: se acaba de completar una linea de n octetos */
+static uint32_t klog_pend;
+static int klog_fija;                         /* 1: vive en la caja negra (caja.c), no en el monton */
 static void klog_putc(char c)
 {
     if (klog_paused) return;
     klog[klog_total % klog_cap] = c;
     klog_total++;
+    if (klog_linea && (++klog_pend >= 128 || c == '\n')) { klog_linea(klog_total, &klog[(klog_total - 1) % klog_cap] + 1, klog_pend); klog_pend = 0; }
+}
+/* SOMA_1632_CAJA_NEGRA: el registro pasa a b (cap octetos), con lo que ya tenia */
+void klog_muda(char *b, uint32_t cap)
+{
+    uint64_t have = klog_total < klog_cap ? klog_total : klog_cap;
+    if (have > cap) have = cap;
+    for (uint64_t i = 0; i < have; i++) b[i] = klog[(klog_total - have + i) % klog_cap];
+    klog = b; klog_cap = cap; klog_total = have; klog_fija = 1;
 }
 void klog_grow(void)
 {
+    if (klog_fija) return;
     char *nb = (char *)kmalloc(KLOG_BIG);
     if (!nb) return;
     uint64_t have = klog_total < klog_cap ? klog_total : klog_cap;

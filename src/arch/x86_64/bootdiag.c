@@ -17,6 +17,8 @@
 #include "soma_str.h"
 #include "informe_tapa.h"   /* SOMA_1631_INFORME */
 #include "iwl.h"
+#include "caja.h"           /* SOMA_1632_CAJA_NEGRA */
+#include "caja_core.h"
 #include "bt.h"
 
 int dispatch_command(const char *cmd_line, char *out_buf, uint32_t max_out);
@@ -59,6 +61,7 @@ void bootdiag_stage(const char *name, const char *grub_opt)
     if (g_done || g_n >= BD_MAX) return;
     g_name[g_n] = name; g_opt[g_n] = grub_opt; g_t[g_n] = (uint32_t)timer_get_uptime_ms(); g_n++;
     kprint("[ARRANQUE "); kprint_dec((uint32_t)g_n); kprint("/13] "); kprint(name); kprint("\n");
+    caja_etapa((uint32_t)g_n);                           /* SOMA_1632_CAJA_NEGRA */
     persist(1);
 }
 
@@ -93,6 +96,7 @@ void bootdiag_disk_ready(void)
 void bootdiag_complete(void)
 {
     if (g_done) return;
+    caja_estado(CAJA_EN_MARCHA);                         /* SOMA_1632_CAJA_NEGRA */
     g_done = 1; g_boot_ms = (uint32_t)timer_get_uptime_ms();
     kprint("[ARRANQUE] completo en "); kprint_dec(g_boot_ms); kprint(" ms\n");
     persist(2);
@@ -317,6 +321,12 @@ uint32_t bootdiag_report(char *out, uint32_t max)
     static const char *const cmds[] = { "pantalla", "teclado", "disco", "wifi", "bateria", "energia", "hw", "usb", "acpi todos", "cpus", "red", "ram -v" };   /* SOMA_1631: desde hw */
     for (unsigned i = 0; i < sizeof cmds / sizeof cmds[0]; i++) capture(&o, cmds[i]);
 
+    if (caja_hay_anterior()) {                                           /* SOMA_1632_CAJA_NEGRA: lo que de verdad importa si aquel fallo */
+        char *an = (char *)kmalloc(kcap + 1);
+        section(&o, "Registro del arranque ANTERIOR");
+        soma_sbuf_append_str(&o, "El arranque anterior "); soma_sbuf_append_str(&o, caja_anterior_como()); soma_sbuf_append_str(&o, ". Su registro:\n\n");
+        if (an) { uint32_t nn = caja_anterior_lee(an, kcap + 1), sitio = (o.cap - o.len) / 2; o.len += it_registro(o.buf + o.len, sitio, an, nn); o.buf[o.len] = 0; kfree(an); }
+    }
     section(&o, "Registro del nucleo (dmesg)");
     if (klog && kn) {
         uint32_t room = o.cap - o.len > 64 ? o.cap - o.len - 64 : 0;

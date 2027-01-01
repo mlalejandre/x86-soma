@@ -235,6 +235,9 @@ static void boot_early(void)
 #endif
     pmm_init(multiboot_magic, multiboot_info_addr);
     vmm_init();
+#ifdef __x86_64__
+    { void caja_inicia(void); caja_inicia(); }       /* SOMA_1632_CAJA_NEGRA: el registro, donde sobreviva a un reinicio */
+#endif
     vmm_apply_protections();
 #ifdef __x86_64__
     { void pz_inicia(void); pz_inicia(); }           /* SOMA_1628_BSS_PEREZOSO: antes de que nadie toque una tabla grande */

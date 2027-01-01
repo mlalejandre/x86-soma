@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1144 documentos.
+1145 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1632 | [la caja negra](PARCHE_1632_CAJA_NEGRA.md) |
 | 1631 | [un informe de arranque que sirva para arreglar un equipo ajeno](PARCHE_1631_INFORME.md) |
 | 1630 | [las máquinas, fuera del núcleo](PARCHE_1630_MAQUINAS_MODULO.md) |
 | 1629 | [los anillos de las conexiones se devuelven](PARCHE_1629_ANILLOS.md) |

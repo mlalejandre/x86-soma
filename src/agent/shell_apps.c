@@ -1305,6 +1305,9 @@ static int cmd_irq(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 #endif
+#ifdef __x86_64__
+#include "caja.h"     /* SOMA_1632_CAJA_NEGRA */
+#endif
 /* SOMA_156_T480S: "dmesg [N | texto]": registro del nucleo desde el arranque (ultimas N lineas, o las que contienen texto) */
 static int dmesg_has(const char *l, uint32_t n, const char *w)
 {
@@ -1320,7 +1323,14 @@ static int cmd_dmesg(const char *args, char *out_buf, uint32_t max_out)
     if (!want) want = 1;
     char *snap = (char *)kmalloc(256u * 1024u + 1);
     if (!snap) { kprint("dmesg: sin memoria\n"); return 1; }
-    uint32_t n = klog_snapshot(snap, 256u * 1024u + 1);
+    uint32_t n = 0;
+#ifdef __x86_64__
+    if (filt && dmesg_has("anterior", 8, filt) && dmesg_has(filt, 8, "anterior") && !filt[8]) {                /* SOMA_1632_CAJA_NEGRA: el del arranque anterior, si se reinicio en caliente */
+        filt = 0; want = 3000; n = caja_anterior_lee(snap, 256u * 1024u + 1);
+        kprint("El arranque anterior "); kprint(caja_anterior_como()); kprint("\n");
+    } else
+#endif
+    n = klog_snapshot(snap, 256u * 1024u + 1);
     /* 1) cuantas lineas cumplen (todas, o las que contienen el texto) */
     uint32_t total = 0;
     for (uint32_t i = 0; i < n;) {
@@ -1348,7 +1358,7 @@ static int cmd_dmesg(const char *args, char *out_buf, uint32_t max_out)
         i = j + 1;
     }
     kprint("[dmesg: "); kprint_dec(shown); kprint(" de "); kprint_dec(total); kprint(filt ? " lineas con ese texto" : " lineas");
-    kprint(" | "); kprint_dec((uint32_t)(klog_written() / 1024)); kprint(" KiB registrados. Uso: dmesg [N | texto]]\n");
+    kprint(" | "); kprint_dec((uint32_t)(klog_written() / 1024)); kprint(" KiB registrados. Uso: dmesg [N | texto | anterior]]\n");
     klog_pause(0);
     kfree(snap);
     if (out_buf && max_out) out_buf[0] = 0;

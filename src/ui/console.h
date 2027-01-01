@@ -55,6 +55,8 @@ uint32_t console_take_help(void);               /* SOMA_294_AYUDA: pulsaciones d
 /* SOMA_156_T480S: registro del nucleo (dmesg) */
 void klog_grow(void);                        /* tras kheap_init: pasa de 16 KiB a 256 KiB */
 uint32_t klog_snapshot(char *out, uint32_t max);
+void klog_muda(char *b, uint32_t cap);      /* SOMA_1632_CAJA_NEGRA */
+extern void (*klog_linea)(uint64_t total, const char *fin, uint32_t n);
 uint64_t klog_written(void);
 void klog_pause(int on);          /* SOMA_155D: contador de pulsaciones */             /* soma.teclado=es|us; sin opcion: espanol si soma.maquina=t480s */
 

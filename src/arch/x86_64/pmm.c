@@ -4,6 +4,7 @@
 #include "mem.h"
 #include "pmm_scan.h"
 #include "io.h"
+#include "caja.h"     /* SOMA_1632_CAJA_NEGRA */
 
 /* Estructuras de la especificacion Multiboot 1 */
 struct multiboot_info {
@@ -59,6 +60,8 @@ static int pmm_add(struct pmmc_region *r, int *n, uint64_t base, uint64_t len)
     return 1;
 }
 
+static int g_caja_ram;                                /* SOMA_1632_CAJA_NEGRA: 1 = apartada y es RAM de verdad */
+int pmm_caja_ram(void) { return g_caja_ram; }
 static const struct pmmc_region *g_regs; static int g_nregs;
 /* SOMA_159_T480S: 1 si [base, base+len) es RAM utilizable segun el firmware (la zona baja < 16 MiB nunca la reparte el PMM) */
 int pmm_range_is_ram(uint64_t base, uint64_t len)
@@ -109,6 +112,13 @@ void pmm_init(uint32_t mb_magic, uint32_t mb_info_addr)
             else if (a <= rs) { regs[i].base = b; regs[i].len = re - b; }
             else regs[i].len = a - rs;
         }
+    }
+    /* SOMA_1632_CAJA_NEGRA: la zona de la caja negra, lo mismo */
+    for (int i = 0; i < n && !g_caja_ram; i++) {
+        uint64_t rs = regs[i].base, re = rs + regs[i].len;
+        if (rs > CAJA_DIR || re < CAJA_DIR + CAJA_TAM || n >= PMMC_MAX_REGIONS) continue;
+        regs[n].base = CAJA_DIR + CAJA_TAM; regs[n].len = re - regs[n].base; n++; regs[i].len = CAJA_DIR - rs;
+        g_caja_ram = 1;
     }
     g_regs = regs; g_nregs = n;                          /* SOMA_159_T480S: pmm_range_is_ram (trampolin de los nucleos) */
     pmmc_build(&pmm, regs, n, pmm_bitmap_static, PMM_STATIC_FRAMES, pmm_identity);

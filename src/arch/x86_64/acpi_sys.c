@@ -39,6 +39,8 @@
 #include "io.h"
 #include "fb.h"
 #include "backlight.h"                                /* SOMA_168_T480S */
+#include "caja.h"
+#include "caja_core.h"
 
 static struct acpi_sys_info g_info;
 static volatile uint32_t g_warn, g_err;
@@ -561,6 +563,7 @@ void acpi_s5_info(char *out, uint32_t cap)
  * SOMA_434_APAGADO: si el interprete no esta o su S5 no apaga, se intenta a mano (acpi_s5_directo). */
 int acpi_poweroff(void)
 {
+    caja_estado(CAJA_APAGADO);                                           /* SOMA_1632_CAJA_NEGRA */
     int r = -1; if (g_info.active) fnlock_suelta();
     if (g_info.active) {
         if (uacpi_prepare_for_sleep_state(UACPI_SLEEP_STATE_S5) != UACPI_STATUS_OK) r = -2;
@@ -578,6 +581,7 @@ int acpi_poweroff(void)
 }
 int acpi_reboot(void)
 {
+    caja_estado(CAJA_APAGADO); __asm__ volatile ("wbinvd");             /* SOMA_1632_CAJA_NEGRA: se reinicia porque se ha pedido */
     if (!g_info.active) return -1;
     fnlock_suelta();
     return uacpi_reboot() == UACPI_STATUS_OK ? 0 : -2;

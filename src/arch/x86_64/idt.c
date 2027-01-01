@@ -16,6 +16,7 @@ int gui_hang_tick(uint64_t *rip, uint64_t *rsp);
 #include "i8042.h"
 #include "apic.h"     /* SOMA_562_RELOJ_SIN_TIC */
 #include "netif.h"    /* SOMA_575_RED_AVISA */
+#include "caja.h"         /* SOMA_1632_CAJA_NEGRA */
 #include "perezosa.h"     /* SOMA_1628_BSS_PEREZOSO */
 
 struct idt_entry {
@@ -553,6 +554,7 @@ void isr_exception_handler(struct trap_frame *tf)
         qemu_exit(0x22);
     }
     qemu_exit(0x23); /* Salida con codigo 0x47 observable por el host */
+    caja_fin_panico();              /* SOMA_1632_CAJA_NEGRA */
 
     for (;;) {
         __asm__ volatile ("cli; hlt");
