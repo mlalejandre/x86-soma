@@ -948,6 +948,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **La gráfica Intel del T480s, de serie**: sin cortes, puntero por hardware y vídeo y juegos estirados por ella ([1622](docs/PARCHE_1622_INTEL_DE_SERIE.md)). <!-- SOMA_1622_INTEL_DE_SERIE -->
 - **Programas propios en los núcleos de la gráfica Intel**, comprobados contra el procesador ([1623](docs/PARCHE_1623_INTEL_CALCULO.md)). <!-- SOMA_1623_INTEL_CALCULO -->
 - **El filtro CRT, por la gráfica**: `pantalla filtro on` ([1624](docs/PARCHE_1624_FILTRO_GRAFICA.md)). <!-- SOMA_1624_FILTRO_GRAFICA -->
+- **Los colores del vídeo a pantalla completa, por la gráfica** ([1625](docs/PARCHE_1625_VIDEO_GRAFICA.md)). <!-- SOMA_1625_VIDEO_GRAFICA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

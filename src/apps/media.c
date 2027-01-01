@@ -763,6 +763,13 @@ int  media_completa_pedida(void) { int r = me_completa_pide; me_completa_pide = 
 uint32_t media_frame_seq(void) { return me_fseq; }
 static const char *base_name(const char *p);
 const char *media_titulo(void) { return cur_path[0] ? (is_stream_path(cur_path) ? cur_path + 3 : base_name(cur_path)) : ""; }
+int media_frame_yuv(const uint8_t **yuv, uint32_t *w, uint32_t *h)
+{
+#ifdef ME_VP
+    if (me_vp) { uint32_t s; const uint8_t *p = vps_frame_yuv(w, h, &s); if (!p || !*w || !*h) return 0; *yuv = p; return 1; }
+#endif
+    (void)yuv; (void)w; (void)h; return 0;
+}
 int media_frame(const uint32_t **px, uint32_t *w, uint32_t *h)
 {
 #ifdef ME_VP

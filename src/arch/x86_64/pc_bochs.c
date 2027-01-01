@@ -105,7 +105,15 @@ static int plp_filtro(int modo, const uint32_t *px, int32_t w, int32_t h, int32_
     for (int32_t j = 0; j < dh; j++) { volatile uint32_t *d = (volatile uint32_t *)(uintptr_t)FB_VIRT_ADDR + (uint32_t)(y + j) * W + (uint32_t)x; for (int32_t i = 0; i < dw; i++) d[i] = pf_punto(t, px, i, j); }
     return 0;
 }
-static const struct pantalla_plano plp = { "plano de mentira, para las pruebas", plp_imagen, plp_quita, plp_filtro };
+static int plp_video(const uint8_t *yuv, int32_t w, int32_t h, int32_t x, int32_t y, int32_t dw, int32_t dh)   /* SOMA_1625_VIDEO_GRAFICA */
+{
+    const uint32_t W = fb_get_width(), H = fb_get_height();
+    if (x < 0 || y < 0 || dw < w || dh < h || (uint32_t)(x + dw) > W || (uint32_t)(y + dh) > H) return -1;
+    for (int32_t j = 0; j < dh; j++) { volatile uint32_t *d = (volatile uint32_t *)(uintptr_t)FB_VIRT_ADDR + (uint32_t)(y + j) * W + (uint32_t)x;
+                                     for (int32_t i = 0; i < dw; i++) d[i] = pv_punto(yuv, w, h, (int32_t)((int64_t)i * w / dw), (int32_t)((int64_t)j * h / dh)); }
+    return 0;
+}
+static const struct pantalla_plano plp = { "plano de mentira, para las pruebas", plp_imagen, plp_quita, plp_filtro, plp_video };
 
 /* SOMA_1621_TRES_MEMORIAS: un puntero de mentira (no se ve), para probar en QEMU lo que hace el volcado cuando el puntero lo lleva la grafica y
  * hay cambio de bufer, que es lo del portatil (-fw_cfg name=opt/soma/puntero_prueba,string=1) */

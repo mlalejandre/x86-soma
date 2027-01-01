@@ -182,6 +182,17 @@ uint32_t pf_punto(const int32_t *t, const uint32_t *s, int x, int y)
     return (R > 255u ? 255u : R) << 16 | (G > 255u ? 255u : G) << 8 | (Z > 255u ? 255u : Z);
 }
 
+/* ---------------------------------------------------------------- SOMA_1625_VIDEO_GRAFICA: los colores del video (BT.601, rango de video), como
+ * vp_yuv_a_xrgb en src/user/vplay/vp_vdec.c */
+static int tope255(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+uint32_t pv_punto(const uint8_t *f, int w, int h, int x, int y)
+{
+    const int cw = (w + 1) / 2, n = w * h, c = (y >> 1) * cw + (x >> 1), a = 298 * ((int)f[y * w + x] - 16) + 128, u = (int)f[n + c] - 128, v = (int)f[n + cw * ((h + 1) / 2) + c] - 128;
+    return (uint32_t)tope255((a + 409 * v) >> 8) << 16 | (uint32_t)tope255((a - 100 * u - 208 * v) >> 8) << 8 | (uint32_t)tope255((a + 516 * u) >> 8);
+}
+void pv_prepara(int32_t *t, int w, int h, int paso) { const int cw = (w + 1) / 2; for (int i = 0; i < 16; i++) t[i] = 0; t[0] = w; t[1] = h; t[2] = paso; t[3] = w * h; t[4] = w * h + cw * ((h + 1) / 2); t[5] = cw; }
+const uint32_t *pv_programa(uint32_t *bytes) { *bytes = sizeof PROG_VIDEO_YUV; return PROG_VIDEO_YUV; }
+
 #ifndef PC_INTEL_PRUEBA
 #include "pmm.h"
 #include "mem.h"
@@ -258,27 +269,66 @@ int pc_intel_filtra(int modo, const uint32_t *px, int w, int h, int st, int ow, 
 }
 static int g_bien;
 int pc_intel_calculo_bien(void) { return g_bien; }
+/* ---- SOMA_1625_VIDEO_GRAFICA */
+#define VID_PAG ((1920u * 1088u * 3u / 2u + PAG - 1u) / PAG)
+static uint64_t *g_vid, g_vt; static int g_vlista;
+static int video_(const uint8_t *yuv, int w, int h, int paso, const uint64_t *dst, uint32_t desde, uint32_t paginas, struct pm_res *s, uint32_t *us_gpu)
+{
+    int r = lista(); const uint32_t n = (uint32_t)(w * h + 2 * ((w + 1) / 2) * ((h + 1) / 2));
+    if (r) return r;
+    if (w < 16 || h < 16 || n > VID_PAG * PAG || paso < w || (uint64_t)paso * (uint32_t)h * 4u > (uint64_t)paginas * PAG) return PC_SIN_SITIO;
+    if (!g_vlista) {                                                   /* 3 MB: hasta el primer video no se piden, y no se devuelven */
+        g_vlista = -1; g_vid = (uint64_t *)kmalloc(VID_PAG * 8u); if (!g_vid || pagina(&g_vt)) return PI_SITIO;
+        for (uint32_t i = 0; i < VID_PAG; i++) if (pagina(&g_vid[i])) return PI_SITIO;
+        g_vlista = 1;
+    }
+    if (g_vlista < 0) return PI_SITIO;
+    int32_t t[16]; pv_prepara(t, w, h, paso); a_paginas(&g_vt, (const uint32_t *)t, 16u);
+    for (uint32_t i = 0; i < n; i += PAG) {                            /* de ocho en ocho bytes, sin pasar por la cache */
+        volatile uint64_t *d = (volatile uint64_t *)(uintptr_t)g_vid[i / PAG]; const uint32_t c = n - i < PAG ? n - i : PAG; uint32_t j = 0; uint64_t v;
+        for (; j + 8u <= c; j += 8u) { __builtin_memcpy(&v, yuv + i + j, 8); __asm__ volatile ("movnti %1, %0" : "=m"(d[j / 8u]) : "r"(v)); }
+        if (j < c) { v = 0; __builtin_memcpy(&v, yuv + i + j, c - j); __asm__ volatile ("movnti %1, %0" : "=m"(d[j / 8u]) : "r"(v)); }
+    }
+    __asm__ volatile ("sfence" ::: "memory");
+    uint32_t b; const uint32_t *prog = pv_programa(&b); const struct pc_vista z[3] = { { &g_vt, 0, 1 }, { g_vid, 0, VID_PAG }, { dst, desde, paginas } };
+    return pc_calcula(pc_intel_acceso(), &g_c, prog, b, z, 3, ((uint32_t)w + 15u) / 16u, (uint32_t)h, 60000u, duerme, s, us_gpu);
+}
+static int video(const uint8_t *yuv, int w, int h, int paso, const uint64_t *dst, uint32_t desde, uint32_t paginas, struct pm_res *s, uint32_t *us_gpu)
+{
+    *s = (struct pm_res){ 0 }; *us_gpu = 0;
+    if (__atomic_exchange_n(&g_ocupado, 1, __ATOMIC_ACQUIRE)) return PC_OCUPADO;
+    const int r = video_(yuv, w, h, paso, dst, desde, paginas, s, us_gpu);
+    __atomic_store_n(&g_ocupado, 0, __ATOMIC_RELEASE);
+    return r;
+}
+int pc_intel_video(const uint8_t *yuv, int w, int h, int paso, const uint64_t *dst, uint32_t desde, uint32_t paginas, uint32_t *us, uint32_t *us_gpu)
+{
+    struct pm_res s; uint32_t g; const uint64_t t0 = pf_reloj(); const int r = video(yuv, w, h, paso, dst, desde, paginas, &s, &g);
+    if (us) *us = pf_us(t0);
+    if (us_gpu) *us_gpu = g;
+    return r;
+}
 uint32_t pc_intel_calculo_prueba(char *o, uint32_t cap)
 {
     g_bien = 0;
-    static const struct { const char *n; int modo, w, h, ow, oh; } P[3] = { { "calculo, modo LCD 640x480", P_LCD, 320, 224, 640, 480 }, { "calculo, modo CRT 1440x1080", P_CRT, 320, 224, 1440, 1080 }, { "calculo, modo CRT 1920x1080", P_CRT, 256, 240, 1920, 1080 } };
+    static const struct { const char *n; int modo, w, h, ow, oh; } P[4] = { { "calculo, modo LCD 640x480", P_LCD, 320, 224, 640, 480 }, { "calculo, modo CRT 1440x1080", P_CRT, 320, 224, 1440, 1080 }, { "calculo, modo CRT 1920x1080", P_CRT, 256, 240, 1920, 1080 }, { "calculo, colores de un video 1920x1080", -1, 1920, 1080, 1920, 1080 } };
     uint32_t p = 0; const uint32_t np = 1920u * 1080u * 4u / PAG + 1u; int r = lista();
     if (!cap) return 0;
     o[0] = 0;
     if (r) { soma_str_put(o, cap, &p, "calculo: "); soma_str_put(o, cap, &p, pc_motivo(r)); soma_str_put(o, cap, &p, "\n"); return p; }
-    uint64_t *d = (uint64_t *)kmalloc(np * 8u); uint32_t *s = (uint32_t *)kmalloc(320u * 240u * 4u), n = 0, malo = 0;
+    uint64_t *d = (uint64_t *)kmalloc(np * 8u); uint32_t *s = (uint32_t *)kmalloc(1920u * 1080u * 3u / 2u), n = 0, malo = 0;
     if (!d || !s) { if (d) kfree(d); if (s) kfree(s); soma_str_put(o, cap, &p, "calculo: sin memoria\n"); return p; }
     while (n < np && pagina(&d[n]) == 0) n++;
-    for (uint32_t i = 0, v = 1; i < 320u * 240u; i++) { v = v * 1664525u + 1013904223u; s[i] = i & 64u ? (v >> 8) & 0xFFFFFFu : (i % 320u) * 0x10101u >> 1; }
-    for (int k = 0; k < 3 && n == np; k++) {
+    for (uint32_t i = 0, v = 1; i < 1920u * 1080u * 3u / 8u; i++) { v = v * 1664525u + 1013904223u; s[i] = i & 64u ? (v >> 8) & 0xFFFFFFu : (i % 320u) * 0x10101u >> 1; }
+    for (int k = 0; k < 4 && n == np; k++) {
         struct pm_res q; uint32_t g, mal = 0, px = 0, py = 0; const int ow = P[k].ow, oh = P[k].oh;
         for (uint32_t i = 0; i < np; i++) { for (uint32_t j = 0; j < 1024u; j++) ((volatile uint32_t *)(uintptr_t)d[i])[j] = 0x0BADC0DEu; g_c.m->a_memoria((volatile void *)(uintptr_t)d[i], PAG); }
         g_ant_w = 0;
-        const uint64_t t0 = pf_reloj(); r = filtra(P[k].modo, s, P[k].w, P[k].h, P[k].w, ow, oh, ow, d, 0, np, &q, &g); const uint32_t us = pf_us(t0); uint32_t ucpu = 0;
+        const uint64_t t0 = pf_reloj(); r = P[k].modo < 0 ? video((const uint8_t *)s, ow, oh, ow, d, 0, np, &q, &g) : filtra(P[k].modo, s, P[k].w, P[k].h, P[k].w, ow, oh, ow, d, 0, np, &q, &g); const uint32_t us = pf_us(t0); uint32_t ucpu = 0;
         if (!r) {
             for (uint32_t i = 0; i < np; i++) g_c.m->a_memoria((volatile void *)(uintptr_t)d[i], PAG);
             const uint64_t t1 = pf_reloj();
-            for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) { const uint32_t i = (uint32_t)(y * ow + x); if (((volatile uint32_t *)(uintptr_t)d[i / 1024u])[i % 1024u] != pf_punto(g_t, s, x, y)) { if (!mal++) { px = (uint32_t)x; py = (uint32_t)y; } } }
+            for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) { const uint32_t i = (uint32_t)(y * ow + x); if (((volatile uint32_t *)(uintptr_t)d[i / 1024u])[i % 1024u] != (P[k].modo < 0 ? pv_punto((const uint8_t *)s, ow, oh, x, y) : pf_punto(g_t, s, x, y))) { if (!mal++) { px = (uint32_t)x; py = (uint32_t)y; } } }
             ucpu = pf_us(t1); if (mal) r = PC_DISTINTO;
         }
         malo |= r != 0;

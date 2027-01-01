@@ -210,10 +210,18 @@ __attribute__((target("sse4.2"))) static uint32_t fila_sse41(const uint8_t *py, 
 }
 #endif
 
+int vp_crudo;                                                    /* SOMA_1625_VIDEO_GRAFICA */
 /* YUV 4:2:0 (BT.601, rango de video) -> XRGB, con enteros */
 void vp_yuv_a_xrgb(const uint8_t *y, uint32_t ys, const uint8_t *u, const uint8_t *v, uint32_t cs, uint32_t w, uint32_t h, uint32_t *dst, uint32_t dstride)
 {
     static int nivel = -1;                                       /* SOMA_863: se pregunta a la CPU una vez */
+    if (vp_crudo) {                                              /* SOMA_1625_VIDEO_GRAFICA: los planos seguidos, sin relleno */
+        uint8_t *d = (uint8_t *)dst; const uint32_t cw = (w + 1u) / 2u, ch = (h + 1u) / 2u;
+        for (uint32_t j = 0; j < h; ++j, d += w) memcpy(d, y + (size_t)j * ys, w);
+        for (uint32_t j = 0; j < ch; ++j, d += cw) memcpy(d, u + (size_t)j * cs, cw);
+        for (uint32_t j = 0; j < ch; ++j, d += cw) memcpy(d, v + (size_t)j * cs, cw);
+        return;
+    }
     if (nivel < 0) nivel = vp_simd_nivel();
     for (uint32_t j = 0; j < h; ++j) {
         const uint8_t *py = y + (size_t)j * ys, *pu = u + (size_t)(j >> 1) * cs, *pv = v + (size_t)(j >> 1) * cs;

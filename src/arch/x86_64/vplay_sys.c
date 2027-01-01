@@ -18,6 +18,7 @@
 #include "idt.h"                                          /* timer_get_uptime_ms */                                     /* SOMA_631: h264e_max_trama */
 
 #include "progz.h"
+#include "pc_intel_calculo.h"                                 /* SOMA_1625_VIDEO_GRAFICA: pv_punto */
 PROGZ_DECL(vplay);                                          /* SOMA_314_PROGZ: vplay.elf va comprimido en la imagen */
 
 #define FEED_CHUNK   (256u * 1024u)
@@ -38,6 +39,7 @@ struct vpi {
     uint32_t mode; volatile int vol; int ini_pausa;           /* SOMA_1032_VIDEO: vol: 0 a 100; ini_pausa: empieza parado */
     /* reproducir */
     uint32_t *frame, frame_px; uint32_t fw, fh, fseq; volatile int paused;
+    int fyuv; uint32_t *frame_rgb, frame_rgb_px, rgb_seq; volatile uint64_t yuv_ms;     /* SOMA_1625_VIDEO_GRAFICA: lo de frame es YUV; pasado a XRGB, si alguien lo pide */
     /* extraer audio */
     uint32_t max_ms; vpx_sink_fn sink; void *sctx;
     volatile uint64_t out_bytes; volatile uint32_t pos_ms, dur_ms; volatile int truncated;
@@ -258,7 +260,7 @@ static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, ch
     stop_i(I);
     for (int w = 0; w < 200 && I->alive > 0; ++w) thread_sleep(10);     /* el anterior suelta el audio y la memoria */
     if (I->alive > 0) { scopy(err, emax, "El reproductor anterior aun no ha terminado"); if (src->close) src->close(src->ctx); return 0; }
-    I->src = *src; I->total = 0; I->err[0] = 0; I->state = VPS_LOADING; I->fseq = 0; I->fw = I->fh = 0; I->paused = idx == 0 && I->ini_pausa;
+    I->src = *src; I->total = 0; I->err[0] = 0; I->state = VPS_LOADING; I->fseq = 0; I->fw = I->fh = 0; I->rgb_seq = 0; I->yuv_ms = 0; I->paused = idx == 0 && I->ini_pausa;
     I->out_bytes = 0; I->pos_ms = I->dur_ms = 0; I->truncated = 0;
     uint32_t my = ++I->gen;
     I->alive++;
@@ -314,13 +316,14 @@ void vps_get_info(struct vps_info *o)
     if (o->dur_ms && o->pos_ms > o->dur_ms) o->pos_ms = o->dur_ms;
 }
 
-const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq)
+static int trae(void)                                            /* el ultimo fotograma, tal como lo de el reproductor. 1 = hay */
 {
     struct vp_ctrl *c = PL->ctrl;
     if (c) {
+        c->quiere_yuv = PL->yuv_ms && timer_get_uptime_ms() - PL->yuv_ms < 500u;   /* SOMA_1625_VIDEO_GRAFICA */
         uint32_t s = c->frame_seq;
         if (s != PL->fseq) {
-            uint32_t fw = c->w, fh = c->h, fb = c->frame_buf & 1u;
+            uint32_t fw = c->w, fh = c->h, fq = c->frame_buf, fb = fq & 1u; const int yuv = (fq & VP_FB_YUV) != 0;
             if (fw >= 16 && fh >= 16 && fw <= VP_MAX_W && fh <= VP_MAX_H) {   /* lo que dice el proceso se comprueba siempre */
                 if (fw * fh > PL->frame_px) {                           /* SOMA_580: el bufer, del tamano del video (hasta 1080p) */
                     if (PL->frame) kfree(PL->frame);
@@ -328,15 +331,34 @@ const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq)
                     PL->fseq = 0; PL->fw = PL->fh = 0;
                 }
                 if (PL->frame) {
-                    sh_read(&PL->sh, VP_FR_OFF + (uint64_t)fb * VP_FR_BYTES, (uint8_t *)PL->frame, (uint64_t)fw * fh * 4u);
-                    PL->fw = fw; PL->fh = fh; PL->fseq = s;
+                    sh_read(&PL->sh, VP_FR_OFF + (uint64_t)fb * VP_FR_BYTES, (uint8_t *)PL->frame, yuv ? (uint64_t)fw * fh + 2ull * ((fw + 1u) / 2u) * ((fh + 1u) / 2u) : (uint64_t)fw * fh * 4u);
+                    PL->fw = fw; PL->fh = fh; PL->fseq = s; PL->fyuv = yuv;
                 }
             }
         }
     }
-    if (!PL->fseq || !PL->fw) return 0;
+    return PL->fseq && PL->fw;
+}
+const uint8_t *vps_frame_yuv(uint32_t *w, uint32_t *h, uint32_t *seq)   /* SOMA_1625_VIDEO_GRAFICA */
+{
+    PL->yuv_ms = timer_get_uptime_ms();
+    if (!trae() || !PL->fyuv) return 0;
     *w = PL->fw; *h = PL->fh; *seq = PL->fseq;
-    return PL->frame;
+    return (const uint8_t *)PL->frame;
+}
+const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq)
+{
+    if (!trae()) return 0;
+    const uint32_t W = PL->fw, H = PL->fh;
+    *w = W; *h = H; *seq = PL->fseq;
+    if (!PL->fyuv) return PL->frame;
+    /* SOMA_1625: el ultimo vino sin colores (se acaba de salir de la pantalla completa, o una captura): se le ponen aqui, una vez */
+    if (PL->rgb_seq == PL->fseq && PL->frame_rgb) return PL->frame_rgb;
+    if (W * H > PL->frame_rgb_px) { if (PL->frame_rgb) kfree(PL->frame_rgb); PL->frame_rgb = (uint32_t *)kmalloc((size_t)W * H * 4u); PL->frame_rgb_px = PL->frame_rgb ? W * H : 0; }
+    if (!PL->frame_rgb) return 0;
+    for (uint32_t y = 0; y < H; y++) for (uint32_t x = 0; x < W; x++) PL->frame_rgb[y * W + x] = pv_punto((const uint8_t *)PL->frame, (int)W, (int)H, (int)x, (int)y);
+    PL->rgb_seq = PL->fseq;
+    return PL->frame_rgb;
 }
 
 /* ---- SOMA_253: extraccion del audio */

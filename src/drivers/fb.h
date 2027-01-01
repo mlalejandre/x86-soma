@@ -223,6 +223,7 @@ int  fb_plano_cede(uint32_t ms);       /* para las capturas de pantalla */
 /* SOMA_1624_FILTRO_GRAFICA: lo mismo, con un modo de imagen de Consolas hecho por la grafica. fb_filtro_orden: 0 o 1 lo apaga o lo enciende; otro
  * valor solo consulta. 1 = encendido y con quien */
 int  fb_plano_filtro(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);
+int  fb_plano_video(const uint8_t *yuv, int32_t w, int32_t h, int32_t x, int32_t y, int32_t dw, int32_t dh);   /* SOMA_1625_VIDEO_GRAFICA: YUV 4:2:0 seguido */
 int  fb_filtro_orden(int on);
 int  fb_plano_orden(int on);           /* 0 o 1 lo apaga o lo enciende; otro valor solo consulta. 1 = encendido y con quien */
 int  fb_puntero_orden(int on);

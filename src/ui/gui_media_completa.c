@@ -34,7 +34,12 @@ static void mc_imagen(uint32_t W, uint32_t H, int32_t *rx, int32_t *ry, int32_t 
 /* SOMA_1617_INTEL_PLANO: lo mismo, pero que la estire la grafica. 1 = hecho. */
 static int mc_plano(uint32_t W, uint32_t H)
 {
-    const uint32_t *px; uint32_t fw, fh;
+    const uint32_t *px; uint32_t fw, fh; const uint8_t *yuv;
+    if (fb_plano_orden(-1) == 1 && fb_filtro_orden(-1) && media_frame_yuv(&yuv, &fw, &fh) && fw && fh) {   /* SOMA_1625_VIDEO_GRAFICA: y que le ponga los colores */
+        uint32_t aw = W, ah = (uint32_t)((uint64_t)W * fh / fw);
+        if (ah > H) { ah = H; aw = (uint32_t)((uint64_t)H * fw / fh); }
+        if (fb_plano_video(yuv, (int32_t)fw, (int32_t)fh, (int32_t)(W - aw) / 2, (int32_t)(H - ah) / 2, (int32_t)aw, (int32_t)ah)) return 1;
+    }
     if (fb_plano_orden(-1) != 1 || !media_frame(&px, &fw, &fh) || !fw || !fh) return 0;
     uint32_t dw = W, dh = (uint32_t)((uint64_t)W * fh / fw);
     if (dh > H) { dh = H; dw = (uint32_t)((uint64_t)H * fw / fh); }

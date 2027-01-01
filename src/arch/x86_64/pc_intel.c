@@ -593,13 +593,25 @@ static int pla_filtro(int modo, const uint32_t *px, int32_t w, int32_t h, int32_
     fil_n++; fil_us += us; fil_gpu += gpu; if (us > fil_peor) fil_peor = us;
     return pi_pla_ensena(&k, &g_e, &g_l, c, dw, dh, pb, x, y, dw, dh);
 }
+/* SOMA_1625_VIDEO_GRAFICA: un fotograma de video: los colores los pone un programa de la grafica, al tamano del video, y el plano lo estira */
+static int pla_video(const uint8_t *yuv, int32_t w, int32_t h, int32_t x, int32_t y, int32_t dw, int32_t dh)
+{
+    if (w < 16 || h < 16 || w > 1920 || h > 1088 || dw < w || dh < h || pla_listo() != 0) return -1;
+    const uint32_t pb = ((uint32_t)w * 4u + 63u) & ~63u; uint32_t us, gpu;
+    if (pla_memoria(pb * (uint32_t)h) != 0) return -1;
+    const int c = pi_pla_libre(&k, &g_e, &g_l);
+    fil_r = pc_intel_video(yuv, w, h, (int)(pb / 4u), g_lmarco, (uint32_t)c * (g_l.paginas / 3u), g_l.paginas / 3u, &us, &gpu);
+    if (fil_r) { if (fil_r != PC_OCUPADO && fil_r != PC_SIN_SITIO) (void)fb_filtro_orden(0); return -1; }
+    fil_n++; fil_us += us; fil_gpu += gpu; if (us > fil_peor) fil_peor = us;
+    return pi_pla_ensena(&k, &g_e, &g_l, c, w, h, pb, x, y, dw, dh);
+}
 static void pla_quita(void)
 {
     if (!g_l.ok) return;
     pi_pla_quita(&k, &g_e, &g_l); k_espera(0, 20000u);                /* hasta que el panel lo suelte: despues se devuelve la memoria */
     pi_pla_suelta_tabla(&k, &g_l); pla_devuelve();
 }
-static const struct pantalla_plano lctl = { "Intel de generacion 9, plano 2 con su escalador", pla_imagen, pla_quita, pla_filtro };
+static const struct pantalla_plano lctl = { "Intel de generacion 9, plano 2 con su escalador", pla_imagen, pla_quita, pla_filtro, pla_video };
 /* en un panico: la memoria del firmware, sin puntero y sin plano */
 static void vuelve(void) { pi_ensena(&k, &g_e, 0); pi_pun_quita(&k, &g_e, &g_p); pi_pla_quita(&k, &g_e, &g_l); }
 static const struct pantalla_cambio ctl = { "Intel de generacion 9, tres memorias, en el retrazado", ctl_prepara, ctl_ensena, 0, ctl_deja, ctl_tercera, ctl_visible, ctl_prueba };
@@ -665,7 +677,7 @@ uint32_t pc_intel_texto(char *o, uint32_t cap)
         soma_str_put(o, cap, &p, "\n");
     }
     if (fil_n || fil_r) {                                              /* SOMA_1624_FILTRO_GRAFICA */
-        soma_str_put(o, cap, &p, "  filtros de Consolas: "); soma_str_put_dec(o, cap, &p, fil_n); soma_str_put(o, cap, &p, " cuadros");
+        soma_str_put(o, cap, &p, "  filtros de Consolas y colores del video: "); soma_str_put_dec(o, cap, &p, fil_n); soma_str_put(o, cap, &p, " cuadros");
         if (fil_n) { soma_str_put(o, cap, &p, ", de media "); soma_str_put_dec(o, cap, &p, fil_us / fil_n); soma_str_put(o, cap, &p, " us (la grafica, "); soma_str_put_dec(o, cap, &p, fil_gpu / fil_n); soma_str_put(o, cap, &p, "), el peor "); soma_str_put_dec(o, cap, &p, fil_peor); }
         if (fil_r) { soma_str_put(o, cap, &p, "; el ultimo no: "); soma_str_put(o, cap, &p, pc_motivo(fil_r)); }
         soma_str_put(o, cap, &p, "\n");

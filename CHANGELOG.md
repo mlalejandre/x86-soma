@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1625_VIDEO_GRAFICA -->
+### Los colores del vídeo, por la gráfica (1625)
+
+- Con `pantalla filtro on`, a pantalla completa los colores de cada fotograma los pone la gráfica Intel. El procesador mueve 9 MB por fotograma de 1080p en vez de 24 y deja de convertir.
+- Los colores son los mismos, punto a punto: se comprueba antes de encenderlo.
+- Ver [docs/PARCHE_1625_VIDEO_GRAFICA.md](docs/PARCHE_1625_VIDEO_GRAFICA.md).
+
 <!-- SOMA_1624_FILTRO_GRAFICA -->
 ### Los modos de imagen de Consolas, por la gráfica (1624)
 

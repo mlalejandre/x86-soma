@@ -48,6 +48,7 @@ void media_get_info(struct media_info *o);
 void media_pide_completa(void);
 int  media_completa_pedida(void);
 uint32_t media_frame_seq(void);
+int  media_frame_yuv(const uint8_t **yuv, uint32_t *w, uint32_t *h);      /* SOMA_1625_VIDEO_GRAFICA: lo mismo, en YUV 4:2:0 sin relleno; 0 = no lo hay asi (media_frame siempre sirve) */
 const char *media_titulo(void);
 void media_dibuja_completa_icono(int cx, int cy, uint32_t col);
 

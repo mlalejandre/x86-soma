@@ -67,5 +67,7 @@ struct pantalla_plano {
     /* SOMA_1624_FILTRO_GRAFICA: la imagen pequena, con un modo de imagen de Consolas (EF_* de emu_filtro.h) hecho por la grafica al tamano en que
      * se ve. 0 = pedida; otra cosa = no puede: la hace SOMA. Sin funcion: nunca */
     int  (*filtro)(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);
+    /* SOMA_1625_VIDEO_GRAFICA: un fotograma de video en YUV 4:2:0 (la Y, la U y la V seguidas, sin relleno): los colores los pone la grafica */
+    int  (*video)(const uint8_t *yuv, int32_t w, int32_t h, int32_t x, int32_t y, int32_t dw, int32_t dh);
 };
 #endif

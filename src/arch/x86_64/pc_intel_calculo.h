@@ -21,9 +21,14 @@ const char *pc_motivo(int r);
 int pf_prepara(int32_t *t, int modo, int w, int h, int st, int ow, int oh, int paso);
 int pf_modo(int modo);                                                 /* 1: lo hace la grafica (Nitida, Lineas, CRT, LCD) */
 uint32_t pf_punto(const int32_t *t, const uint32_t *s, int x, int y);  /* lo que tiene que salir en ese punto: la referencia */
+/* los colores de un fotograma YUV 4:2:0 sin relleno: lo que tiene que salir en ese punto */
+uint32_t pv_punto(const uint8_t *yuv, int w, int h, int x, int y);
+void pv_prepara(int32_t *t, int w, int h, int paso);                    /* la cabecera que lee su programa: 16 numeros */
+const uint32_t *pv_programa(uint32_t *bytes);
 const uint32_t *pf_programa(const int32_t *t, uint32_t *bytes);
 uint32_t pc_intel_calculo_prueba(char *o, uint32_t cap);               /* pantalla motor: en texto */
 int pc_intel_calculo_bien(void);                                       /* 1: la ultima prueba salio igual que el procesador */
 /* un cuadro con un modo de imagen, en las paginas dst[desde ..] (paso: puntos por fila). 0 = hecho; si no, por que no */
 int pc_intel_filtra(int modo, const uint32_t *px, int w, int h, int st, int ow, int oh, int paso, const uint64_t *dst, uint32_t desde, uint32_t paginas, uint32_t *us, uint32_t *us_gpu);
+int pc_intel_video(const uint8_t *yuv, int w, int h, int paso, const uint64_t *dst, uint32_t desde, uint32_t paginas, uint32_t *us, uint32_t *us_gpu);
 #endif

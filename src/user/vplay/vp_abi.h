@@ -45,6 +45,7 @@ enum { VP_CMD_NONE = 0, VP_CMD_SEEK = 1, VP_CMD_FLUJO = 2 };
  * vacia el sonido y pone flujo_visto = cmd_seq; el nucleo cambia la fuente, deja el anillo vacio y pone flujo_ok = cmd_seq; desde ahi se lee como el
  * primero, y empieza en cmd_arg ms. La ultima imagen sigue publicada hasta que sale la primera del nuevo. */
 
+#define VP_FB_YUV    2u
 struct vp_ctrl {
     uint32_t magic, version;
     /* ---- nucleo -> reproductor */
@@ -94,6 +95,9 @@ struct vp_ctrl {
     /* ---- SOMA_1118_SALTOS (al final): el cambio de flujo */
     volatile uint32_t flujo_visto;            /* reproductor -> nucleo */
     volatile uint32_t flujo_ok;               /* nucleo -> reproductor */
+    /* ---- SOMA_1625_VIDEO_GRAFICA (al final): nucleo -> reproductor: 1 = los fotogramas, sin pasar a XRGB: los colores los pone la grafica. Va
+     * en el bufer la Y (w x h) y detras la U y la V ((w+1)/2 x (h+1)/2), sin relleno, y frame_buf lleva entonces el bit 1 (VP_FB_YUV) */
+    volatile uint32_t quiere_yuv;
 };
 #define VP_VIVO (1ull << 40)               /* SOMA_1032: file_size de un flujo que se va haciendo (los videos de las webs): Matroska sin final conocido; se acaba con feed_error */
 #define VPC_MAGIC   0x52435056u              /* "VPCR" */
@@ -120,6 +124,7 @@ int      od_open(const uint8_t *opushead, uint32_t n, uint32_t *rate, uint32_t *
 uint32_t od_decode(const uint8_t *p, uint32_t n, const int16_t **pcm);
 void     od_reset(void);
 void     od_close(void);
+extern int vp_crudo;                                                       /* SOMA_1625: 1 = vp_yuv_a_xrgb deja la Y, la U y la V tal cual */
 void     vp_yuv_a_xrgb(const uint8_t *y, uint32_t ys, const uint8_t *u, const uint8_t *v, uint32_t cs, uint32_t w, uint32_t h, uint32_t *dst, uint32_t dstride);
 int      ad_open(const uint8_t *asc, uint32_t asc_n, uint32_t *rate, uint32_t *channels);
 int      ad_format(uint32_t *rate, uint32_t *channels);
@@ -178,6 +183,9 @@ void vps_volumen(int v);                                                    /* S
 void vps_seek(uint32_t ms);
 void vps_get_info(struct vps_info *o);
 const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq);        /* el ultimo fotograma (XRGB, w pixeles por fila) o 0 */
+/* SOMA_1625_VIDEO_GRAFICA: el ultimo, en YUV 4:2:0 sin relleno, para que los colores los ponga la grafica. Pedirlo hace que el reproductor los de
+ * asi durante medio segundo; mientras no llegue uno, 0 (sirve vps_frame, que siempre da XRGB) */
+const uint8_t *vps_frame_yuv(uint32_t *w, uint32_t *h, uint32_t *seq);
 uint32_t vps_gen(void);                                                    /* SOMA_832: sube con cada start/stop (quien lo usa ve si se lo han quitado) */
 
 /* SOMA_622_MONTAJE_DECOD: fotogramas para el editor de video. VPF_N instancias independientes (k = 0..VPF_N-1: dos videos a la vez

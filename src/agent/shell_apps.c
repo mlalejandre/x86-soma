@@ -408,7 +408,7 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;
         static char d[1700]; d[0] = 0; int bien = 1;
         if (pide == 1 && pc_intel_acceso()) { (void)pc_intel_calculo_prueba(d, sizeof d); bien = pc_intel_calculo_bien(); kprint(d); soma_str_put(out_buf, max_out, &p, d); }   /* antes de usarlos, que salga lo mismo */
-        const char *t = fb_filtro_orden(pide == 1 && !bien ? 0 : pide) ? "pantalla filtro: encendido (a pantalla completa, N\303\255tida, L\303\255neas, CRT y LCD los hace la gr\303\241fica)\n"
+        const char *t = fb_filtro_orden(pide == 1 && !bien ? 0 : pide) ? "pantalla filtro: encendido (a pantalla completa, los modos de Consolas y los colores del v\303\255deo los hace la gr\303\241fica)\n"
                       : !bien ? "pantalla filtro: no sale lo mismo que con el procesador: los sigue haciendo \303\251l\n"
                       : pide == 1 ? "pantalla filtro: esta pantalla no sabe hacerlo, o el plano est\303\241 apagado (pantalla plano on)\n"
                       : "pantalla filtro: apagado (los hace el procesador, como siempre)\n";

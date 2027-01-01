@@ -378,9 +378,10 @@ static int audio_step(uint64_t now)                             /* 1 = ha hecho 
 
 /* ------------------------------------------------------------------ video */
 static uint64_t ult_pub_ms;           /* SOMA_581: cuando se publico el ultimo fotograma */
+static int pend_yuv;                  /* SOMA_1625_VIDEO_GRAFICA: el fotograma pendiente va sin pasar a XRGB */
 static void publish(void)
 {
-    C->w = pend_w; C->h = pend_h; C->frame_buf = (uint32_t)back; C->frame_seq = C->frame_seq + 1;
+    C->w = pend_w; C->h = pend_h; C->frame_buf = (uint32_t)back | (pend_yuv ? VP_FB_YUV : 0u); C->frame_seq = C->frame_seq + 1;
     C->frames_shown = C->frames_shown + 1;
     back ^= 1; pend = 0;
     ult_pub_ms = E->now_ms(); mira_ = 0;
@@ -423,13 +424,14 @@ static int video_step(uint64_t now)                             /* 1 = ha hecho 
     int show = pts_guess >= target_us && (pts_guess + LATE_US >= now || vi + 1 >= nv);
     if (!show && pts_guess >= target_us && E->now_ms() - ult_pub_ms > 250u) show = 1;   /* SOMA_581: con el equipo justo, a saltos, pero se ve */
     int got = 0; uint32_t ts = 0, w = 0, h = 0;
+    vp_crudo = C->quiere_yuv != 0;                              /* SOMA_1625_VIDEO_GRAFICA */
     int ok = flush ? dec_decode(0, 0, 0, fbuf[back], info.v.width, &got, &ts, &w, &h)
                    : dec_decode(b, vs[vi].size, vi, show ? fbuf[back] : 0, info.v.width, &got, &ts, &w, &h);
     if (!ok && !flush) { C->errors = C->errors + 1; VP_DBG("video: error en la muestra %u\n", vi); }
     if (!flush) vi++;
     if (got && ts < nv) {
         uint64_t pts = vs[ts].pts_us;
-        if (pts >= target_us && (show || flush)) { pend = 1; pend_pts = pts; pend_w = w; pend_h = h; }
+        if (pts >= target_us && (show || flush)) { pend = 1; pend_pts = pts; pend_w = w; pend_h = h; pend_yuv = vp_crudo; }
         else if (pts >= target_us) { C->frames_late = C->frames_late + 1; VP_DBG("video: tarde ts %u\n", ts); }
     } else if (got) { VP_DBG("video: ts raro %u\n", ts);
     } else if (flush && !got) video_eof = 1;

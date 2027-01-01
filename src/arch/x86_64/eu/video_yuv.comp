@@ -1,0 +1,16 @@
+#version 310 es
+/* SOMA_1625_VIDEO_GRAFICA: un fotograma de video 4:2:0 (las luces y, detras, los dos colores a la mitad de tamano), a los colores de la pantalla. Las
+ * mismas cuentas que vp_yuv_a_xrgb (src/user/vplay/vp_vdec.c). Cada hilo, 16 puntos de una fila */
+precision highp int;
+layout(local_size_x = 16) in;
+layout(std430, binding = 0) readonly buffer Tabla { int w, h, paso, desde_u, desde_v, cw; } T;
+layout(std430, binding = 1) readonly buffer Origen { uint s[]; };
+layout(std430, binding = 2) writeonly buffer Destino { uint d[]; };
+int octeto(int i) { return int(s[i >> 2] >> uint((i & 3) << 3) & 255u); }
+void main() {
+    int x = int(gl_GlobalInvocationID.x), y = int(gl_GlobalInvocationID.y);
+    if (x >= T.w) return;
+    int c = (y >> 1) * T.cw + (x >> 1), a = 298 * (octeto(y * T.w + x) - 16) + 128, u = octeto(T.desde_u + c) - 128, v = octeto(T.desde_v + c) - 128;
+    int r = clamp((a + 409 * v) >> 8, 0, 255), g = clamp((a - 100 * u - 208 * v) >> 8, 0, 255), b = clamp((a + 516 * u) >> 8, 0, 255);
+    d[y * T.paso + x] = uint(r << 16 | g << 8 | b);
+}
