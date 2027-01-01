@@ -242,7 +242,7 @@ static void intel_estado(void)
 #endif
     kprint(b); kfree(b);
 }
-static void intel_plano(void)                                         /* una imagen pequena que se mueve, estirada a toda la pantalla, cuatro segundos */
+static void intel_plano(int crt)                                      /* una imagen pequena que se mueve, estirada a toda la pantalla, cuatro segundos */
 {
     enum { PW = 640, PH = 360 };
     struct fb_info fi; fb_get_info(&fi);
@@ -258,11 +258,12 @@ static void intel_plano(void)                                         /* una ima
             if (x < 4u || y < 4u || x >= PW - 4u || y >= PH - 4u) c = 0x0022C55Eu;     /* el marco, para ver que llega a los bordes */
             px[y * PW + x] = c;
         }
-        if (fb_plano_imagen(px, PW, PH, PW, ((int32_t)fi.w - dw) / 2, ((int32_t)fi.h - dh) / 2, dw, dh)) hechos++; else no++;
+        if (crt ? fb_plano_filtro(3, px, PW, PH, PW, ((int32_t)fi.w - dw) / 2, ((int32_t)fi.h - dh) / 2, dw, dh)   /* SOMA_1624_FILTRO_GRAFICA: el 3 es CRT (emu_filtro.h) */
+                : fb_plano_imagen(px, PW, PH, PW, ((int32_t)fi.w - dw) / 2, ((int32_t)fi.h - dh) / 2, dw, dh)) hechos++; else no++;
         thread_sleep(12);
     }
     fb_plano_quita(); kfree(px);
-    num("[BANCO] intel: plano escalado: ", hechos, " cuadros de 640x360 estirados a "); num("", (uint32_t)dw, "x"); num("", (uint32_t)dh, no ? "; HA FALLADO\n" : "\n");
+    num(crt ? "[BANCO] intel: CRT por la grafica: " : "[BANCO] intel: plano escalado: ", hechos, crt ? " cuadros de 640x360 a " : " cuadros de 640x360 estirados a "); num("", (uint32_t)dw, "x"); num("", (uint32_t)dh, no ? "; HA FALLADO\n" : "\n");
 }
 static void intel(void)
 {
@@ -281,7 +282,7 @@ static void intel(void)
     thread_sleep(2000); pasada();
     num("[BANCO] intel: puntos de la pantalla distintos del dibujo: ", fb_cambio_comprueba(), " (tiene que ser 0)\n");
     intel_paso("el plano escalado");
-    if (fb_plano_orden(1)) intel_plano(); else kprint("[BANCO] intel: plano escalado: esta pantalla no lo tiene\n");
+    if (fb_plano_orden(1)) intel_plano(0); else kprint("[BANCO] intel: plano escalado: esta pantalla no lo tiene\n");
     intel_estado();
     (void)fb_plano_orden(pla0); (void)fb_puntero_orden(pun0); (void)fb_cambio_orden(cam0); fb_present_full();
 #ifdef __x86_64__
@@ -289,6 +290,11 @@ static void intel(void)
         static char d[1700];
         intel_paso("los motores, para una orden de prueba"); (void)pc_intel_motor_prueba(d, sizeof d); kprint(d);
         intel_paso("un programa de la grafica"); (void)pc_intel_calculo_prueba(d, sizeof d); kprint(d);
+        if (pc_intel_calculo_bien()) {                                /* SOMA_1624_FILTRO_GRAFICA: y el mismo tablero, con el CRT hecho por ella, cuatro segundos */
+            const int fil0 = fb_filtro_orden(-1);
+            intel_paso("el filtro CRT por la grafica"); (void)fb_plano_orden(1); (void)fb_filtro_orden(1); intel_plano(1); intel_estado();
+            (void)fb_filtro_orden(fil0); (void)fb_plano_orden(pla0); fb_present_full();
+        }
     }
 #endif
     kprint("[BANCO] intel: todo como estaba\n");

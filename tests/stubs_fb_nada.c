@@ -13,6 +13,8 @@
 void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (void)w; (void)h; }
 void fb_juego_cuadro(void) {}
 /* SOMA_1617_INTEL_PLANO: sin plano */
+int fb_filtro_orden(int on) { (void)on; return 0; }   /* SOMA_1624_FILTRO_GRAFICA */
+int fb_plano_filtro(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh) { (void)modo; (void)px; (void)w; (void)h; (void)paso; (void)x; (void)y; (void)dw; (void)dh; return 0; }
 int fb_plano_orden(int on) { (void)on; return 0; }
 int fb_plano_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh) { (void)px; (void)w; (void)h; (void)paso; (void)x; (void)y; (void)dw; (void)dh; return 0; }
 uint32_t fb_hw_width(void) { return 1920; }

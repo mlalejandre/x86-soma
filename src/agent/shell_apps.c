@@ -403,6 +403,17 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         if (pc_intel_acceso()) (void)pc_intel_calculo_prueba(d + n, (uint32_t)sizeof d - n);   /* SOMA_1623_INTEL_CALCULO: y dos imagenes hechas con un programa */
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
+    if (args && args[0] == 'f' && args[1] == 'i' && args[2] == 'l') {   /* SOMA_1624_FILTRO_GRAFICA: "pantalla filtro [on|off]" */
+        const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;
+        static char d[1700]; d[0] = 0; int bien = 1;
+        if (pide == 1 && pc_intel_acceso()) { (void)pc_intel_calculo_prueba(d, sizeof d); bien = pc_intel_calculo_bien(); kprint(d); soma_str_put(out_buf, max_out, &p, d); }   /* antes de usarlos, que salga lo mismo */
+        const char *t = fb_filtro_orden(pide == 1 && !bien ? 0 : pide) ? "pantalla filtro: encendido (a pantalla completa, N\303\255tida, L\303\255neas, CRT y LCD los hace la gr\303\241fica)\n"
+                      : !bien ? "pantalla filtro: no sale lo mismo que con el procesador: los sigue haciendo \303\251l\n"
+                      : pide == 1 ? "pantalla filtro: esta pantalla no sabe hacerlo, o el plano est\303\241 apagado (pantalla plano on)\n"
+                      : "pantalla filtro: apagado (los hace el procesador, como siempre)\n";
+        kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
+    }
     if (args && args[0] == 'p' && args[1] == 'l' && args[2] == 'a' && args[3] == 'n') {   /* SOMA_1617_INTEL_PLANO: "pantalla plano [on|off]" */
         const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;

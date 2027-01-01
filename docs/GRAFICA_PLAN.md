@@ -139,3 +139,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | E. Cambio de búfer: copiar solo lo que cambia con tres memorias | [1621](PARCHE_1621_TRES_MEMORIAS.md) | Hecho y probado en QEMU. Falta medir el consumo en el T480s |
 | E y F. Lo visto bien en el T480s, encendido de serie | [1622](PARCHE_1622_INTEL_DE_SERIE.md) | Hecho |
 | G. Programas propios en los núcleos de la gráfica, por el camino de cálculo | [1623](PARCHE_1623_INTEL_CALCULO.md) | Hecho y probado con un intérprete de los núcleos. Falta pasarlo en el T480s |
+| G. El filtro CRT y los demás modos de imagen de Consolas, por la gráfica | [1624](PARCHE_1624_FILTRO_GRAFICA.md) | Hecho y probado en QEMU. Apagado hasta pasarlo en el T480s |

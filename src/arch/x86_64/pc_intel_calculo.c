@@ -256,8 +256,11 @@ int pc_intel_filtra(int modo, const uint32_t *px, int w, int h, int st, int ow, 
     if (us_gpu) *us_gpu = g;
     return r;
 }
+static int g_bien;
+int pc_intel_calculo_bien(void) { return g_bien; }
 uint32_t pc_intel_calculo_prueba(char *o, uint32_t cap)
 {
+    g_bien = 0;
     static const struct { const char *n; int modo, w, h, ow, oh; } P[3] = { { "calculo, modo LCD 640x480", P_LCD, 320, 224, 640, 480 }, { "calculo, modo CRT 1440x1080", P_CRT, 320, 224, 1440, 1080 }, { "calculo, modo CRT 1920x1080", P_CRT, 256, 240, 1920, 1080 } };
     uint32_t p = 0; const uint32_t np = 1920u * 1080u * 4u / PAG + 1u; int r = lista();
     if (!cap) return 0;
@@ -289,6 +292,7 @@ uint32_t pc_intel_calculo_prueba(char *o, uint32_t cap)
         if (r && r != PC_DISTINTO) break;
     }
     if (n < np) soma_str_put(o, cap, &p, "calculo: sin memoria\n");
+    g_bien = !malo && n == np;
     if (!malo) for (uint32_t i = 0; i < n; i++) pmm_free_frame((uintptr_t)d[i]);   /* si algo ha ido mal, no: la grafica podria escribir aun en ellas */
     kfree(d); kfree(s);
     return p;

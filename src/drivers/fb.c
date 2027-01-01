@@ -1454,14 +1454,19 @@ void fb_plano_quita(void) { if (pla_on && pla_ctl) pla_ctl->quita(); pla_on = 0;
 int fb_plano_orden(int on) { if (on == 0 || on == 1) { pla_quiere = on; if (!on) fb_plano_quita(); } return pla_ctl && pla_quiere; }
 /* SOMA_1618_SIN_GIRAR: si cada cuadro lo ensena la grafica, la partida no tiene que clavar el retrazado (barrido.c) */
 static void fb_holgado(int si) { static int hay = -1; if (fb_barrido_med && fb_barrido_med->holgado && hay != si) { hay = si; fb_barrido_med->holgado(si); } }
-int fb_plano_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh)
+static int fil_quiere; static uint32_t fil_cuadros, fil_malas;             /* SOMA_1624_FILTRO_GRAFICA */
+int fb_filtro_orden(int on) { if (on == 0 || on == 1) fil_quiere = on; return fil_quiere && pla_quiere && pla_ctl && pla_ctl->filtro; }
+static int plano_pon(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh)   /* modo < 0: solo estirar */
 {
     if (!pla_ctl || !pla_quiere || timer_get_uptime_ms() < pla_cede || !px || fb_sc_on || fb_user_owned || fb_acc_filtro || fb_acc_lupa || !FB_HW_NATIVE() || w <= 0 || h <= 0 || paso < w) return 0;
-    if (pla_ctl->imagen(px, w, h, paso, x, y, dw, dh) != 0) { pla_malas++; return 0; }
+    if (modo >= 0) { if (!fb_filtro_orden(-1) || pla_ctl->filtro(modo, px, w, h, paso, x, y, dw, dh) != 0) { fil_malas++; return 0; } fil_cuadros++; }
+    else if (pla_ctl->imagen(px, w, h, paso, x, y, dw, dh) != 0) { pla_malas++; return 0; }
     pla_on = 1; pla_cuadros++; fb_holgado(1);
     if (fb_cuadro_pend && fb_sincro_n > 0 && fb_barrido_med) { fb_cuadro_pend = 0; fb_barrido_med->ini(0, 1); fb_barrido_med->fin(); fb_barrido_med->cuadro(); }   /* para megadrive medir (903) */
     return 1;
 }
+int fb_plano_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh) { return plano_pon(-1, px, w, h, paso, x, y, dw, dh); }
+int fb_plano_filtro(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh) { return modo < 0 ? 0 : plano_pon(modo, px, w, h, paso, x, y, dw, dh); }
 /* SOMA_1604_PUNTERO: puntero por hardware (pantalla_ctl.h). pun_on = ahora mismo el puntero lo pinta el controlador y SOMA no lo
  * pinta en la memoria de la pantalla. Con la escala de Ajustes, los filtros o la lupa de accesibilidad (que tambien cambian el puntero)
  * y con el logo del arranque, lo pinta SOMA como siempre. */
@@ -1622,6 +1627,7 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
         if ((1u << i) == PC_PLANOS && pla_ctl) {                      /* SOMA_1617_INTEL_PLANO */
             ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, pla_ctl->nombre ? pla_ctl->nombre : "?"); ct_s(o, cap, &p, !pla_quiere ? "): apagado (pantalla plano on); " : pla_on ? "): en uso; " : "): para el video y los juegos a pantalla completa; ");
             ct_n(o, cap, &p, pla_cuadros); ct_s(o, cap, &p, " cuadros, "); ct_n(o, cap, &p, pla_malas); ct_s(o, cap, &p, " veces no pudo; SOMA ha volcado "); ct_n(o, cap, &p, fb_presents); ct_s(o, cap, &p, " cuadros");
+            if (pla_ctl->filtro) { ct_s(o, cap, &p, fil_quiere ? "; filtros de Consolas por la grafica: encendidos, " : "; filtros de Consolas por la grafica: apagados (pantalla filtro on), "); ct_n(o, cap, &p, fil_cuadros); ct_s(o, cap, &p, " cuadros, "); ct_n(o, cap, &p, fil_malas); ct_s(o, cap, &p, " veces no pudo"); }
         }
         if ((1u << i) == PC_ENVIO && sal_on) { ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, sal_ctl->nombre ? sal_ctl->nombre : "?"); ct_s(o, cap, &p, "): "); ct_n(o, cap, &p, sal_envios); ct_s(o, cap, &p, " envios"); }
         if ((1u << i) == PC_CAMBIO && cb_ctl && !sal_on) {

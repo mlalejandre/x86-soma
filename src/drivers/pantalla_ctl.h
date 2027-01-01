@@ -64,5 +64,8 @@ struct pantalla_plano {
     const char *nombre;
     int  (*imagen)(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);   /* 0 = pedida (se ve en el retrazado) */
     void (*quita)(void);
+    /* SOMA_1624_FILTRO_GRAFICA: la imagen pequena, con un modo de imagen de Consolas (EF_* de emu_filtro.h) hecho por la grafica al tamano en que
+     * se ve. 0 = pedida; otra cosa = no puede: la hace SOMA. Sin funcion: nunca */
+    int  (*filtro)(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);
 };
 #endif

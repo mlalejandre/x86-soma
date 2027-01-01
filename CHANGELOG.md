@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1624_FILTRO_GRAFICA -->
+### Los modos de imagen de Consolas, por la gráfica (1624)
+
+- A pantalla completa, Nítida, Líneas, CRT y LCD los puede hacer la gráfica Intel, al tamaño exacto del panel (antes, a 1280x960 y estirados). El procesador deja de filtrar.
+- Viene apagado. `pantalla filtro on` comprueba antes que salga lo mismo que con el procesador.
+- `escritorio banco intel` enseña al final cuatro segundos de CRT hecho por la gráfica.
+- Ver [docs/PARCHE_1624_FILTRO_GRAFICA.md](docs/PARCHE_1624_FILTRO_GRAFICA.md).
+
 <!-- SOMA_1623_INTEL_CALCULO -->
 ### Programas propios en los núcleos de la gráfica (1623)
 

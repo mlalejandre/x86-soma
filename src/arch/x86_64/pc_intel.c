@@ -326,8 +326,7 @@ int pi_pla_ensena(const struct pi_acceso *a, const struct pi_estado *e, struct p
         p->esc1_fuera = 1; a->espera_us(a->ctx, 20000u);
     }
     if (!p->puesto) {
-        const uint32_t linea = ((uint32_t)w * 4u + 511u) / 512u; uint32_t wm = 2u * linea + 2u;
-        if (wm < 16u) wm = 16u;
+        const uint32_t linea = 15u, wm = 2u * linea + 2u;             /* SOMA_1624_FILTRO_GRAFICA: para 1920 puntos, lo mas ancho: sin quitar el plano puede venir una imagen mas ancha */
         a->pon(a->ctx, PLANE_BUF_CFG + t + PLANE2, (p->bl_a - 1u) << 16 | p->bl_de);
         a->pon(a->ctx, PLANE_WM0 + t + PLANE2, 0x80000000u | 2u << 14 | wm);
         a->pon(a->ctx, PLANE_KEYVAL + t + PLANE2, 0); a->pon(a->ctx, PLANE_KEYMSK + t + PLANE2, 0); a->pon(a->ctx, PLANE_KEYMAX + t + PLANE2, 0);
@@ -414,6 +413,7 @@ const char *pi_motivo(int r)
 #include "clipboard.h"
 #include "pmm.h"
 #include "mem.h"
+#include "pc_intel_calculo.h"
 extern int bootinfo_disabled(const char *name);
 
 /* BAR0 por paginas: la del plano, las sueltas y la tabla (hasta 64 MiB de grafica: 32 paginas) */
@@ -539,7 +539,12 @@ static int pla_memoria(uint32_t bytes)                                 /* tres i
     pi_pla_suelta_tabla(&k, &g_l); pla_devuelve();
     g_lmarco = (uint64_t *)kmalloc(n * sizeof(uint64_t));
     if (!g_lmarco) return -1;
-    for (; g_ln < n; g_ln++) { const uintptr_t m = pmm_alloc_frame(); if (!m) { pla_devuelve(); return -1; } g_lmarco[g_ln] = m; }
+    for (; g_ln < n; g_ln++) {
+        const uintptr_t m = pmm_alloc_frame(); if (!m) { pla_devuelve(); return -1; }
+        for (uint32_t i = 0; i < PAG; i += 64u) __asm__ volatile ("clflush (%0)" :: "r"(m + i) : "memory");   /* SOMA_1624: que no quede nada de su dueno anterior en la cache: bajaria encima de lo que pinte la grafica */
+        g_lmarco[g_ln] = m;
+    }
+    __asm__ volatile ("mfence" ::: "memory");
     if (pi_pla_tabla(&k, &g_l, bytes, pla_pagina, 0) != 0) { pla_devuelve(); return -1; }
     return 0;
 }
@@ -574,13 +579,27 @@ static int pla_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, in
     for (int32_t i = 0; i < h; i++) memcpy((void *)(uintptr_t)(d + (uint32_t)i * (pb / 4u)), px + i * paso, (uint32_t)w * 4u);
     return pi_pla_ensena(&k, &g_e, &g_l, c, w, h, pb, x, y, dw, dh);
 }
+/* SOMA_1624_FILTRO_GRAFICA: el juego, con su modo de imagen, hecho por un programa de la grafica (pc_intel_calculo.c) al tamano en que se ve. Lo
+ * escribe ella en una de las tres imagenes del plano, y el plano la ensena tal cual */
+static uint32_t fil_n, fil_us, fil_gpu, fil_peor; static int fil_r;
+static int pla_filtro(int modo, const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh)
+{
+    if (!pf_modo(modo) || w < 8 || h < 8 || dw < 8 || dh < 8 || dw > 1920 || dh > 1088 || pla_listo() != 0) return -1;
+    const uint32_t pb = ((uint32_t)dw * 4u + 63u) & ~63u; uint32_t us, gpu;
+    if (pla_memoria(pb * (uint32_t)dh) != 0) return -1;
+    const int c = pi_pla_libre(&k, &g_e, &g_l);
+    fil_r = pc_intel_filtra(modo, px, w, h, paso, dw, dh, (int)(pb / 4u), g_lmarco, (uint32_t)c * (g_l.paginas / 3u), g_l.paginas / 3u, &us, &gpu);
+    if (fil_r) { if (fil_r != PC_OCUPADO && fil_r != PC_SIN_SITIO) (void)fb_filtro_orden(0); return -1; }   /* no contesta: no se vuelve a intentar en cada cuadro */
+    fil_n++; fil_us += us; fil_gpu += gpu; if (us > fil_peor) fil_peor = us;
+    return pi_pla_ensena(&k, &g_e, &g_l, c, dw, dh, pb, x, y, dw, dh);
+}
 static void pla_quita(void)
 {
     if (!g_l.ok) return;
     pi_pla_quita(&k, &g_e, &g_l); k_espera(0, 20000u);                /* hasta que el panel lo suelte: despues se devuelve la memoria */
     pi_pla_suelta_tabla(&k, &g_l); pla_devuelve();
 }
-static const struct pantalla_plano lctl = { "Intel de generacion 9, plano 2 con su escalador", pla_imagen, pla_quita };
+static const struct pantalla_plano lctl = { "Intel de generacion 9, plano 2 con su escalador", pla_imagen, pla_quita, pla_filtro };
 /* en un panico: la memoria del firmware, sin puntero y sin plano */
 static void vuelve(void) { pi_ensena(&k, &g_e, 0); pi_pun_quita(&k, &g_e, &g_p); pi_pla_quita(&k, &g_e, &g_l); }
 static const struct pantalla_cambio ctl = { "Intel de generacion 9, tres memorias, en el retrazado", ctl_prepara, ctl_ensena, 0, ctl_deja, ctl_tercera, ctl_visible, ctl_prueba };
@@ -643,6 +662,12 @@ uint32_t pc_intel_texto(char *o, uint32_t cap)
     if (g_lhecho) {                                                    /* SOMA_1617_INTEL_PLANO */
         soma_str_put(o, cap, &p, "  plano de la Intel: "); soma_str_put(o, cap, &p, g_lr ? pi_motivo(g_lr) : g_l.puesto ? "encendido" : "probado, apagado");
         if (!g_lr) { soma_str_put(o, cap, &p, ", bloques "); soma_str_put_dec(o, cap, &p, g_l.bl_de); soma_str_put(o, cap, &p, " a "); soma_str_put_dec(o, cap, &p, g_l.bl_a - 1u); soma_str_put(o, cap, &p, ", "); soma_str_put_dec(o, cap, &p, g_l.cuadros); soma_str_put(o, cap, &p, " cuadros"); }
+        soma_str_put(o, cap, &p, "\n");
+    }
+    if (fil_n || fil_r) {                                              /* SOMA_1624_FILTRO_GRAFICA */
+        soma_str_put(o, cap, &p, "  filtros de Consolas: "); soma_str_put_dec(o, cap, &p, fil_n); soma_str_put(o, cap, &p, " cuadros");
+        if (fil_n) { soma_str_put(o, cap, &p, ", de media "); soma_str_put_dec(o, cap, &p, fil_us / fil_n); soma_str_put(o, cap, &p, " us (la grafica, "); soma_str_put_dec(o, cap, &p, fil_gpu / fil_n); soma_str_put(o, cap, &p, "), el peor "); soma_str_put_dec(o, cap, &p, fil_peor); }
+        if (fil_r) { soma_str_put(o, cap, &p, "; el ultimo no: "); soma_str_put(o, cap, &p, pc_motivo(fil_r)); }
         soma_str_put(o, cap, &p, "\n");
     }
     return p;

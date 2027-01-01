@@ -2265,13 +2265,14 @@ static uint32_t g_seq_pintado;
 static int g_plano_puede;
 static int plano_juego(int dx, int dy, int dw, int dh)
 {
-    const int quiere = g_completa && g_plano_puede && g_filtro == EF_SUAVE && !g_pausa && !guia_activa() && fb_plano_orden(-1) == 1;
+    const int solo_estira = g_filtro == EF_SUAVE;                         /* SOMA_1624_FILTRO_GRAFICA: los demas, menos Pixel art, los hace un programa de la grafica */
+    const int quiere = g_completa && g_plano_puede && (solo_estira || (g_filtro != EF_PIXEL && fb_filtro_orden(-1))) && !g_pausa && !guia_activa() && fb_plano_orden(-1) == 1;
     if (!quiere) { g_plano = 0; return 0; }
     if (!g_plano) g_plano = 1;
     if (g_filw > 0 && g_filh > 0) return 0;
     if (g_seq != g_seq_pintado) fb_juego_cuadro();                     /* antes: lo cuenta al pedirlo */
     uint64_t c0 = MED_CICLOS();
-    if (!fb_plano_imagen(g_frente, g_fw, g_fh, FW, dx, dy, dw, dh)) { g_plano_puede = 0; g_plano = 0; return 0; }
+    if (!(solo_estira ? fb_plano_imagen(g_frente, g_fw, g_fh, FW, dx, dy, dw, dh) : fb_plano_filtro(g_filtro, g_frente, g_fw, g_fh, FW, dx, dy, dw, dh))) { g_plano_puede = 0; g_plano = 0; return 0; }
     if (g_med.activa) em_pinta(&g_med, us_de(MED_CICLOS() - c0), dw, dh, g_fw, g_fh);
     g_seq_pintado = g_seq; g_plano = 2;
     return 1;
