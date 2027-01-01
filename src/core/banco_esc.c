@@ -30,6 +30,7 @@
 #include "acpi_sys.h"
 #include "usbdisk.h"
 #include "gpu_sonda.h"                                          /* SOMA_1608_INFORMES */
+#include "pc_intel_motor.h"                                     /* SOMA_1620_INTEL_MOTOR */
 #include "pc_intel.h"                                           /* SOMA_1619_BANCO_INTEL */
 #endif
 
@@ -283,6 +284,12 @@ static void intel(void)
     if (fb_plano_orden(1)) intel_plano(); else kprint("[BANCO] intel: plano escalado: esta pantalla no lo tiene\n");
     intel_estado();
     (void)fb_plano_orden(pla0); (void)fb_puntero_orden(pun0); (void)fb_cambio_orden(cam0); fb_present_full();
+#ifdef __x86_64__
+    if (pc_intel_acceso()) {                                          /* SOMA_1620_INTEL_MOTOR: lo ultimo, y con el informe ya guardado */
+        static char d[900];
+        intel_paso("los motores, para una orden de prueba"); (void)pc_intel_motor_prueba(d, sizeof d); kprint(d);
+    }
+#endif
     kprint("[BANCO] intel: todo como estaba\n");
 }
 /* arg: 0 = una pasada; 1 = compara: una con los cambios del escritorio quitados y otra con ellos, y la sonda de la grafica */

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1132 documentos.
+1133 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1620 | [primer contacto con los motores de la gráfica](PARCHE_1620_INTEL_MOTOR.md) |
 | 1619 | [probar la gráfica con una sola orden](PARCHE_1619_BANCO_INTEL.md) |
 | 1618 | [jugar sin girar en vacío](PARCHE_1618_SIN_GIRAR.md) |
 | 1617 | [el vídeo y los juegos a pantalla completa los estira la gráfica](PARCHE_1617_INTEL_PLANO.md) |

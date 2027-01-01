@@ -413,7 +413,7 @@ const char *pi_motivo(int r)
 extern int bootinfo_disabled(const char *name);
 
 /* BAR0 por paginas: la del plano, las sueltas y la tabla (hasta 64 MiB de grafica: 32 paginas) */
-#define PAGS 48
+#define PAGS 64
 #define PTE_PWT_PI (1ull << 3)                                         /* con el PAT de bootfb.c: combinacion de escritura */
 static struct { uint32_t pag; volatile uint8_t *p; } g_pag[PAGS];
 static int g_npag, g_r = PI_NO_INTEL, g_proyectadas;
@@ -597,6 +597,7 @@ int pc_intel_activa(void)
     return 0;
 }
 int pc_intel_motivo(void) { return g_r; }
+const struct pi_acceso *pc_intel_acceso(void) { return g_bar ? &k : 0; }
 /* la prueba: fb.c la acaba sola a los 20 segundos (fb_cambio_prueba); este hilo avisa y, si el escritorio no volcara mas, vuelve el mismo */
 static volatile int g_probando;
 static void prueba_hilo(void *arg)

@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1620_INTEL_MOTOR -->
+### Primer contacto con los motores de la gráfica (1620)
+
+- `pantalla motor` manda una orden de prueba al motor de copias y al 3D de la gráfica del T480s, y dice si contestan. No toca la pantalla. Es lo que hace falta saber para el filtro CRT, el 3D y WebGL.
+- `escritorio banco intel` lo hace también, al final.
+- Ver [docs/PARCHE_1620_INTEL_MOTOR.md](docs/PARCHE_1620_INTEL_MOTOR.md).
+
 <!-- SOMA_1619_BANCO_INTEL -->
 ### Probar la gráfica con una sola orden (1619)
 

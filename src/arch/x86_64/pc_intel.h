@@ -73,5 +73,6 @@ int  pi_hambre(const struct pi_acceso *a, const struct pi_estado *e);  /* 1 = ha
 int  pc_intel_activa(void);           /* 0 = ofrecido a fb.c (apagado hasta que se pida); si no, por que no */
 int  pc_intel_motivo(void);           /* lo que dijo pc_intel_activa o la ultima preparacion */
 uint32_t pc_intel_texto(char *o, uint32_t cap);
+const struct pi_acceso *pc_intel_acceso(void);   /* SOMA_1620_INTEL_MOTOR: 0 si la grafica no es de las conocidas */
 void pc_cambio_prueba_async(void);    /* pantalla cambio prueba: 20 segundos con cambio de bufer, avisando al empezar y al acabar */
 #endif

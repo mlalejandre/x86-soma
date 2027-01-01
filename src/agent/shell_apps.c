@@ -364,6 +364,7 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 
 #if defined(__x86_64__)
 #include "barrido.h"                                                 /* SOMA_904_LEER_BARRIDO */
+#include "pc_intel_motor.h"                                          /* SOMA_1620_INTEL_MOTOR */
 #include "pc_intel.h"                                                /* SOMA_1614_INTEL_CAMBIO */
 #include "gpu_sonda.h"                                               /* SOMA_1600_GPU_SONDA */
 #include "virtio_gpu.h"                                              /* SOMA_1603_VIRTIO_GPU */
@@ -396,6 +397,10 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
                       : pide == 0 ? "pantalla puntero: apagado (lo pinta SOMA en la pantalla, como siempre)\n"
                       : "pantalla puntero: lo pinta SOMA (pantalla controlador dice si la pantalla sabe hacerlo)\n";
         kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
+    }
+    if (args && args[0] == 'm' && args[1] == 'o' && args[2] == 't') {   /* SOMA_1620_INTEL_MOTOR: "pantalla motor" */
+        static char d[900]; (void)pc_intel_motor_prueba(d, sizeof d);
+        kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     if (args && args[0] == 'p' && args[1] == 'l' && args[2] == 'a' && args[3] == 'n') {   /* SOMA_1617_INTEL_PLANO: "pantalla plano [on|off]" */
         const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
