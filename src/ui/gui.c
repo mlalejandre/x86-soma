@@ -1067,15 +1067,18 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     agent_global_focus = 1;
     log_add(agent_log, &agent_log_count, 0, "[SOMA AI AGENT]: Interfaz conversacional activa.", COLOR_CYAN, (win_w - 32)/8);
 
+    thread_preempt_point();                                 /* SOMA_1640_USB_AVISA: preparar el escritorio es un turno largo: entre paso y paso, lo que no espera (el sonido) pasa delante */
     term_init_banner(max_visible_terminal);
     browser_init();
     fm_init();
+    thread_preempt_point();
     imgview_init();
     notepad_init();
     memview_init();
     chat_init();                                                /* SOMA_285_CHAT */
     hz_barra_auto = 1;                                      /* SOMA_938_BARRA_ESCONDIDA: lo de siempre (escritorio.conf puede decir «BARRAMODO fija») */
     her_desk_load();
+    thread_preempt_point();
     mouse_tactil_zona_pon(gui_tactil_zona);                 /* SOMA_910_TACTIL_DESLIZA */
 
     current_app = APP_DESKTOP;
@@ -1090,7 +1093,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     HER_SYNC_WIN();
     agent_global_focus = 1;
     render_desktop();
+    thread_preempt_point();
     fb_present_full();
+    thread_preempt_point();
     settings_load();                                        /* PARCHE 085: transparencia y fuente guardadas */
     acc_carga();                                            /* SOMA_601_ACCESIBILIDAD: contraste, lupa, teclas pegajosas, lector */
     if (g_pending_app != APP_DESKTOP) {
@@ -1107,9 +1112,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     mouse_init();
     (void)console_take_super();                             /* SOMA_168B_ORBE: pulsaciones de antes de la GUI no cuentan */
     (void)console_take_help();                              /* SOMA_294_AYUDA: F1 de antes tampoco */
+    thread_preempt_point();
     her_ayuda_arranque();                                   /* SOMA_294_AYUDA; SOMA_490_HZ_SIN_CONSEJOS: la ayuda empieza cerrada */
     mouse_erase_cursor();
     fb_present();
+    thread_preempt_point();
 
     cur_cmd_len = 0;
     cur_cursor_pos = 0;

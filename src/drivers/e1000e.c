@@ -15,6 +15,7 @@
 #include "pci.h"
 #include "pmm.h"
 #include "vmm.h"
+#include "mmio_alto.h"
 #include "console.h"
 #include "idt.h"
 #include "bootfb.h"
@@ -374,9 +375,9 @@ static int e_init(void)
     uint64_t bar = lo & ~0xFULL;
     if (((lo >> 1) & 3) == 2) bar |= (uint64_t)pci_config_read32(b, s, f, 0x14) << 32;
     pci_config_write32(b, s, f, 0x04, pci_config_read32(b, s, f, 0x04) | 0x6);   /* memoria + bus master */
-    for (uint64_t off = 0; off < 0x20000; off += 4096)
-        if (vmm_map_page(bar + off, bar + off, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | (1ULL << 3) | (1ULL << 4)) != 0) { why = "no se pudo proyectar el MMIO"; return 0; }
-    mm = (volatile uint8_t *)(uintptr_t)bar;
+    uint64_t va = mmio_pon(bar, 0x20000);                                       /* SOMA_1640: fuera de la zona de los programas (su interrupcion lee registros) */
+    if (!va) { why = "no se pudo proyectar el MMIO"; return 0; }
+    mm = (volatile uint8_t *)(uintptr_t)va;
     if (rd(R_STATUS) == 0xFFFFFFFFu) { why = "la tarjeta no responde (registros a FF)"; return 0; }
     phy_addr = pch ? 2 : 1;
     wr(R_IMC, 0xFFFFFFFFu);

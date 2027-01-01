@@ -91,6 +91,7 @@ static int cmd_noticias(const char *args, char *out_buf, uint32_t max_out)
 #include "horizonte_catalogo.h"   /* SOMA_472_HZ_CAMPO: escritorio buscar */
 #include "gui.h"   /* SOMA_448_ICONOS */
 #include "wiki.h"
+#include "irq_espera.h"
 static int cmd_wiki(const char *args, char *out_buf, uint32_t max_out) { return wiki_cmd(args, out_buf, max_out); }
 /* SOMA_436_EJECUTAR: "archivos [carpeta]" abre Archivos en esa carpeta (por defecto /usuario) */
 void gui_open_file_manager(const char *folder);
@@ -1291,6 +1292,7 @@ static int cmd_irq(const char *args, char *out_buf, uint32_t max_out)
     }
     kprint("  atendidas: reloj "); kprint_dec((uint32_t)idt_irq_count(32)); kprint(", teclado "); kprint_dec((uint32_t)idt_irq_count(33));
     kprint(", trackpad "); kprint_dec((uint32_t)idt_irq_count(44)); kprint(", espurias LAPIC "); kprint_dec((uint32_t)idt_irq_count(255));
+    kprint("\n  controlador USB: "); kprint_dec(xhci_avisos()); kprint(" avisos, "); kprint(irq_espera_texto(xhci_avisa_estado()));      /* SOMA_1640_USB_AVISA */
     kprint(", EOI LAPIC "); kprint_dec(apic_eoi_count()); kprint("\n  uptime "); kprint_dec((uint32_t)(timer_get_uptime_ms() / 1000)); kprint(" s\n");
     if (ai->active) {
         uint64_t tk = 0, ts = 0; apic_clock_drift(&tk, &ts);

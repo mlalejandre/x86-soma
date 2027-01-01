@@ -72,6 +72,7 @@ void xhci_apagar(void);                          /* SOMA_434_APAGADO: sin desper
 void xhci_hid_status(struct xhci_hid_status *st);
 int  xhci_tactil_diag(char *out, uint32_t cap, int con_descriptor);   /* SOMA_637_TACTIL_REAL */
 int xhci_hid_active(void);
+uint32_t xhci_avisos(void); int xhci_avisa_estado(void);   /* SOMA_1640_USB_AVISA (x86_64): irq_espera_texto */
 /* PARCHE 052: hot-plug de puertos raiz (hilo usbmon) y reexploracion manual. */
 int xhci_rescan(void);                                  /* 0 = hecho, -1 = ya en curso, otro = error del controlador */
 const struct xhci_info *xhci_last(void);                /* ultima exploracion (sin reiniciar el controlador) */

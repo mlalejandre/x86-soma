@@ -4,6 +4,7 @@
 #include "pci.h"
 #include "pmm.h"
 #include "vmm.h"
+#include "mmio_alto.h"
 #include "idt.h"
 #include "arch.h"       /* SOMA_882_DISCO_FLUIDO */
 #include "thread.h"
@@ -123,9 +124,8 @@ int nvme_probe(struct nvme_info *o)
     if (bar < 0x40000000ULL) return o->err = E_BAR;                       /* debe quedar fuera del mapa de identidad de 1 GiB */
     o->bar = bar;
     if (!g_ready) {
-        for (uint64_t off = 0; off < 0x2000; off += 0x1000)
-            if (vmm_map_page(bar + off, bar + off, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | PTE_PWT | PTE_PCD) != 0) return o->err = E_MAP;
-        regs = (volatile uint8_t *)(uintptr_t)bar;
+        uint64_t va = mmio_pon(bar, 0x2000); if (!va) return o->err = E_MAP;           /* SOMA_1640: fuera de la zona de los programas */
+        regs = (volatile uint8_t *)(uintptr_t)va;
     }
     uint32_t cap_lo = r32(0x00), cap_hi = r32(0x04);
     o->vs = r32(0x08); o->mqes = (cap_lo & 0xFFFF) + 1; o->to_ms = ((cap_lo >> 24) & 0xFF) * 500u; o->dstrd = cap_hi & 0xF;

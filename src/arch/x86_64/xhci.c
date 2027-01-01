@@ -114,6 +114,22 @@ static void xb_stop_hook(void);
 static void xb_start_hook(const struct xhci_info *o);
 
 
+/* SOMA_1640_USB_AVISA: cada vez que llega algo, el controlador manda una interrupcion, que solo despierta a quien espera: el hilo del teclado y el raton (antes miraba 500
+ * veces por segundo) y el que lee o escribe en un disco USB (antes daba vueltas con el procesador al maximo). irq_espera.h cuenta cuando se fia de ella.
+ * EHB: tras avisar, el controlador calla hasta que se escribe ERDP con ese bit. Lo hace ev_pump, tambien si otro se habia llevado ya el evento. */
+#ifdef XHCI_VECTOR
+#include "irq_espera.h"
+static struct irq_espera av_hid, av_msc; static volatile int av_ehb;
+void xhci_irq(void)
+{
+    av_ehb = 1;
+    if (op && rt) { wr32(op, 0x04, 1u << 3); wr32(rt, 0x20, 3u); }                 /* USBSTS.EINT e IMAN.IP: se borran escribiendo un 1; IE sigue puesto */
+    irq_espera_avisa(&av_hid); irq_espera_avisa(&av_msc);
+}
+uint32_t xhci_avisos(void) { return av_hid.n; }
+int xhci_avisa_estado(void) { int a = irq_espera_estado(&av_hid), b = irq_espera_estado(&av_msc); return a < b ? a : b; }
+#endif
+
 static void ev_pump(void)
 {
     unsigned long fl = irq_save();
@@ -129,6 +145,9 @@ static void ev_pump(void)
         }
         mbox[mbox_n++] = t;
     }
+#ifdef XHCI_VECTOR
+    if (av_ehb) { av_ehb = 0; wr64(rt, 0x20 + 0x18, xhci_ev_deq_phys(&evr, pgp(PG_EVENT)) | (1u << 3)); }   /* SOMA_1640 */
+#endif
     irq_restore(fl);
 }
 
@@ -142,6 +161,9 @@ static void ev_pump(void)
 static int wait_event_c(uint32_t type, uint64_t ptr, int slot, int ep, struct xhci_trb *ev, uint32_t ms, int cede)
 {
     uint64_t t0 = timer_ticks; unsigned long guard = 400000000UL;
+#ifdef XHCI_VECTOR
+    uint32_t vueltas = 0, irq0 = av_msc.n; int dormido = 0;
+#endif
     for (;;) {
         ev_pump();
         unsigned long fl = irq_save();
@@ -155,10 +177,17 @@ static int wait_event_c(uint32_t type, uint64_t ptr, int slot, int ep, struct xh
             for (int j = i + 1; j < mbox_n; j++) mbox[j - 1] = mbox[j];
             mbox_n--;
             irq_restore(fl);
+#ifdef XHCI_VECTOR
+            if (cede && av_msc.ok) irq_espera_juzga(&av_msc, irq0, dormido, "USB (disco)");
+            else if (cede && av_msc.n != irq0) irq_espera_cuenta(&av_msc, 1, 8, "USB (disco)");
+#endif
             return 0;
         }
         irq_restore(fl);
         if (timer_ticks - t0 > ms || !--guard) return -1;
+#ifdef XHCI_VECTOR
+        if (cede && av_msc.ok && ++vueltas > 200 && xhci_puede_ceder()) { (void)irq_espera_duerme(&av_msc, 2); dormido = 1; continue; }   /* SOMA_1640: primero unas vueltas, por si es cosa de microsegundos */
+#endif
         if (cede && xhci_puede_ceder()) thread_preempt_point();          /* SOMA_868_USB_FLUIDO */
         XHCI_RELAX();
     }
@@ -173,10 +202,17 @@ static int command(uint32_t d0, uint32_t d1, uint32_t d3, struct xhci_trb *ev)
 {
     unsigned long guard = 400000000UL;
     while (__sync_lock_test_and_set(&cmd_busy, 1)) { if (!--guard) return E_TIMEOUT; thread_yield(); }
+#ifdef XHCI_VECTOR
+    uint32_t irq0 = av_hid.n;
+#endif
     uint64_t ph = xhci_ring_push(&cmdr, pgp(PG_CMD), d0, d1, 0, d3);
     XHCI_MB();
     wr32(db, 0, 0);                                                                 /* timbre del anillo de comandos */
     int r = wait_event(TRB_EV_CMD_DONE, ph, 0, 0, ev, 1500) != 0 ? E_TIMEOUT : (((ev->d2 >> 24) == 1) ? 0 : E_CMD);
+#ifdef XHCI_VECTOR
+    /* SOMA_1640_USB_AVISA: las ordenes de la puesta en marcha sirven de prueba */
+    if (r == 0) { int p = xhci_puede_ceder(); irq_espera_prueba(&av_hid, irq0, p, "USB"); irq_espera_prueba(&av_msc, irq0, p, "USB (disco)"); }
+#endif
     last_cc = r == E_TIMEOUT ? 0 : (uint8_t)(ev->d2 >> 24);   /* codigo 1 = exito */
     __sync_lock_release(&cmd_busy);
     return r;
@@ -424,7 +460,11 @@ int xhci_probe(struct xhci_info *o)
         if (xhci_map_mmio(bar) != 0) return o->err = E_MAP;
         g_mapped = 1;
     }
+#ifdef XHCI_VA
+    cap = (volatile uint8_t *)(uintptr_t)XHCI_VA(bar);                                 /* SOMA_1640 */
+#else
     cap = (volatile uint8_t *)(uintptr_t)bar;
+#endif
     uint32_t c0 = rd32(cap, 0x00), hcs1 = rd32(cap, 0x04), hcs2 = rd32(cap, 0x08), hccp1 = rd32(cap, 0x10);
     if (c0 == 0xFFFFFFFFu) return o->err = E_BAR;
     uint32_t caplen = c0 & 0xFF;
@@ -474,7 +514,13 @@ int xhci_probe(struct xhci_info *o)
     wr32(rt, 0x20 + 0x08, 1);                                                        /* ERSTSZ = 1 */
     wr64(rt, 0x20 + 0x18, pgp(PG_EVENT));                                            /* ERDP */
     wr64(rt, 0x20 + 0x10, pgp(PG_ERST));                                             /* ERSTBA (el ultimo: activa el anillo) */
-    wr32(op, 0x00, rd32(op, 0x00) | 1u);                                             /* RS = 1 (sin interrupciones: sondeo) */
+    uint32_t inte = 0;
+#ifdef XHCI_VECTOR
+    /* SOMA_1640_USB_AVISA: MSI, un aviso cada 50 microsegundos como mucho (IMOD, de 250 en 250 ns). soma.usb_avisa=off: sondeo */
+    av_hid.msi = av_msc.msi = o->bus != 0xFF && !bootinfo_has_option("soma.usb_avisa=off") && pci_msi_pon(o->bus, o->slot, o->fn, XHCI_VECTOR, 0) != 0;
+    if (av_hid.msi) { wr32(rt, 0x24, 200u); wr32(rt, 0x20, 3u); inte = 1u << 2; }        /* IMAN.IE y USBCMD.INTE */
+#endif
+    wr32(op, 0x00, rd32(op, 0x00) | 1u | inte);                                      /* RS = 1 */
     if (wait_bits(op, 0x04, 1u, 0, 500) != 0) return o->err = E_RUN;
     o->ready = 1;
     delay_ms(250);                                                                   /* los puertos tardan en detectar dispositivos tras el reinicio */
@@ -505,6 +551,9 @@ struct hid {
 };
 static struct hid hd[XHCI_MAX_HID];
 static volatile int hid_run, hid_thread_alive;
+#ifdef XHCI_VECTOR
+static volatile uint32_t hid_llegados;                                        /* SOMA_1640_USB_AVISA */
+#endif
 static struct xhci_hid_status hst;
 
 static int ctrl_nodata(int d, uint8_t slot, uint8_t rtype, uint8_t req, uint16_t val, uint16_t idx)
@@ -577,6 +626,9 @@ static int hid_event(const struct xhci_trb *t)
         if (h->dci_out && ep == h->dci_out) return 1;                         /* SOMA_382_MANDOS: lo enviado al mando (Xbox One) */
         if (h->dci != ep) continue;
         if (h->dead) return 1;
+#ifdef XHCI_VECTOR
+        hid_llegados++;
+#endif
         if (code == 1 || code == 13) {                                        /* exito / paquete corto */
             uint32_t tl = h->tlen ? h->tlen : h->mps, resid = t->d2 & 0xFFFFFFu, len = resid > tl ? 0 : tl - resid;
             static uint8_t rep_t[1024]; uint8_t rep_c[64] = {0};             /* SOMA_637_TACTIL_REAL: un informe tactil puede pasar de 64 bytes */
@@ -588,6 +640,9 @@ static int hid_event(const struct xhci_trb *t)
             hid_queue(i);
         } else {                                                                  /* STALL/errores de transaccion: lo recupera el hilo usbd (aqui no se puede esperar) */
             hst.errors++;
+#ifdef XHCI_VECTOR
+            despertador_avisa(&av_hid.d);                                    /* SOMA_1640: que lo recupere ya, aunque el evento lo haya recogido otro hilo */
+#endif
             if (h->resets >= 8) { h->dead = 1; hst.dead++; } else h->need_reset = 1;
         }
         return 1;
@@ -641,7 +696,19 @@ static void usbd_main(void *arg)
 {
     (void)arg;
     hid_thread_alive = 1;
+#ifdef XHCI_VECTOR
+    uint32_t irq0 = av_hid.n; int avisado = 0, largo = 0;
+    while (hid_run) {
+        uint32_t n0 = hid_llegados, q = av_hid.n; hid_poll();
+        if (hid_llegados != n0 && (avisado || q != irq0 || largo)) irq_espera_cuenta(&av_hid, avisado || q != irq0, 8, "USB");   /* sin aviso solo cuenta si se dormia de verdad: cada 2 ms se llega antes que el */
+        irq0 = q;
+        uint32_t ms = av_hid.ok ? 100 : 2;
+        for (int i = 0; i < XHCI_MAX_HID; i++) if (hd[i].used && hd[i].kind == 1 && hd[i].rep_u && ms > 5) ms = 5;      /* una tecla pulsada: se repite cada 35 ms */
+        largo = ms > 5; avisado = irq_espera_duerme(&av_hid, ms);
+    }
+#else
     while (hid_run) { hid_poll(); thread_sleep(2); }
+#endif
     hid_thread_alive = 0;
     thread_exit();
 }

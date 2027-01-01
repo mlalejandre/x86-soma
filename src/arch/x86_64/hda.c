@@ -19,6 +19,7 @@
 #include "pci.h"
 #include "pmm.h"
 #include "vmm.h"
+#include "mmio_alto.h"
 #include "console.h"
 #include "idt.h"
 #include "arch.h"
@@ -744,10 +745,10 @@ int hda_init(void)
         if (dv & (1u << 11)) pci_config_write32(bus, slot, fn, 0x78, dv & ~(1u << 11));   /* sin "no snoop" */
     }
     for (uint64_t off = 0; off < 0x4000; off += 4096)
-        if (vmm_map_page(mmio_phys + off, mmio_phys + off, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | PTE_PWT | PTE_PCD) != 0) {
+        if (vmm_map_page(mmio_va(mmio_phys) + off, mmio_phys + off, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | PTE_PWT | PTE_PCD) != 0) {
             kprint("hda: no se pudo mapear el MMIO\n"); return -3;
         }
-    mmio = (volatile uint8_t *)(uintptr_t)mmio_phys;
+    mmio = (volatile uint8_t *)(uintptr_t)mmio_va(mmio_phys);                  /* SOMA_1640 */
     kprint("hda: controlador "); kprint_hex16((uint16_t)(pci_id & 0xFFFF)); kprint(":"); kprint_hex16((uint16_t)(pci_id >> 16));
     kprint(" en PCI "); kprint_dec(bus); kprint(":"); kprint_dec(slot); kprint(" MMIO 0x");
     if (mmio_phys >> 32) kprint_hex32((uint32_t)(mmio_phys >> 32));

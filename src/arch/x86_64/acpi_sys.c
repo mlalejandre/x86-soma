@@ -28,6 +28,7 @@
 #include "mem.h"
 #include "thread.h"
 #include "vmm.h"
+#include "mmio_alto.h"
 #include "pmm.h"
 #include "hwscan.h"
 #include "bootfb.h"
@@ -122,6 +123,9 @@ void *uacpi_kernel_map(uacpi_phys_addr addr, uacpi_size len)
         return ausente + (addr & 0xFFFu);
     }
     if (cl == ACPI_MAPA_NO) return aparte(addr, len, "proyectada aparte (en su sitio esta el monton del nucleo)");   /* SOMA_817 */
+    if (addr >= MMIO_DIRECTO) {                                                       /* SOMA_1640_USB_AVISA: mmio_alto.h (los registros de virtio, en algunos firmwares) */
+        uint64_t f = addr & ~0xFFFULL, va = mmio_pon(f, addr + len - f); return va ? (void *)(uintptr_t)(va + (addr - f)) : UACPI_MAP_FAILED;
+    }
     uint64_t a = addr & ~0xFFFULL, e = (addr + len + 0xFFFULL) & ~0xFFFULL;
     for (uint64_t va = a; va < e; va += 4096) {
         if (va < 0x40000000ULL) continue;

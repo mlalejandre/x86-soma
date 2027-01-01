@@ -40,6 +40,7 @@ static struct idtr idtr_desc;
 volatile int boot_gate_active = 0;
 
 extern void *isr_stub_table[];
+extern void isr_stub_68(void); void xhci_irq(void);        /* SOMA_1640_USB_AVISA */
 extern void isr_stub_64(void), isr_stub_255(void), isr_stub_65(void), isr_stub_66(void), isr_stub_67(void);
 void acpi_sci_irq(void);                                        /* SOMA_576_SCI_AVISA: acpi_sys.c */
 void apic_timer_irq(void);
@@ -372,6 +373,8 @@ static uint8_t pic_read_isr(uint16_t cmd_port)
     return inb(cmd_port);
 }
 
+/* SOMA_1640_USB_AVISA (irq_espera.h) */
+const char *irq_espera_texto(int e) { return e == 3 ? "en marcha" : e == 2 ? "a prueba" : e == 1 ? "no es de fiar: se le pregunta" : "no avisa: se le pregunta"; }
 /* SOMA_158_T480S: contadores por vector (orden "irq") */
 static volatile uint64_t irq_vec_count[48];
 static volatile uint64_t irq_lapic_spurious;
@@ -430,6 +433,7 @@ void isr_exception_handler(struct trap_frame *tf)
     if (tf->vector == 64) { apic_timer_irq(); return; }  /* PARCHE 038: autotest del temporizador del LAPIC */
     if (tf->vector == 65) { netif_irq(); apic_eoi(); return; }   /* SOMA_575_RED_AVISA: llego algo a la tarjeta de red */
     if (tf->vector == 66) { acpi_sci_irq(); apic_eoi(); return; }   /* SOMA_576_SCI_AVISA: evento de ACPI (se atiende en su hilo) */
+    if (tf->vector == 68) { xhci_irq(); apic_eoi(); return; }    /* SOMA_1640_USB_AVISA: ha llegado algo por USB */
     if (tf->vector == 67) { apic_eoi(); usermode_aviso_hilos(tf->cs); smp_np_despierta(); return; }   /* SOMA_871: y los intermediarios */   /* SOMA_870_NAVEGADOR_NUCLEOS: servir ya la pagina pedida */
     if (tf->vector >= 32 && tf->vector < 48) {
         irq_dispatch(tf);
@@ -577,6 +581,7 @@ void idt_init(void)
     idt_set_gate(65,  (uint64_t)isr_stub_65,  0x08, 0x8E);        /* SOMA_575_RED_AVISA: la tarjeta de red */
     idt_set_gate(66,  (uint64_t)isr_stub_66,  0x08, 0x8E);        /* SOMA_576_SCI_AVISA: el SCI */
     idt_set_gate(67,  (uint64_t)isr_stub_67,  0x08, 0x8E);        /* SOMA_870_NAVEGADOR_NUCLEOS: pagina pedida por un hilo de calculo */
+    idt_set_gate(68,  (uint64_t)isr_stub_68,  0x08, 0x8E);        /* SOMA_1640_USB_AVISA: el controlador USB */
     idt_set_gate(255, (uint64_t)isr_stub_255, 0x08, 0x8E);
 
     /* Blindaje anti-Triple Fault: #DF (8) y #PF (14) conmutan a pila IST1 */

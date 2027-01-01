@@ -103,6 +103,7 @@ uint32_t pci_bar0(
  * Devuelve 1 = MSI, 2 = MSI-X (todas las entradas de la tabla al mismo vector), 0 = el dispositivo no tiene ninguna. */
 #include "apic.h"
 #include "vmm.h"
+#include "mmio_alto.h"     /* SOMA_1640 */
 static uint8_t pci_cap(uint8_t b, uint8_t s, uint8_t f, uint8_t id)
 {
     if (!((pci_config_read32(b, s, f, 0x04) >> 16) & 0x10)) return 0;          /* sin lista de capacidades */
@@ -131,10 +132,10 @@ int pci_msi_pon(uint8_t b, uint8_t s, uint8_t f, uint8_t vector, int solo_msi)
         if (!bar) return 0;
         uint64_t tab = bar + off, ini = tab & ~0xFFFULL, fin = (tab + 16ull * n + 0xFFF) & ~0xFFFULL;
         for (uint64_t a = ini; a < fin; a += 4096)
-            if (vmm_map_page(a, a, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | (1ULL << 3) | (1ULL << 4)) != 0) return 0;
+            if (vmm_map_page(mmio_va(a), a, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | (1ULL << 3) | (1ULL << 4)) != 0) return 0;
         pci_config_write32(b, s, f, 0x04, pci_config_read32(b, s, f, 0x04) | 0x6);   /* memoria y bus master */
         pci_config_write32(b, s, f, p, c | (1u << 30) | (1u << 31));          /* activa, con todo enmascarado mientras se programa */
-        volatile uint32_t *e = (volatile uint32_t *)(uintptr_t)tab;
+        volatile uint32_t *e = (volatile uint32_t *)(uintptr_t)mmio_va(tab);
         for (uint32_t i = 0; i < n; i++) { e[4 * i] = addr; e[4 * i + 1] = 0; e[4 * i + 2] = data; e[4 * i + 3] = 0; }
         pci_config_write32(b, s, f, p, (c | (1u << 31)) & ~(1u << 30));
         return 2;

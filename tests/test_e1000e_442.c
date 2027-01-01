@@ -32,6 +32,7 @@ void kprint(const char *s) { (void)s; }
 void kprint_hex16(uint16_t v) { (void)v; }
 void kprint_hex32(uint32_t v) { (void)v; }
 void kprint_dec(uint32_t v) { (void)v; }
+#define MMIO_DIRECTO (1ULL << 62)   /* SOMA_1640: sus registros estan en memoria del anfitrion */
 #include "../src/drivers/e1000e.c"
 
 static int fails, checks;

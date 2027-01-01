@@ -338,6 +338,7 @@ void kheap_init(void)
 
     heap_initialized = 1;
 #ifdef KHEAP_GRANDES
+    (void)vmm_entrada_2m(0x28000000000ULL);        /* SOMA_1640: MMIO_ALTO (mmio_alto.h): su entrada de la PML4, antes del primer proceso */
     if (!bootinfo_has_option("soma.grandes=off")) gr_inicia(KHEAP_VENTANA + (((kheap_azar >> 20) % KHEAP_VENTANA_SITIOS) << 21));
 #endif
     kprint("KHEAP: Inicializado en 0x");

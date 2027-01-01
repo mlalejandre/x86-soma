@@ -26,6 +26,7 @@ static volatile int g_playing;            /* hay un reproductor en segundo plano
 static int g_hda;                         /* hay tarjeta */
 static struct audio_hw g_hw_hda;
 static int g_bt; static char g_salida[64];
+static struct despertador g_desp;                    /* SOMA_1640_USB_AVISA */
 static void audiod_main(void *arg);
 static void base_init(void)
 {
@@ -79,7 +80,8 @@ static void audiod_main(void *arg)
     (void)arg;
     for (;;) {
         if (g_open) { kmutex_lock(&g_lock); if (g_open) audio_pump(&g_audio); kmutex_unlock(&g_lock); }
-        thread_sleep(g_open ? 4 : 25);                          /* cerrado: casi no gasta CPU */
+        /* SOMA_1640_USB_AVISA: cerrado, se duerme hasta que alguien abra (antes miraba 40 veces por segundo) */
+        if (g_open) thread_sleep(4); else despertador_espera(&g_desp, 1000);
     }
 }
 
@@ -126,7 +128,7 @@ int audio_sys_open(uint32_t rate, uint32_t owner_tid)
     kmutex_lock(&g_lock);
     int r;
     if (g_open) r = -16;
-    else { r = audio_open(&g_audio, rate) == 0 ? 0 : -22; if (r == 0) { g_open = 1; g_owner = owner_tid; g_rate = rate; } }
+    else { r = audio_open(&g_audio, rate) == 0 ? 0 : -22; if (r == 0) { g_open = 1; g_owner = owner_tid; g_rate = rate; despertador_avisa(&g_desp); } }
     kmutex_unlock(&g_lock);
     return r;
 }

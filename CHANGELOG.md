@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1640_USB_AVISA -->
+### El USB avisa (1640)
+
+- El controlador USB usa interrupciones: con teclado y ratón USB, el hilo que los atiende pasa de 496 despertares por segundo a 10.
+- Leer o escribir en un disco USB ya no ocupa el núcleo 0 mientras se espera.
+- El hilo del sonido duerme cuando no suena nada.
+- Si un controlador no avisa bien, se vuelve solo a lo de antes. `irq` lo cuenta; `soma.usb_avisa=off` lo quita.
+- Ver [docs/PARCHE_1640_USB_AVISA.md](docs/PARCHE_1640_USB_AVISA.md).
+
 <!-- SOMA_1639_CIFRADO_AGIL -->
 ### Cifrar cuesta menos (1639)
 
