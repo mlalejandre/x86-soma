@@ -274,10 +274,15 @@ $(BUILD)/progmod.o: src/arch/x86_64/progmod.c $(BUILD)/gen/programas.listo $(KDE
 $(BUILD)/user/%.elf.z: $(BUILD)/user/%.elf tools/progz.py
 	python3 tools/progz.py $< $@
 .SECONDARY: $(BUILD)/user/decosvc.elf.z $(BUILD)/user/pcsvc.elf.z $(BUILD)/user/macsvc.elf.z $(BUILD)/user/emusvc.elf.z $(BUILD)/user/websvc.elf.z $(BUILD)/user/vplay.elf.z $(BUILD)/user/python.elf.z $(BUILD)/user/jsrun.elf.z $(BUILD)/user/cc.elf.z $(BUILD)/user/voz.elf.z $(BUILD)/user/ia.elf.z
+# SOMA_1638_FOTOS_SIMD: los decodificadores de fotos, con SSE2 (que tiene cualquier x86_64) en los tres programas que los llevan. -mstackrealign: a _start se llega con
+# la pila como la deja el nucleo, no como tras una llamada
+FOTOS_SIMD = $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mstackrealign -fno-tree-vectorize
+FOTOS_SRCS = src/apps/web_img.c src/apps/web_jpeg.c src/core/jpeg.c
 IMGDEC_SRCS = src/user/imgdec.c src/apps/web_img.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/bmp_dec.c
-$(BUILD)/user/imgdec.elf: $(IMGDEC_SRCS) src/apps/simplewebp.h src/apps/web_svg.inc src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/web_*.h) src/apps/image.h src/core/jpeg.h | $(BUILD)
+$(BUILD)/user/imgdec.elf: $(IMGDEC_SRCS) src/apps/simplewebp.h src/apps/web_svg.inc src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/web_*.h) src/apps/image.h src/core/jpeg.h src/core/jpeg_simd.h | $(BUILD)
 	mkdir -p $(BUILD)/user/imgdec
-	+@$(LOTE) $(BUILD)/user/imgdec imgdec_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(IMGDEC_SRCS)
+	+@$(LOTE) $(BUILD)/user/imgdec imgdec_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(filter-out $(FOTOS_SRCS),$(IMGDEC_SRCS))
+	+@$(LOTE) $(BUILD)/user/imgdec fotos - base $(CC) $(FOTOS_SIMD) -Isrc/apps ::: $(FOTOS_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/imgdec/*.o -o $@
 $(BUILD)/user/sbxevil.elf: src/user/sbxrt.h src/core/sbx_abi.h
 ZDEC_SRCS = src/user/zdec.c src/apps/web_inflate.c src/apps/zstd_dec.c src/apps/lzma_dec.c src/apps/arc_inflate.c src/apps/arc_lzma.c src/apps/arc_bz2.c src/apps/arc_vdec.c src/apps/arc_rardec.c src/apps/arc_ppmd.c       # SOMA_462_RAR: + RAR y PPMd; PARCHE 139; SOMA_438_WIKIPEDIA: + zstd; SOMA_453_SRCFS_LZMA: + LZMA; SOMA_460_COMPRESOR: + deflate por trozos
@@ -286,9 +291,10 @@ $(BUILD)/user/zdec.elf: $(ZDEC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/use
 	+@$(LOTE) $(BUILD)/user/zdec zdec_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(ZDEC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/zdec/*.o -o $@
 PDFSVC_SRCS = src/user/pdfsvc.c src/apps/pdf.c src/apps/web_img.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/bmp_dec.c   # PARCHE 141
-$(BUILD)/user/pdfsvc.elf: $(PDFSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/pdf.h $(wildcard src/apps/web_*.h) | $(BUILD)
+$(BUILD)/user/pdfsvc.elf: $(PDFSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/pdf.h $(wildcard src/apps/web_*.h) src/core/jpeg_simd.h | $(BUILD)
 	mkdir -p $(BUILD)/user/pdfsvc
-	+@$(LOTE) $(BUILD)/user/pdfsvc pdfsvc_srcs - base $(CC) $(USER_CFLAGS) -DWI_NO_WEB_FORMATS -Isrc/apps ::: $(PDFSVC_SRCS)
+	+@$(LOTE) $(BUILD)/user/pdfsvc pdfsvc_srcs - base $(CC) $(USER_CFLAGS) -DWI_NO_WEB_FORMATS -Isrc/apps ::: $(filter-out $(FOTOS_SRCS),$(PDFSVC_SRCS))
+	+@$(LOTE) $(BUILD)/user/pdfsvc fotos - base $(CC) $(FOTOS_SIMD) -DWI_NO_WEB_FORMATS -Isrc/apps ::: $(FOTOS_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/pdfsvc/*.o -o $@
 NETSVC_SRCS = src/user/netsvc.c src/user/unet.c src/apps/web_net.c src/apps/web_inflate.c   # PARCHE 142
 NETSVC_SRCS += src/core/tls13.c src/core/tlscrypto.c src/core/crypto.c src/core/x509.c src/core/tls_roots.c   # SOMA_316_RED_AISLADA: TLS fuera del nucleo
@@ -313,7 +319,8 @@ GL_SRCS = $(filter-out src/user/gl/vm8.c,$(wildcard src/user/gl/*.c))
 GL_CC = $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC)
 $(BUILD)/user/websvc.elf: $(GL_SRCS) src/user/gl/vm8.c src/arch/x86_64/fb_simd.c src/arch/x86_64/fb_simd.inc $(wildcard src/user/gl/*.h) $(wildcard src/user/gl/*.inc) $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
 	mkdir -p $(BUILD)/user/websvc
-	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: $(filter-out src/apps/web_js_run.c,$(WEBSVC_SRCS))
+	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: $(filter-out src/apps/web_js_run.c $(FOTOS_SRCS),$(WEBSVC_SRCS))
+	+@$(LOTE) $(BUILD)/user/websvc fotos - base $(CC) $(FOTOS_SIMD) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: $(FOTOS_SRCS)   # SOMA_1638_FOTOS_SIMD
 	+@$(LOTE) $(BUILD)/user/websvc jshw - base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: src/apps/web_js_run.c   # SOMA_1038: las cuentas del interprete, en el sitio
 	+@$(LOTE) $(BUILD)/user/websvc br br_ base $(CC) $(USER_CFLAGS) -w $(BROTLI_INC) ::: $(BROTLI_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc f64hw hw_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: src/apps/web_f64.c   # SOMA_845_F64_HW: los numeros de JS por SSE2
@@ -1300,6 +1307,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_fb_simd_1635"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_fb_simd_1635.c src/arch/x86_64/fb_simd.c -o build/tests/test_fb_simd_1635 && ./build/tests/test_fb_simd_1635; else echo "test_fb_simd_1635: SE OMITE (fb.c de verdad: solo en x86_64)"; fi   # SOMA_1635_DIBUJO_SIMD
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_capas_1636"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_capas_1636.c src/arch/x86_64/fb_simd.c -o build/tests/test_capas_1636 && ./build/tests/test_capas_1636; else echo "test_capas_1636: SE OMITE (fb.c de verdad: solo en x86_64)"; fi   # SOMA_1636_CAPAS_JUSTAS
 	@if [ "$(HOST_MACHINE)" = x86_64 ] && [ "$(SOMA_HOST_OS)" = Linux ]; then echo "[prueba] test_bloques_grandes_1637"; $(HOST_CC) $(TEST_CFLAGS) tests/test_bloques_grandes_1637.c src/arch/x86_64/mem_grande.c -o build/tests/test_bloques_grandes_1637 && ./build/tests/test_bloques_grandes_1637; else echo "test_bloques_grandes_1637: SE OMITE (memfd y direcciones altas: solo en Linux x86_64)"; fi   # SOMA_1637_BLOQUES_GRANDES
+	@echo "[prueba] test_fotos_simd_1638"; F="-std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 tests/test_fotos_simd_1638.c src/apps/web_img.c src/apps/bmp_dec.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c"; $(HOST_CC) $$F -lm -o build/tests/test_fotos_simd_1638 && $(HOST_CC) $$F -DWJ_SIN_SIMD -DWZ_SIN_RAPIDO -lm -o build/tests/test_fotos_lento_1638 && python3 tests/test_fotos_simd_1638.py build/tests/test_fotos_simd_1638 build/tests/test_fotos_lento_1638   # SOMA_1638_FOTOS_SIMD
 	@echo "[prueba] test_pixeles_1300"; $(HOST_CC) $(TEST_CFLAGS) tests/test_pixeles_1300.c -o build/tests/test_pixeles_1300 && ./build/tests/test_pixeles_1300   # SOMA_1300_PIXELES
 	@echo "[prueba] test_parones_1302"; $(HOST_CC) $(TEST_CFLAGS) tests/test_parones_1302.c -o build/tests/test_parones_1302 && ./build/tests/test_parones_1302   # SOMA_1302_PARONES
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_mezcla_1114"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_mezcla_1114.c -o build/tests/test_mezcla_1114 && ./build/tests/test_mezcla_1114; else echo "test_mezcla_1114: SE OMITE (fb.c de verdad: solo en x86_64)"; fi

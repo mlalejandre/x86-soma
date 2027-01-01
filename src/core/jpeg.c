@@ -170,8 +170,15 @@ static int decode_block(struct dec *s, struct comp *c, int16_t *blk)
 
 static inline uint8_t clamp8(int64_t v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
 
+#if defined(__SSE2__) && !defined(WJ_SIN_SIMD)
+#include "jpeg_simd.h"                         /* SOMA_1638_FOTOS_SIMD */
+#define WJ_SIMD 1
+#endif
 static void idct(const int16_t *in, const uint16_t *q, uint8_t *out, int stride)
 {
+#ifdef WJ_SIMD
+    if (js_idct(in, q, out, stride, 1)) return;
+#endif
     int64_t ws[64];
     for (int c = 0; c < 8; ++c) {
         const int16_t *p = in + c; const uint16_t *qq = q + c; int64_t *w = ws + c;
@@ -365,6 +372,9 @@ int jpeg_decode(const uint8_t *data, size_t len, uint32_t *out, uint32_t out_str
     const uint32_t mcu_w = (nc == 1 ? 8u : 8u * (uint32_t)hmax), mcu_h = (nc == 1 ? 8u : 8u * (uint32_t)vmax);
     s.mcux = (W + mcu_w - 1) / mcu_w; s.mcuy = (H + mcu_h - 1) / mcu_h;
 
+#ifdef WJ_SIMD
+    const int rapido = nc == 3 && hmax <= 2 && s.c[0].h == hmax && s.c[1].h == 1 && s.c[2].h == 1;
+#endif
     uint8_t samp[MAXCOMP][16 * 16];                              /* muestras de un MCU por componente */
     int16_t blk[64];
     uint32_t restart_count = 0;
@@ -391,6 +401,15 @@ int jpeg_decode(const uint8_t *data, size_t len, uint32_t *out, uint32_t out_str
             uint32_t x0 = mx * mcu_w, y0 = my * mcu_h;
             for (uint32_t py = 0; py < mcu_h && y0 + py < H; ++py) {
                 uint32_t *dst = out + (size_t)(y0 + py) * out_stride + x0;
+#ifdef WJ_SIMD
+                if (rapido && x0 + mcu_w <= W) {                 /* la fila entera del MCU, 8 o 16 puntos: el color, tal cual o cada muestra dos veces */
+                    const uint8_t *f[3]; for (int i = 0; i < 3; i++) f[i] = samp[i] + (py * (uint32_t)s.c[i].v / (uint32_t)vmax) * (8u * (uint32_t)s.c[i].h);
+                    __m128i cb = _mm_loadl_epi64((const __m128i *)(const void *)f[1]), cr = _mm_loadl_epi64((const __m128i *)(const void *)f[2]);
+                    if (hmax == 1) { js_color8(dst, _mm_loadl_epi64((const __m128i *)(const void *)f[0]), cb, cr); continue; }
+                    __m128i Y = _mm_loadu_si128((const __m128i *)(const void *)f[0]); cb = _mm_unpacklo_epi8(cb, cb); cr = _mm_unpacklo_epi8(cr, cr);
+                    js_color8(dst, Y, cb, cr); js_color8(dst + 8, _mm_srli_si128(Y, 8), _mm_srli_si128(cb, 8), _mm_srli_si128(cr, 8)); continue;
+                }
+#endif
                 for (uint32_t px = 0; px < mcu_w && x0 + px < W; ++px) {
                     int Y, Cb, Cr;
                     if (nc == 1) {

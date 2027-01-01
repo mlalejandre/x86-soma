@@ -21,6 +21,44 @@ void wi_free(struct wimg *o) { if (o && o->px) kfree(o->px); if (o && o->delay) 
 static uint32_t be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
 
 
+#if defined(__SSE2__) && !defined(WJ_SIN_SIMD)
+#define WI_SIMD 1
+/* SOMA_1638_FOTOS_SIMD: los filtros de PNG con SSE2. Up, de 16 en 16; los demas dependen del punto de la izquierda: de punto en punto, con sus 3 o 4 canales a la
+ * vez. Cada uno empieza en *i y deja ahi por donde va: lo que falta lo hacen los bucles de siempre */
+#include <emmintrin.h>
+static inline __m128i wi_p4(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return _mm_cvtsi32_si128((int)v); }
+static inline void wi_g4(uint8_t *p, __m128i v, int bpp) { uint32_t x = (uint32_t)_mm_cvtsi128_si32(v); if (bpp == 4) memcpy(p, &x, 4); else { uint16_t y = (uint16_t)x; memcpy(p, &y, 2); p[2] = (uint8_t)(x >> 16); } }
+static void wi_sube(uint8_t *row, const uint8_t *prev, int n, int *i) { for (; *i + 16 <= n; *i += 16) _mm_storeu_si128((__m128i *)(void *)(row + *i), _mm_add_epi8(_mm_loadu_si128((const __m128i *)(const void *)(row + *i)), _mm_loadu_si128((const __m128i *)(const void *)(prev + *i)))); }
+static void wi_resta(uint8_t *row, int n, int bpp, int *i)
+{
+    if (bpp != 3 && bpp != 4) return;
+    __m128i a = wi_p4(row + *i - bpp); for (; *i + 4 <= n; *i += bpp) { a = _mm_add_epi8(a, wi_p4(row + *i)); wi_g4(row + *i, a, bpp); }
+}
+static void wi_media(uint8_t *row, const uint8_t *prev, int n, int bpp, int *i)
+{
+    if (bpp != 3 && bpp != 4) return;
+    const __m128i uno = _mm_set1_epi8(1); __m128i a = wi_p4(row + *i - bpp);
+    for (; *i + 4 <= n; *i += bpp) {                     /* _mm_avg_epu8 redondea hacia arriba: se quita donde la suma es impar */
+        __m128i b = wi_p4(prev + *i), m = _mm_sub_epi8(_mm_avg_epu8(a, b), _mm_and_si128(_mm_xor_si128(a, b), uno));
+        a = _mm_add_epi8(m, wi_p4(row + *i)); wi_g4(row + *i, a, bpp);
+    }
+}
+static void wi_paeth(uint8_t *row, const uint8_t *prev, int n, int bpp, int *i)
+{
+    if (bpp != 3 && bpp != 4) return;
+    const __m128i z = _mm_setzero_si128(), ff = _mm_set1_epi16(255); __m128i a = _mm_unpacklo_epi8(wi_p4(row + *i - bpp), z), c = _mm_unpacklo_epi8(wi_p4(prev + *i - bpp), z);
+    for (; *i + 4 <= n; *i += bpp) {
+        const __m128i b = _mm_unpacklo_epi8(wi_p4(prev + *i), z); __m128i pa = _mm_sub_epi16(b, c), pb = _mm_sub_epi16(a, c), pc = _mm_add_epi16(pa, pb);
+        pa = _mm_max_epi16(pa, _mm_sub_epi16(z, pa)); pb = _mm_max_epi16(pb, _mm_sub_epi16(z, pb)); pc = _mm_max_epi16(pc, _mm_sub_epi16(z, pc));
+        const __m128i no_a = _mm_or_si128(_mm_cmpgt_epi16(pa, pb), _mm_cmpgt_epi16(pa, pc)), no_b = _mm_cmpgt_epi16(pb, pc);
+        const __m128i bc = _mm_or_si128(_mm_andnot_si128(no_b, b), _mm_and_si128(no_b, c)), q = _mm_or_si128(_mm_andnot_si128(no_a, a), _mm_and_si128(no_a, bc));
+        a = _mm_and_si128(_mm_add_epi16(q, _mm_unpacklo_epi8(wi_p4(row + *i), z)), ff); c = b; wi_g4(row + *i, _mm_packus_epi16(a, a), bpp);
+    }
+}
+#define WI_CON(x) x
+#else
+#define WI_CON(x) ((void)0)
+#endif
 /* des-filtra una imagen (o pasada) de w x h: cada fila = 1 byte de filtro + stride bytes */
 static int unfilter(uint8_t *d, int h, int stride, int bpp)
 {
@@ -29,8 +67,9 @@ static int unfilter(uint8_t *d, int h, int stride, int bpp)
         uint8_t *row = d + (size_t)y * (stride + 1); int f = row[0]; row++;
         switch (f) {
         case 0: break;
-        case 1: for (int i = bpp; i < stride; i++) row[i] = (uint8_t)(row[i] + row[i - bpp]); break;
-        case 2: if (prev) for (int i = 0; i < stride; i++) row[i] = (uint8_t)(row[i] + prev[i]); break;
+        case 1: { int i = bpp; if (i < stride) WI_CON(wi_resta(row, stride, bpp, &i)); for (; i < stride; i++) row[i] = (uint8_t)(row[i] + row[i - bpp]); break; }
+        case 2: if (prev) { int i = 0; WI_CON(wi_sube(row, prev, stride, &i)); for (; i < stride; i++) row[i] = (uint8_t)(row[i] + prev[i]); }
+            break;
         /* SOMA_844_IMAGENES_RAPIDAS: Average y Paeth sin preguntar en cada byte si hay fila de arriba o pixel a la izquierda: los primeros
          * bpp bytes aparte, y sin fila de arriba son Sub o nada. Mismo resultado byte a byte (tests/test_jpeg_rapido_844.c tambien
          * decodifica PNG con los cinco filtros). */
@@ -38,13 +77,15 @@ static int unfilter(uint8_t *d, int h, int stride, int bpp)
             int i0 = bpp < stride ? bpp : stride;
             if (!prev) { for (int i = bpp; i < stride; i++) row[i] = (uint8_t)(row[i] + (row[i - bpp] >> 1)); break; }
             for (int i = 0; i < i0; i++) row[i] = (uint8_t)(row[i] + (prev[i] >> 1));
-            for (int i = i0; i < stride; i++) row[i] = (uint8_t)(row[i] + ((row[i - bpp] + prev[i]) >> 1));
+            int i = i0; if (i < stride) WI_CON(wi_media(row, prev, stride, bpp, &i));
+            for (; i < stride; i++) row[i] = (uint8_t)(row[i] + ((row[i - bpp] + prev[i]) >> 1));
             break; }
         case 4: {
             int i0 = bpp < stride ? bpp : stride;
             if (!prev) { for (int i = bpp; i < stride; i++) row[i] = (uint8_t)(row[i] + row[i - bpp]); break; }   /* paeth(a,0,0) = a */
             for (int i = 0; i < i0; i++) row[i] = (uint8_t)(row[i] + prev[i]);                                    /* paeth(0,b,0) = b */
-            for (int i = i0; i < stride; i++) {
+            int i = i0; if (i < stride) WI_CON(wi_paeth(row, prev, stride, bpp, &i));
+            for (; i < stride; i++) {
                 int a = row[i - bpp], b = prev[i], c = prev[i - bpp];
                 int pa = b - c, pb = a - c, pc = pa + pb;                                      /* |p-a|, |p-b|, |p-c| con p = a+b-c */
                 pa = pa < 0 ? -pa : pa; pb = pb < 0 ? -pb : pb; pc = pc < 0 ? -pc : pc;

@@ -2,15 +2,15 @@
 #include "web_inflate.h"
 
 struct wzh { uint16_t count[16]; uint16_t symbol[288]; uint16_t fast[1024]; };   /* fast: (simbolo << 4) | longitud */
-struct wzs { const uint8_t *in; uint32_t n, pos; uint32_t bitbuf; int bitcnt; struct wb *out; uint32_t max; int err; };
+struct wzs { const uint8_t *in; uint32_t n, pos; uint64_t bitbuf; int bitcnt; struct wb *out; uint32_t max; int err; };
 
-static void refill(struct wzs *S) { while (S->bitcnt <= 24 && S->pos < S->n) { S->bitbuf |= (uint32_t)S->in[S->pos++] << S->bitcnt; S->bitcnt += 8; } }
+static void refill(struct wzs *S) { while (S->bitcnt <= 24 && S->pos < S->n) { S->bitbuf |= (uint64_t)S->in[S->pos++] << S->bitcnt; S->bitcnt += 8; } }
 static uint32_t getbits(struct wzs *S, int need)
 {
     if (need == 0) return 0;
     refill(S);
     if (S->bitcnt < need) { S->err = 1; return 0; }
-    uint32_t v = S->bitbuf & ((1u << need) - 1u); S->bitbuf >>= need; S->bitcnt -= need; return v;
+    uint32_t v = (uint32_t)S->bitbuf & ((1u << need) - 1u); S->bitbuf >>= need; S->bitcnt -= need; return v;
 }
 static int build(struct wzh *h, const uint8_t *len, int n)
 {
@@ -53,10 +53,40 @@ static const uint8_t lext[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2
 static const uint16_t dbase[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
 static const uint8_t dext[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
 
+/* SOMA_1638_FOTOS_SIMD: el tramo corriente, con el estado en registros y 56 bits cada vez: mientras queden 8 octetos de entrada, sitio de sobra en la salida y codigos de
+ * 10 bits o menos. En cuanto algo se sale de eso, lo deja todo como estaba antes de ese simbolo y sigue codes() de uno en uno, que es quien dice los errores */
+static void codes_rapido(struct wzs *S, const struct wzh *lh, const struct wzh *dh)
+{
+    struct wb *o = S->out; uint64_t bb = S->bitbuf; uint32_t bc = (uint32_t)S->bitcnt, pos = S->pos, len = o->len, tope = o->cap < S->max ? o->cap : S->max;
+    const uint8_t *in = S->in; uint8_t *out = (uint8_t *)o->p; const uint32_t fin = S->n;
+    if (fin < 16 || tope < 300) return;
+    tope -= 280;
+    for (uint32_t vez = 0; vez < 16384 && pos <= fin - 8 && len < tope; vez++) {      /* de vez en cuando se sale: en el nucleo hay que ceder el turno (wu_tick) */
+        uint64_t w; memcpy(&w, in + pos, 8); bb |= w << bc; pos += (63u - bc) >> 3; bc |= 56u;   /* los bits de encima de bc ya son los siguientes: se vuelven a leer iguales */
+        uint32_t e = lh->fast[bb & 1023];
+        for (int k = 0; k < 3 && e && (e >> 4) < 256; k++) { out[len++] = (uint8_t)(e >> 4); bb >>= e & 15; bc -= e & 15; e = lh->fast[bb & 1023]; }
+        if (!e) break;
+        if (bc < 48) continue;                                    /* quedan menos bits de los que puede llevar una copia entera: a por mas */
+        uint32_t s = e >> 4; if (s < 256) continue;
+        if (s == 256 || s > 285) break;
+        uint64_t b2 = bb >> (e & 15); uint32_t c2 = bc - (e & 15); s -= 257;
+        uint32_t n = lbase[s] + ((uint32_t)b2 & ((1u << lext[s]) - 1u)); b2 >>= lext[s]; c2 -= lext[s];
+        uint32_t d = dh->fast[b2 & 1023]; if (!d || (d >> 4) >= 30) break;
+        b2 >>= d & 15; c2 -= d & 15; d >>= 4; uint32_t dist = dbase[d] + ((uint32_t)b2 & ((1u << dext[d]) - 1u)); b2 >>= dext[d]; c2 -= dext[d];
+        if (dist > len) break;
+        bb = b2; bc = c2; uint8_t *p = out + len; const uint8_t *q = p - dist; len += n;
+        if (dist >= 8) for (uint32_t i = 0; i < n; i += 8) { uint64_t v; memcpy(&v, q + i, 8); memcpy(p + i, &v, 8); }      /* hasta 7 de mas: hay 280 de margen */
+        else for (uint32_t i = 0; i < n; i++) p[i] = q[i];
+    }
+    S->bitbuf = bb & ((1ull << bc) - 1u); S->bitcnt = (int)bc; S->pos = pos; o->len = len;      /* bc <= 63 */
+}
 static int codes(struct wzs *S, const struct wzh *lh, const struct wzh *dh)
 {
     struct wb *o = S->out; uint32_t tk = 0;
     for (;;) {
+#ifndef WZ_SIN_RAPIDO
+        if ((tk & 15u) == 0 && o->p && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) { codes_rapido(S, lh, dh); wu_tick(); }
+#endif
         if ((++tk & 1023u) == 0) wu_tick();          /* SOMA_PARCHE_028_UI */
         int sym = decode(S, lh); if (sym < 0 || S->err) return -1;
         if (sym < 256) {

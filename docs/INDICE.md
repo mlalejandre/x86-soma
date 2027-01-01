@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1150 documentos.
+1151 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1638 | [las fotos se abren en la mitad de tiempo](PARCHE_1638_FOTOS_SIMD.md) |
 | 1637 | [los bloques grandes, aparte y con páginas de 2 MiB](PARCHE_1637_BLOQUES_GRANDES.md) |
 | 1636 | [la transparencia, a la medida de la ventana](PARCHE_1636_CAPAS_JUSTAS.md) |
 | 1635 | [las mezclas del escritorio, de ocho en ocho puntos](PARCHE_1635_DIBUJO_SIMD.md) |

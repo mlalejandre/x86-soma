@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1638_FOTOS_SIMD -->
+### Las fotos se abren en la mitad de tiempo (1638)
+
+- JPEG y PNG se abren entre 1,5 y 2,5 veces más rápido, con los mismos puntos: los programas que los leen usan SSE2.
+- El descompresor de zip, páginas web y PNG lee los códigos de varios en varios.
+- Ver [docs/PARCHE_1638_FOTOS_SIMD.md](docs/PARCHE_1638_FOTOS_SIMD.md).
+
 <!-- SOMA_1637_BLOQUES_GRANDES -->
 ### Los bloques grandes, aparte y con páginas de 2 MiB (1637)
 

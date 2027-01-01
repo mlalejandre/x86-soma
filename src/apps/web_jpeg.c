@@ -179,11 +179,18 @@ static int scan(struct jd *J, int *cs, int ncs, int Ss, int Se, int Ah, int Al)
 #define DESC(x, n) (((x) + (1 << ((n) - 1))) >> (n))
 /* PARCHE 029: coeficiente desquantizado acotado (con tablas o datos corruptos el producto desbordaba int32). */
 static inline int32_t DQ(int16_t c, uint16_t q) { int32_t v = (int32_t)c * (int32_t)q; return v > 16383 ? 16383 : (v < -16383 ? -16383 : v); }
+#if defined(__SSE2__) && !defined(WJ_SIN_SIMD)
+#include "../core/jpeg_simd.h"                    /* SOMA_1638_FOTOS_SIMD */
+#define WJ_SIMD 1
+#endif
 static void idct(const int16_t *in, const uint16_t *q, uint8_t *out, int stride)
 {
     /* SOMA_1317_DOM: un bloque liso (casi todos los del color, y los cielos) es un solo valor; y una fila con solo el primero, tambien. Las cuentas son las mismas: los puntos salen iguales */
     { uint64_t w0, w1, w2, w3, z; memcpy(&w0, in, 8); memcpy(&w1, in + 4, 8); z = w1; for (int i = 8; i < 64; i += 8) { memcpy(&w2, in + i, 8); memcpy(&w3, in + i + 4, 8); z |= w2 | w3; }
       if (!z && !in[1] && !in[2] && !in[3]) { int32_t w = DQ(in[0], q[0]) * 4; if (w > 16383) w = 16383; else if (w < -16383) w = -16383; int x = DESC(w * 8192, 18) + 128; x = x < 0 ? 0 : x > 255 ? 255 : x; for (int i = 0; i < 8; i++) memset(out + (size_t)i * (size_t)stride, x, 8); return; } }
+#ifdef WJ_SIMD
+    js_idct(in, q, out, stride, 0); return;
+#endif
     int32_t ws[64], t0, t1, t2, t3, t10, t11, t12, t13, z1, z2, z3, z4, z5;
     for (int c = 0; c < 8; c++) {
         const int16_t *p = in + c; const uint16_t *qq = q + c; int32_t *w = ws + c;
@@ -345,16 +352,29 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                 if ((y & 31) == 0) wu_tick();
                 for (int i = 0; i < nc; i++) {
                     struct jc *c = &J->c[i]; const uint8_t *pl = planes[i]; int pw = pw_[i]; int *f = fila[i];
-                    if (lleno[i]) { const uint8_t *r = pl + (size_t)y * pw; for (int x = 0; x < OW; x++) f[x] = r[x]; continue; }
+                    if (lleno[i]) { const uint8_t *r = pl + (size_t)y * pw; int x = 0;
+#ifdef WJ_SIMD
+                        x = js_abre(f, r, OW);
+#endif
+                        for (; x < OW; x++) f[x] = r[x];
+                        continue; }
                     int fy = ((2 * y + 1) * c->v * 128) / J->vmax - 128; if (fy < 0) fy = 0;
                     int y0 = fy >> 8, ay = fy & 255; if (y0 >= ch_[i] - 1) { y0 = ch_[i] - 1; ay = 0; }
                     const uint8_t *r0 = pl + (size_t)y0 * pw, *r1 = ay ? r0 + pw : r0;
                     const int *X0 = tx0[i], *AX = tax[i]; int *al = alto;      /* SOMA_1317: primero a lo alto (una vez por muestra) y luego a lo ancho: la misma suma con la tercera parte de productos */
-                    if (ay) for (int x = 0; x < cw_[i]; x++) al[x] = (r0[x] << 8) + (r1[x] - r0[x]) * ay; else for (int x = 0; x < cw_[i]; x++) al[x] = r0[x] << 8;
+                    int x0 = 0;
+#ifdef WJ_SIMD
+                    if (ay) x0 = js_alto(al, r0, r1, ay, cw_[i]);
+#endif
+                    if (ay) for (int x = x0; x < cw_[i]; x++) al[x] = (r0[x] << 8) + (r1[x] - r0[x]) * ay; else for (int x = 0; x < cw_[i]; x++) al[x] = r0[x] << 8;
                     al[cw_[i]] = 0;
                     if (c->h * 2 == J->hmax && OW > 2) {                      /* lo de siempre: la mitad de ancho. Los pesos se alternan: 192 y 64 */
                         f[0] = (al[0] * 256 + 32768) >> 16; int x = 1, n = cw_[i] - 1;
-                        for (int k = 0; k < n && x + 1 < OW; k++, x += 2) { int a = al[k], b = al[k + 1]; f[x] = (a * 192 + b * 64 + 32768) >> 16; f[x + 1] = (a * 64 + b * 192 + 32768) >> 16; }
+                        int k = 0;
+#ifdef WJ_SIMD
+                        k = js_ancho2(f + 1, al, n < (OW - 1) / 2 ? n : (OW - 1) / 2); x += 2 * k;
+#endif
+                        for (; k < n && x + 1 < OW; k++, x += 2) { int a = al[k], b = al[k + 1]; f[x] = (a * 192 + b * 64 + 32768) >> 16; f[x + 1] = (a * 64 + b * 192 + 32768) >> 16; }
                         for (; x < OW; x++) { int a = al[X0[x]], ax = AX[x]; f[x] = ((a << 8) + (al[X0[x] + 1] - a) * ax + 32768) >> 16; }
                         continue;
                     }
@@ -363,8 +383,11 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                 uint32_t *dst = o->px + (size_t)y * OW;
                 if (nc == 1) { const int *f0 = fila[0]; for (int x = 0; x < OW; x++) { uint32_t v = (uint32_t)f0[x]; dst[x] = 0xFF000000u | (v << 16) | (v << 8) | v; } continue; }
                 if (nc == 3 && ycc) {
-                    const int *f0 = fila[0], *f1 = fila[1], *f2 = fila[2];
-                    for (int x = 0; x < OW; x++) {
+                    const int *f0 = fila[0], *f1 = fila[1], *f2 = fila[2]; int x = 0;
+#ifdef WJ_SIMD
+                    x = js_color(dst, f0, f1, f2, OW);
+#endif
+                    for (; x < OW; x++) {
                         int Y = f0[x], cb = f1[x] - 128, cr = f2[x] - 128;
                         int r = clamp255(Y + ((91881 * cr + 32768) >> 16)), g = clamp255(Y - ((22554 * cb + 46802 * cr - 32768) >> 16)), b = clamp255(Y + ((116130 * cb + 32768) >> 16));
                         dst[x] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
