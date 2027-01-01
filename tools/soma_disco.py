@@ -1321,7 +1321,7 @@ GRUBENV_TAM = 4096                                           # SOMA_586_ACTUALIZ
 # SOMA_1608_INFORMES: SOMA solo sabe reescribir en su sitio archivos que ya existan en la particion de arranque (no crea ninguno). Los
 # informes que guarda ahi, ademas de INFORME.TXT, van en la imagen como huecos vacios. Quien anada otro con usbdisk_bootfile_write lo
 # tiene que poner aqui: tests/test_informes_1608.py lo comprueba.
-INFORMES = {"BANCO.TXT": 128 * 1024, "GRAFICA.TXT": 64 * 1024, "ARRANQUE.TXT": 384 * 1024}    # SOMA_1633_DIAGNOSTICO: ARRANQUE.TXT
+INFORMES = {"BANCO.TXT": 128 * 1024, "GRAFICA.TXT": 64 * 1024, "ARRANQUE.TXT": 384 * 1024, "ENERGIA.TXT": 16 * 1024}    # SOMA_1633_DIAGNOSTICO: ARRANQUE.TXT; SOMA_1642_AHORRO_A_PRUEBA: ENERGIA.TXT
 
 
 def huecos_informes():
@@ -1330,6 +1330,8 @@ def huecos_informes():
         t = ("SOMA - %s\r\n\r\nAun no se ha medido nada: lo rellena la orden 'escritorio banco compara' de SOMA.\r\n" % nombre).encode()
         if nombre == "ARRANQUE.TXT":
             t = (b"SOMA - ARRANQUE.TXT\r\n\r\nVacio: lo rellena el arranque en modo diagnostico (en el menu de arranque, tecla m).\r\n")
+        if nombre == "ENERGIA.TXT":                                     # SOMA_1642_AHORRO_A_PRUEBA
+            t = b"SOMA - ENERGIA.TXT\r\n\r\nAun no se ha medido nada: lo rellena la orden 'ahorro mide' de SOMA, en el portatil y con bateria.\r\n"
         r[nombre] = t + b"\n" * (tam - len(t))
     return r
 

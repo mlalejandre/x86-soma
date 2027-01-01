@@ -69,6 +69,11 @@ void _start(void)
 {
     i64 n = u_getargs(abuf, sizeof abuf);
     u64 seed = 1, iters = 1000; int k = 0;
+    if (n > 0 && abuf[0] == 'm') {                              /* SOMA_1642_AHORRO_A_PRUEBA: "m": solo medir: 300000 llamadas de las que no hacen nada, tocando memoria entre una y otra */
+        u64 s = 0;
+        for (u64 i = 0; i < 300000; i++) { s += (u64)u_getpid(); s += ((volatile unsigned char *)&arena)[(i & 3) * 4096]; }
+        u_exit(s == 0);
+    }
     if (n > 0) {
         u64 v = 0; int have = 0;
         for (; abuf[k] >= '0' && abuf[k] <= '9'; k++) { v = v * 10 + (u64)(abuf[k] - '0'); have = 1; }

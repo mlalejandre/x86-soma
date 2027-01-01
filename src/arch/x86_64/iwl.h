@@ -42,6 +42,9 @@ extern const struct netif_ops netif_iwl;                                   /* wl
 int iwl_scan(void);                          /* busqueda pasiva (bloquea unos segundos); 0 = bien */
 const struct iwl_bss *iwl_bss_list(int *n);
 void iwl_start(void);                       /* arranque en segundo plano (hilo "wifi") */
+int  iwl_avisa(int on);                                /* SOMA_1642_AHORRO_A_PRUEBA: 1 puesto, 0 quitado, -1 no se puede (sin conexion o sin MSI) */
+int  iwl_avisa_estado(void);                           /* irq_espera.h; -1 sin tarjeta */
+uint32_t iwl_avisos(void);
 void iwl_command(const char *args);         /* orden wifi */
 void iwl_cola(uint32_t *tiradas, uint32_t *esperas);   /* SOMA_1108: tramas que no cupieron en la cola de envio, y las que esperaron sitio */
 int  iwl_nombre(int i, char *out, uint32_t cap);       /* SOMA_1631_INFORME: el nombre de red i que SOMA conoce (0 = no hay mas) */

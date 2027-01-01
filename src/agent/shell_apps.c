@@ -1076,6 +1076,8 @@ static int cmd_orbe(const char *args, char *out_buf, uint32_t max_out)
 }
 /* SOMA_166_T480S: "energia": perfil, temperatura, frecuencia real y consumo del procesador */
 static void pr_w(uint32_t mw) { kprint_dec(mw / 1000); kprint(","); kprint_dec((mw % 1000) / 100); kprint(" W"); }
+/* SOMA_1642_AHORRO_A_PRUEBA */
+static int cmd_ahorro(const char *args, char *out_buf, uint32_t max_out) { (void)max_out; if (out_buf) out_buf[0] = 0; void ahorro_orden(const char *); ahorro_orden(args); return 1; }
 static int cmd_energia(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)max_out; if (out_buf) out_buf[0] = 0;

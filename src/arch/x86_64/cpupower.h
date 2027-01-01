@@ -23,6 +23,11 @@ const char *cpupower_profile_name(int p);
 int  cpupower_measure(struct cpupower_sample *o, uint32_t ms);     /* espera ms y mide (todos los nucleos) */
 int  cpupower_live(int *temp_c, uint32_t *mhz, uint32_t *pkg_mw);  /* lectura rapida (Monitor) */
 void cpupower_ap_al_dia(uint32_t *visto);           /* SOMA_862_NUCLEOS: desde el bucle de cada secundario */
+int  cpupower_hondo(void);
+uint64_t cpupower_contador(void);                  /* SOMA_1642: el contador de energia del paquete, en crudo (0 = no hay) */
+uint64_t cpupower_microjulios(uint64_t c0, uint64_t c1);
+int  cpupower_pon_hondo(int c);                     /* SOMA_1642_AHORRO_A_PRUEBA: 6, 8 o 10; -1 = no se puede */
+extern volatile uint32_t cpu_idle_ms;              /* lo que va a dormir el nucleo 0, si se sabe (reloj sin tic) */
 void cpu_idle(void);                               /* hilo inactivo del nucleo 0 */
 void cpu_idle_ap(volatile uint32_t *seq, uint32_t last);
 #endif

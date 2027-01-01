@@ -127,6 +127,7 @@ int nvme_probe(struct nvme_info *o)
             }
         }
     if (!o->found) return o->err = E_NO_CTRL;
+    (void)pci_duerme(o->bus, o->slot, o->fn, 0);                          /* SOMA_1642_AHORRO_A_PRUEBA: si estaba dormido, arriba */
     uint32_t cmd = pci_config_read32(o->bus, o->slot, o->fn, 0x04);
     pci_config_write32(o->bus, o->slot, o->fn, 0x04, (cmd & 0xFFFFu) | 0x6u);
     uint32_t b0 = pci_config_read32(o->bus, o->slot, o->fn, 0x10);

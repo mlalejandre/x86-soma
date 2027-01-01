@@ -334,7 +334,8 @@ TEMAS = {
                "docs/PARCHE_912_PRUEBAS_QUIETAS.md", "tests/test_pruebas_quietas_912.py", "tools/fault_check.py"],   # SOMA_912_PRUEBAS_QUIETAS
               "el reproductor de video aislado: MP4/MKV/WebM, H.264, H.265, VP9, audio, rutinas SSE4.2/AVX2 y H.265 y VP9 en varios nucleos (252, 580-583, 863-865)"),
     # SOMA_862_NUCLEOS: el reparto entre los nucleos (modelo asimetrico: el 0 lleva el sistema, los demas calculan)
-    "nucleos": (["docs/PARCHE_1641_DISCO_AVISA.md", "tests/prueba_discos_1641.py",
+    "nucleos": (["docs/PARCHE_1642_AHORRO_A_PRUEBA.md", "src/arch/x86_64/ahorro.[ch]", "tests/test_ahorro_pci_1642.c", "tests/test_iwl_avisa_1642.c", "tests/prueba_ahorro_1642.py",
+                 "docs/PARCHE_1641_DISCO_AVISA.md", "tests/prueba_discos_1641.py",
                  "docs/PARCHE_1640_USB_AVISA.md", "src/arch/x86_64/mmio_alto.h", "src/core/irq_espera.h", "tests/test_irq_espera_1640.c", "tests/prueba_avisos_1640.py",
                  "docs/PARCHE_1639_CIFRADO_AGIL.md", "src/arch/x86_64/cifra_simd.c", "tests/test_cifra_simd_1639.c",
                  "docs/PARCHE_1637_BLOQUES_GRANDES.md", "src/arch/x86_64/mem_grande.*", "tests/test_bloques_grandes_1637.c",

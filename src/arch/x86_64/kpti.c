@@ -17,6 +17,9 @@
  * ventanas en ring 0 con el CR3 de usuario, y lo repone al volver.
  *
  * Sin PCID: cada cambio de CR3 vacia la TLB (el nucleo no usa paginas globales). Es lo que cuesta; soma.kpti=off lo quita.
+ * SOMA_1642_AHORRO_A_PRUEBA: con PCID (soma.pcid=on o 'ahorro pcid on', apagado de serie hasta medirlo en el T480s) cada vista lleva su etiqueta y el cambio no vacia nada: la 0, la del
+ * nucleo (un CR3 normal: todo el codigo que lo carga sigue valiendo y la vacia); la 1, la de usuario, que se vacia al volver a ring 3 si algo ha cambiado (kpti_vacia, vmm.c).
+ * Solo en el nucleo 0, donde se cambian las tablas; los demas siguen vaciando siempre.
  * Se activa sola salvo en CPU que no tienen el fallo (AMD, o Intel con IA32_ARCH_CAPABILITIES.RDCL_NO); soma.kpti=on la fuerza. */
 #include <stdint.h>
 #include <stddef.h>
@@ -199,6 +202,7 @@ int kpti_iniciar(void)
     idt_kpti_rsp0(t);                                                /* la TSS del nucleo 0 apunta a su trampolin */
     kpti_on = 1;                                                     /* desde aqui el codigo de entrada cambia de CR3 */
     motivo = "activa";
+    if (bootinfo_has_option("soma.pcid=on")) kprint(kpti_pcid(1) == 1 ? "KPTI: con PCID (a prueba)\n" : "KPTI: este procesador no tiene PCID\n");
     kprint("KPTI: activa (contra Meltdown): los procesos no tienen el nucleo en sus tablas; "); kprint_dec(paginas);
     kprint(" paginas de entrada compartidas (comprobado en un espacio de prueba). soma.kpti=off la quita\n");
     return 1;
@@ -209,6 +213,19 @@ fuera:
 }
 
 int kpti_activa(void) { return kpti_on; }
+volatile uint32_t kpti_vacia = 1;
+volatile uint64_t kpti_pcid_tss;                     /* la TSS del nucleo 0 si se usa PCID; 0 si no (lo miran kpti_iret y la vuelta de syscall) */
+int kpti_pcid(int on)
+{
+    extern uint64_t idt_tss0(void); uint32_t r[4]; cpuid_(1, 0, r);
+    if (!kpti_on || !((r[2] >> 17) & 1)) return -1;
+    unsigned long fl; __asm__ volatile ("pushfq; popq %0; cli" : "=r"(fl) : : "memory");
+    uint64_t c; __asm__ volatile ("movq %%cr4, %0" : "=r"(c));
+    if (on) { kpti_vacia = 1; __asm__ volatile ("movq %0, %%cr4" : : "r"(c | (1ULL << 17)) : "memory"); kpti_pcid_tss = idt_tss0(); }      /* CR3 es el del nucleo: etiqueta 0, como pide el procesador */
+    else { kpti_pcid_tss = 0; __asm__ volatile ("movq %0, %%cr4" : : "r"(c & ~(1ULL << 17)) : "memory"); }
+    if (fl & 0x200) __asm__ volatile ("sti" : : : "memory");
+    return on ? 1 : 0;
+}
 const char *kpti_estado(void) { return motivo; }
 uint32_t kpti_paginas(void) { return paginas; }
 uint32_t kpti_trampolines(void) { return trampolines; }

@@ -264,6 +264,7 @@ ISR_NOERR 67      /* SOMA_870_NAVEGADOR_NUCLEOS: un hilo de calculo ha pedido un
 ISR_NOERR 68      /* SOMA_1640_USB_AVISA: el controlador USB (MSI) */
 ISR_NOERR 69      /* SOMA_1641_DISCO_AVISA: NVMe (MSI) */
 ISR_NOERR 70      /* SOMA_1641_DISCO_AVISA: SATA (MSI) */
+ISR_NOERR 71      /* SOMA_1642_AHORRO_A_PRUEBA: WiFi (MSI) */
 ISR_NOERR 255     /* PARCHE 038: vector espurio del LAPIC (SVR = 0x1FF) */
 
 .extern isr_exception_handler
@@ -281,6 +282,15 @@ ISR_NOERR 255     /* PARCHE 038: vector espurio del LAPIC (SVR = 0x1FF) */
     je \si
 .endm
 
+/* SOMA_1642_AHORRO_A_PRUEBA (PCID, kpti.c): reg = el CR3 con que se ha llegado de ring 3, ya sin el bit 12. Si lleva la etiqueta 1 (solo el nucleo 0 con PCID) se pasa a la 0, la
+ * del nucleo, sin vaciar lo que la TLB guarda de ella (bit 63) */
+.macro KPTI_SIN_VACIAR reg
+    btrq $0, \reg
+    jnc 77f
+    btsq $63, \reg
+77:
+.endm
+
 isr_common_stub:
     /* SOMA_940_KPTI: entrada. rsp: vector(0) error(8) rip(16) cs(24) rflags rsp ss */
     testb $1, kpti_on(%rip)
@@ -291,6 +301,7 @@ isr_common_stub:
     movq %cr3, %rax
     btrq $12, %rax
     jnc 3f                              /* ya estaba el del nucleo */
+    KPTI_SIN_VACIAR %rax
     movq %rax, %cr3
 3:  testb $3, 32(%rsp)
     jz 7f                               /* ring 0 con el CR3 de usuario (un iretq de kpti_iret que fallo): sigue en esta pila */
@@ -323,6 +334,7 @@ isr_common_stub:
     movq %rax, 64(%rsp)
     btrq $12, %rax
     jnc 7f
+    KPTI_SIN_VACIAR %rax
     movq %rax, %cr3
 7:  popq %rax
 8:
@@ -431,7 +443,15 @@ kpti_iret:
     movq %rbx, %rsp
     movq %cr3, %rax
     orq $0x1000, %rax
-    movq %rax, %cr3                     /* desde aqui solo esta mapeado lo de la sombra */
+    cmpq kpti_pcid_tss(%rip), %rcx      /* SOMA_1642_AHORRO_A_PRUEBA: con PCID, solo el nucleo 0 (su TSS); sin el, aqui hay un 0 */
+    jne 5f
+    orq $1, %rax                        /* la vista de usuario, con su etiqueta */
+    cmpl $0, kpti_vacia(%rip)
+    jne 4f
+    btsq $63, %rax                      /* nada ha cambiado desde la ultima vez: su TLB sigue valiendo */
+    jmp 5f
+4:  movl $0, kpti_vacia(%rip)
+5:  movq %rax, %cr3                     /* desde aqui solo esta mapeado lo de la sombra */
     popq %rcx
     popq %rbx
     popq %rax
@@ -450,6 +470,7 @@ isr_vuelta_iretq:
     movq %cr3, %rax
     btrq $12, %rax
     jnc 2f
+    KPTI_SIN_VACIAR %rax
     movq %rax, %cr3
 2:  testb $3, 16(%rsp)
     jz 1f

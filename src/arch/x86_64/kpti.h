@@ -14,6 +14,7 @@ int kpti_mapea(const void *p, size_t n, int como);    /* a la vista de usuario (
 uint64_t kpti_trampolin(void);                        /* T para TSS.rsp0 (0 si apagada) */
 void kpti_pon_rsp0(void *tss_rsp0, uint64_t pila);    /* el campo rsp0 de una TSS (empaquetada: sin alinear) */
 int kpti_activa(void);
+int kpti_pcid(int on);                                /* SOMA_1642_AHORRO_A_PRUEBA: 1 puesto, 0 quitado, -1 no se puede (sin KPTI o sin PCID) */
 const char *kpti_estado(void);
 uint32_t kpti_paginas(void);
 uint32_t kpti_trampolines(void);

@@ -40,6 +40,8 @@ static struct idtr idtr_desc;
 volatile int boot_gate_active = 0;
 
 extern void *isr_stub_table[];
+extern volatile uint32_t cpu_idle_ms;                       /* SOMA_1642: cpupower.c */
+extern void isr_stub_71(void); void iwl_irq(void);          /* SOMA_1642_AHORRO_A_PRUEBA */
 extern void isr_stub_69(void), isr_stub_70(void); void nvme_irq(void); void ahci_irq(void);   /* SOMA_1641_DISCO_AVISA */
 extern void isr_stub_68(void); void xhci_irq(void);        /* SOMA_1640_USB_AVISA */
 extern void isr_stub_64(void), isr_stub_255(void), isr_stub_65(void), isr_stub_66(void), isr_stub_67(void);
@@ -169,6 +171,7 @@ uint64_t idt_kpti(void)
         kpti_mapea(ist3_mc_stack, sizeof ist3_mc_stack, KPTI_ESCRIBE) != 0) return 0;
     return kpti_trampolin();
 }
+uint64_t idt_tss0(void) { return (uint64_t)(uintptr_t)&kernel_tss; }   /* SOMA_1642 */
 void idt_kpti_rsp0(uint64_t t)
 {
     *(volatile uint64_t *)(uintptr_t)t = kernel_tss.rsp0;      /* la pila que hubiera: ahora va encima del trampolin */
@@ -356,6 +359,7 @@ void reloj_reposo_duerme(void)
         if (lapic) apic_reloj_un_disparo(rr_programado); else pit_un_disparo(rr_programado);
         rr_activo = lapic ? 2 : 1;
         rr_stat[0]++; rr_stat[3] += (uint32_t)(d - 1u);
+        cpu_idle_ms = (uint32_t)d;                   /* SOMA_1642_AHORRO_A_PRUEBA */
     }
     cpu_idle();                                      /* abre las interrupciones */
     if (rr_activo) {                                 /* desperto sin interrupcion (MWAIT puede): se cuenta igual */
@@ -434,6 +438,7 @@ void isr_exception_handler(struct trap_frame *tf)
     if (tf->vector == 64) { apic_timer_irq(); return; }  /* PARCHE 038: autotest del temporizador del LAPIC */
     if (tf->vector == 65) { netif_irq(); apic_eoi(); return; }   /* SOMA_575_RED_AVISA: llego algo a la tarjeta de red */
     if (tf->vector == 66) { acpi_sci_irq(); apic_eoi(); return; }   /* SOMA_576_SCI_AVISA: evento de ACPI (se atiende en su hilo) */
+    if (tf->vector == 71) { iwl_irq(); apic_eoi(); return; }     /* SOMA_1642_AHORRO_A_PRUEBA: la WiFi, si se le ha pedido */
     if (tf->vector == 69) { nvme_irq(); apic_eoi(); return; }    /* SOMA_1641_DISCO_AVISA */
     if (tf->vector == 70) { ahci_irq(); apic_eoi(); return; }
     if (tf->vector == 68) { xhci_irq(); apic_eoi(); return; }    /* SOMA_1640_USB_AVISA: ha llegado algo por USB */
@@ -586,6 +591,7 @@ void idt_init(void)
     idt_set_gate(67,  (uint64_t)isr_stub_67,  0x08, 0x8E);        /* SOMA_870_NAVEGADOR_NUCLEOS: pagina pedida por un hilo de calculo */
     idt_set_gate(68,  (uint64_t)isr_stub_68,  0x08, 0x8E);        /* SOMA_1640_USB_AVISA: el controlador USB */
     idt_set_gate(69,  (uint64_t)isr_stub_69,  0x08, 0x8E);        /* SOMA_1641_DISCO_AVISA: NVMe */
+    idt_set_gate(71,  (uint64_t)isr_stub_71,  0x08, 0x8E);        /* SOMA_1642_AHORRO_A_PRUEBA: WiFi */
     idt_set_gate(70,  (uint64_t)isr_stub_70,  0x08, 0x8E);        /* SOMA_1641_DISCO_AVISA: SATA */
     idt_set_gate(255, (uint64_t)isr_stub_255, 0x08, 0x8E);
 

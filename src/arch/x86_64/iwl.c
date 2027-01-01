@@ -3,7 +3,7 @@
  *   detectar la tarjeta (PCI 8086:24FD) -> preparar (NIC_READY) -> reinicio -> APM (relojes) -> RX (anillo de 256 RBD,
  *   64 buffers de 4 KiB) -> cargar la imagen INIT del firmware por el canal de servicio del FH (trozos de hasta 128 KiB,
  *   CPU1 y luego CPU2, con FH_UCODE_LOAD_STATUS) -> el firmware arranca y manda la notificacion ALIVE (0xCAFE).
- * Sin interrupciones: se sondean CSR_INT y el estado del anillo RX. La interrupcion INTx de la tarjeta queda desactivada.
+ * Sin interrupciones (SOMA_1642: salvo que se pida con ahorro wifi on): se sondean CSR_INT y el estado del anillo RX. La interrupcion INTx de la tarjeta queda desactivada.
  * El firmware llega como modulo de GRUB (iwlwifi-8265-36.ucode, lo instala el parche). Las secciones de paginacion de la
  * CPU2 y los comandos (busqueda de redes, conexion) son las fases B y C.
  * Referencia: Linux drivers/net/wireless/intel/iwlwifi/pcie/trans.c, rx.c, iwl-io.c (licencia dual GPL/BSD).
@@ -31,6 +31,10 @@
 #include "wifi_politica.h"   /* SOMA_388_WIFI_REBAJA */
 #include "mem.h"             /* SOMA_446_RED_RAPIDA: memcpy y memset de verdad en el camino de recepcion */
 #include "wifi_ht.h"         /* SOMA_447_WIFI_HT: 802.11n/ac */
+#include "irq_espera.h"      /* SOMA_1642_AHORRO_A_PRUEBA */
+#include "mmio_alto.h"
+#include "apic.h"
+static uint8_t av_bus, av_slot, av_fn; static volatile int av_arma;
 
 #define CSR_HW_IF_CONFIG   0x000
 #define CSR_INT_COALESCING 0x004
@@ -79,6 +83,7 @@
 #define INT_SW_ERR (1u << 25)
 #define INT_HW_ERR (1u << 29)
 #define INT_RFKILL (1u << 7)
+#define MASCARA_RT (INT_FH_TX | INT_FH_RX | INT_SW_RX | INT_ALIVE | INT_SW_ERR | INT_HW_ERR | INT_RFKILL)
 #define GP_CLOCK_READY (1u << 0)
 #define GP_INIT_DONE   (1u << 2)
 #define GP_ACCESS_REQ  (1u << 3)
@@ -99,8 +104,12 @@ static uint32_t rx_read, rx_write;
 static uint8_t *bounce; static uintptr_t kw;
 static volatile int busy;
 
+#ifdef IWL_PRUEBA_REG                                                     /* SOMA_1642: tests/test_iwl_avisa_1642.c, con una tarjeta simulada */
+static uint32_t r32(uint32_t r); static void w32(uint32_t r, uint32_t v);
+#else
 static inline uint32_t r32(uint32_t r) { return *(volatile uint32_t *)(mm + r); }
 static inline void w32(uint32_t r, uint32_t v) { *(volatile uint32_t *)(mm + r) = v; }
+#endif
 static inline void w8(uint32_t r, uint8_t v) { *(volatile uint8_t *)(mm + r) = v; }
 static inline void setb(uint32_t r, uint32_t m) { w32(r, r32(r) | m); }
 static inline void clrb(uint32_t r, uint32_t m) { w32(r, r32(r) & ~m); }
@@ -602,6 +611,7 @@ static void unlock(void) { __sync_lock_release(&io_lock); }
 /* como _iwl_trans_pcie_stop_device: colas y DMA parados, maestro del bus parado, reinicio */
 static void stop_device(void)
 {
+    av_arma = 0;                                                         /* SOMA_1642: al recargar el firmware, la interrupcion no toca la mascara */
     w32(CSR_INT_MASK, 0);
     prph_w(PRPH_SCD_TXFACT, 0);
     for (uint32_t ch = 0; ch < 8; ch++) dir_w(0x1D00u + 0x20u * ch, 0);
@@ -794,7 +804,7 @@ static int start_image(int img, uint64_t t0)
     prph_w(PRPH_RELEASE_CPU_RESET, 1u << 24);
     const struct iwl_fw_img *im = &fw.img[img];
     int r = load_cpu(im, 1);
-    w32(CSR_INT_MASK, INT_FH_TX | INT_FH_RX | INT_SW_RX | INT_ALIVE | INT_SW_ERR | INT_HW_ERR | INT_RFKILL);
+    w32(CSR_INT_MASK, MASCARA_RT);
     if (!r) r = load_cpu(im, 2);
     st.load_ms = (uint32_t)(timer_get_uptime_ms() - tl);
     if (r) { fail("carga", r == -2 ? "la tarjeta no confirmo un trozo (FH_TX)" : r == -3 ? "error del firmware o del hardware durante la carga" : "sin acceso a la tarjeta"); return -1; }
@@ -848,6 +858,7 @@ static int bringup(void)
             if (d == 0x24FD || d == 0x24F3 || d == 0x24F4 || d == 0x24F5 || d == 0x24F6) { b = (uint8_t)bus; s = (uint8_t)sl; found = 1; st.dev_id = d; }
         }
     if (!found) { fail("tarjeta", "no hay tarjeta Intel 8260/8265 (QEMU no la emula)"); return -1; }
+    av_bus = b; av_slot = s; av_fn = f;                                  /* SOMA_1642_AHORRO_A_PRUEBA */
     st.subsys = pci_config_read32(b, s, f, 0x2C) >> 16;
     uint32_t lo = pci_config_read32(b, s, f, 0x10);
     uint64_t bar = lo & ~0xFULL;
@@ -855,9 +866,9 @@ static int bringup(void)
     if (!bar || (lo & 1)) { fail("tarjeta", "BAR0 no valida"); return -1; }
     pci_config_write32(b, s, f, 0x04, (pci_config_read32(b, s, f, 0x04) | 0x6u | (1u << 10)));     /* memoria, bus master, sin INTx */
     uint32_t rt = pci_config_read32(b, s, f, 0x40); pci_config_write32(b, s, f, 0x40, rt & ~0x0000FF00u);   /* RETRY_TIMEOUT (0x41) = 0 */
-    for (uint64_t o = 0; o < 0x2000; o += 4096)                         /* sin cache (PCD | PWT), como el resto de MMIO */
-        if (vmm_map_page(bar + o, bar + o, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | (1ULL << 3) | (1ULL << 4)) != 0) { fail("tarjeta", "no se pudo proyectar el MMIO"); return -1; }
-    mm = (volatile uint8_t *)(uintptr_t)bar; st.bar = bar;
+    uint64_t va = mmio_pon(bar, 0x2000);                                /* sin cache (PCD | PWT), como el resto de MMIO; SOMA_1640: fuera de la zona de los programas */
+    if (!va) { fail("tarjeta", "no se pudo proyectar el MMIO"); return -1; }
+    mm = (volatile uint8_t *)(uintptr_t)va; st.bar = bar;
     st.hw_rev = r32(CSR_HW_REV);
     if (st.hw_rev == 0xFFFFFFFFu) { fail("tarjeta", "la tarjeta no responde (registros a FF)"); return -1; }
     if (!bounce) { uintptr_t p = pmm_alloc_contig(CHUNK / 4096); if (!p) { fail("memoria", "sin 128 KiB contiguos para la carga"); return -1; } bounce = (uint8_t *)p; }
@@ -1798,17 +1809,68 @@ static void mgr_disconnect(void)
 
 #include "iwl_obs.inc"                                                   /* SOMA_1063_OBS_WIFI: la fuente del Observatorio */
 
+/* SOMA_1642_AHORRO_A_PRUEBA (apagado de serie: 'ahorro wifi on'): que la tarjeta avise con una interrupcion (MSI, vector 71) cuando llega algo, en vez de mirarla cada 8 ms. Se
+ * atiende como en Linux (rx.c, iwl_pcie_irq_handler): la interrupcion solo cierra la mascara y despierta; el hilo borra la causa, recoge lo que haya y abre la mascara otra vez, y si
+ * entre medias llego algo mas la tarjeta vuelve a avisar. Tras recoger algo se mira otra vez a los 8 ms por si quedo una trama a medias (alli, la interrupcion periodica). De
+ * la tarjeta no se fia nadie hasta ocho avisos seguidos (irq_espera.h); a la tercera falta se vuelve a mirar cada 8 ms */
+#define AV_CAUSAS (INT_FH_RX | INT_SW_RX)
+static struct irq_espera av;
+void iwl_irq(void)
+{
+    if (av_arma && mm) w32(CSR_INT_MASK, 0);
+    irq_espera_avisa(&av);
+}
+uint32_t iwl_avisos(void) { return av.n; }
+int iwl_avisa_estado(void) { return st.dev_id ? irq_espera_estado(&av) : -1; }
+int iwl_avisa(int on)                                                   /* 1 puesto, 0 quitado, -1 no se puede */
+{
+    if (!st.dev_id || !st.up || !apic_system_active()) return -1;
+    lock();
+    av_arma = 0; w32(CSR_INT_MASK, 0);
+    if (on && !av.msi) { av.ok = av.no = 0; av.bien = av.mal = 0; av.msi = pci_msi_pon(av_bus, av_slot, av_fn, 71, 1) == 1; }
+    else if (!on && av.msi) { av.msi = 0; pci_msi_quita(av_bus, av_slot, av_fn); }
+    if (!on) w32(CSR_INT_MASK, MASCARA_RT);                              /* como la deja la carga */
+    unlock();
+    despertador_avisa(&av.d);
+    return on && !av.msi ? -1 : on != 0;
+}
+/* con el cerrojo: borra la causa, recoge y abre la mascara. 1 = habia algo */
+static int av_recoge(void)
+{
+    uint32_t r0 = rx_read;
+    if (av.msi) { av_arma = 0; w32(CSR_INT, AV_CAUSAS); w32(CSR_FH_INT_STATUS, 0x40030000u); }
+    rx_handle();
+    if (av.msi) { av_arma = 1; w32(CSR_INT_MASK, AV_CAUSAS | INT_SW_ERR | INT_HW_ERR); }
+    return rx_read != r0;
+}
+static int av_en_calma(void)                                             /* nada pendiente que dependa del reloj */
+{
+    if (cn.inflight || cn.tim_wake || cn.fw_keys_pending || cn.fw_gtk_pending || ba_pending()) return 0;
+    for (int t = 0; t < 8; t++) if (rob[t].on && rob[t].stored) return 0;
+    return 1;
+}
 static void mgr_thread(void *a)
 {
     (void)a;
     thread_sleep(1500);
     while (busy) thread_sleep(100);                                      /* el arranque inicial (hilo wifi) primero */
     next_auto = timer_get_uptime_ms() + 2000;
+    uint32_t av_visto = 0; int av_calma = 0;
     for (;;) {
-        thread_sleep(cn.state == W_UP ? 8 : (!st.dev_id && !busy) ? 2000 : obs_sc ? 20 : 100);   /* SOMA_569_REPOSO_VACIO: sin tarjeta no hay nada que vigilar */
+        uint32_t duerme = cn.state == W_UP ? 8 : (!st.dev_id && !busy) ? 2000 : obs_sc ? 20 : 100;   /* SOMA_569_REPOSO_VACIO: sin tarjeta no hay nada que vigilar */
+        int avisado = 0, largo = 0;
+        if (!av.msi || av.no || cn.state != W_UP) { thread_sleep(duerme); av_calma = 0; }
+        else { largo = av.ok && av_calma; avisado = irq_espera_duerme(&av, largo ? 100 : duerme) || av.n != av_visto; }      /* SOMA_1642_AHORRO_A_PRUEBA */
+        av_visto = av.n;
         if (st.up && !__sync_lock_test_and_set(&io_lock, 1)) {
-            rx_handle();
+            int algo = av_recoge();
             if (cn.state == W_UP) { rob_tick_all(); cola_bombea(); }    /* SOMA_447; SOMA_1110 */
+            av_calma = !algo && av_en_calma();
+            if (av.msi && !av.no && algo && cn.state == W_UP) {                    /* SOMA_1642_AHORRO_A_PRUEBA */
+                if (!avisado && (largo || !av.ok)) { unlock(); thread_sleep(3); lock(); avisado = av.n != av_visto; }   /* la tarjeta junta avisos hasta 2 ms: puede venir detras de la trama */
+                if (avisado || largo || !av.ok) irq_espera_cuenta(&av, avisado, 8, "WiFi");
+                void (*red)(void) = netif_aviso_irq; if (av.ok && red && rxq_tail != rxq_head) red();
+            }
             if (r32(CSR_INT) & (INT_SW_ERR | INT_HW_ERR)) {
                 st.up = 0; st.ok = 0; st.stage = "en marcha"; st.why = "el firmware se detuvo con un error"; read_err_table();
                 obs_firmware_parado();                                   /* SOMA_1063_OBS_WIFI */

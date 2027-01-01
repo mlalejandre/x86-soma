@@ -40,6 +40,11 @@ int vmm_map_page(uint64_t v, uint64_t p, uint64_t f) { (void)v; (void)p; (void)f
 int vfs_read(const char *p, char *b, uint32_t m) { (void)p; (void)b; (void)m; return -1; }
 int vfs_write(const char *n, const char *d, uint32_t l) { (void)n; (void)d; (void)l; return 0; }
 
+/* SOMA_1642_AHORRO_A_PRUEBA (su prueba, test_iwl_avisa_1642) */
+void despertador_espera(struct despertador *d, uint32_t ms) { (void)d; g_ms += ms; } void despertador_avisa(struct despertador *d) { (void)d; }
+int apic_system_active(void) { return 0; } int pci_msi_pon(uint8_t b, uint8_t s, uint8_t f, uint8_t v, int m) { (void)b; (void)s; (void)f; (void)v; (void)m; return 0; }
+void pci_msi_quita(uint8_t b, uint8_t s, uint8_t f) { (void)b; (void)s; (void)f; } void (*volatile netif_aviso_irq)(void);
+
 static int fails, checks;
 #define CK(c, ...) do { checks++; if (!(c)) { fails++; printf("FALLO: " __VA_ARGS__); printf("\n"); } } while (0)
 static const uint8_t ME[6] = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 }, AP[6] = { 0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0x01 }, SRC[6] = { 0x02, 0x99, 0, 0, 0, 7 };

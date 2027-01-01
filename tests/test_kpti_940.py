@@ -63,8 +63,13 @@ comprueba(ist_asm == ist_idt and ist_idt == [2, 8, 14, 18], f"vectores IST del e
 comprueba("movq 72(%rsp), %rbx\n    subq $72, %rbx" in boot and "movq 64(%rsp), %rax\n    movq %rax, 64(%rbx)" in boot,
           "isr_common_stub: copia 9 palabras desde T - 72 (rbx rax vector codigo rip cs rflags rsp ss)")
 comprueba("movq %rax, 64(%rsp)" in boot and "6:  movq 64(%rsp), %rax" in boot, "IST: ranura del CR3 justo encima del marco")
+# SOMA_1642_AHORRO_A_PRUEBA (PCID): apagado, la etiqueta no se pone; encendido, todo cambio de tablas vacia la de usuario, y quien entra al nucleo siempre se la quita
+comprueba("kpti_pcid_tss;" in kpti and re.search(r"cmpq kpti_pcid_tss\(%rip\), %rcx[^\n]*\n    jne 5f\n    orq \$1, %rax", boot) is not None and "cmpq $0, kpti_pcid_tss(%rip)\\n\"" in usr, "PCID: solo con kpti_pcid_tss, y solo el nucleo 0")
+comprueba(len(re.findall(r"btrq \$12, %rax\n    jnc \d+f[^\n]*\n    KPTI_SIN_VACIAR %rax\n    movq %rax, %cr3", boot)) == len(re.findall(r"btrq \$12, %rax", boot)) >= 3, "PCID: cada entrada al nucleo quita la etiqueta 1")
+comprueba(all("kpti_vacia = 1;" in x.split("}")[0] for x in re.findall(r"static inline void invlpg(?:_local)?\(uint64_t va\)\s*\{[^}]*\}", vmm) if "VMM_HOST" not in x and "invlpg (%0)" in x)
+          and len(re.findall(r"kpti_vacia = 1;\s*__asm__ volatile \(\"mov %0, %%cr3\"", vmm)) == len(re.findall(r"mov %0, %%cr3", vmm)), "PCID: todo cambio de tablas obliga a vaciar la vista de usuario")
 comprueba("movq 56(%rsp), %rbx\n    subq $56, %rbx" in boot, "KPTI_IPI: copia 7 palabras desde T - 56")
-comprueba("subq $64, %rbx" in boot and "movq 4(%rcx), %rbx" in boot and "orq $0x1000, %rax\n    movq %rax, %cr3" in boot,
+comprueba("subq $64, %rbx" in boot and "movq 4(%rcx), %rbx" in boot and re.search(r"orq \$0x1000, %rax\n(?:(?!\n(?:iretq|popq)).)*?\n5:  movq %rax, %cr3", boot, re.S) is not None,
           "kpti_iret: marco al trampolin (TSS.rsp0) y PML4 de usuario")
 i_ir = boot.find("kpti_iret:")
 comprueba(boot.find("cli", i_ir) < boot.find("movq %rax, %cr3", i_ir), "kpti_iret: sin interrupciones antes de cambiar de PML4")

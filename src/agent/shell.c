@@ -1258,6 +1258,7 @@ static const struct command_entry cmd_table[] = {
     { "bateria",      cmd_bateria,      CMD_F_SAFE,   "Bateria (carga, autonomia, salud), cargador y tapa por ACPI" },
     { "escritorio",   cmd_escritorio,   CMD_F_SAFE,   "Escritorio: escritorio reiniciar devuelve iconos y gadget a su sitio | escritorio prueba [n] abre y cierra n veces cada aplicacion y mira la memoria" },
     { "orbe",         cmd_orbe,         CMD_F_SAFE,   "Orbe del escritorio: coste de cada parte del fotograma y fps | orbe prueba (identico con 1 y con todos los nucleos) | orbe <archivo.md> (lo pone en el orbe, con formato)" },
+    { "ahorro",       cmd_ahorro,       CMD_F_NORMAL, "Mejoras de consumo a prueba, apagadas de serie: ahorro | ahorro mide [segundos] | ahorro <cosa> on|off | ahorro reparto N" },   /* SOMA_1642_AHORRO_A_PRUEBA */
     { "energia",      cmd_energia,      CMD_F_SAFE,   "Procesador: perfil (rendimiento/equilibrado/ahorro), temperatura, frecuencia real y consumo" },
     { "brillo",       cmd_brillo,       CMD_F_SAFE,   "Brillo de la pantalla y teclas Fn del ThinkPad: brillo | brillo 0-100 | brillo + | brillo -" },
     { "trackpad",     cmd_trackpad,     CMD_F_SAFE,   "Trackpad del portatil: gestos (dos dedos), toque, desplazamiento natural, velocidad" },

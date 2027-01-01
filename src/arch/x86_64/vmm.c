@@ -52,13 +52,17 @@ static inline uint64_t read_cr3(void) { return vmm_host_cr3(); }
 static inline uint64_t read_cr0(void) { return 0; }
 static inline void write_cr0(uint64_t val) { (void)val; }
 #else
+/* SOMA_1642_AHORRO_A_PRUEBA (PCID): lo que la TLB guarda de la vista de usuario con la etiqueta 1 solo vale mientras no cambie nada. Cualquier cambio de tablas o de proceso lo
+ * marca, y la siguiente vuelta a ring 3 la vacia (boot.s, usermode.c). De mas, no pasa nada: es lo que se hacia siempre */
+extern volatile uint32_t kpti_vacia;
 static inline void invlpg(uint64_t va)
 {
+    kpti_vacia = 1;
     __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory");
     vmm_tlb_cambio();                     /* SOMA_862_NUCLEOS: los secundarios tambien tienen que olvidarla */
 }
 /* SOMA_878_TLB_PROCESO: solo este nucleo (paginas de un proceso: los secundarios los avisa smp_tlb_proceso, sin vaciarlo todo) */
-static inline void invlpg_local(uint64_t va) { __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory"); }
+static inline void invlpg_local(uint64_t va) { kpti_vacia = 1; __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory"); }
 
 static inline uint64_t read_cr3(void)
 {
@@ -319,6 +323,7 @@ int vmm_as_sucias(uint64_t as, uint64_t va, uint32_t n, uint8_t *bits)
     if (!hay) return 0;
     if (as == cur_cr3_cache) {
 #ifndef VMM_HOST_TEST
+        kpti_vacia = 1;
         __asm__ volatile ("mov %0, %%cr3" : : "r"(as) : "memory");      /* las paginas del proceso no son globales */
 #else
         vmm_host_loaded(as);
@@ -354,6 +359,7 @@ void vmm_load_as(uint64_t as)
     if (!cur_cr3_cache) cur_cr3_cache = read_cr3() & PAGE_MASK;
     if (as == cur_cr3_cache) return;
 #ifndef VMM_HOST_TEST
+    kpti_vacia = 1;
     __asm__ volatile ("mov %0, %%cr3" : : "r"(as) : "memory");
 #else
     vmm_host_loaded(as);

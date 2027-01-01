@@ -129,6 +129,7 @@ OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, 
 OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
 OBJS_ARCH += $(BUILD)/fb_simd.o     # SOMA_1635_DIBUJO_SIMD: las mezclas del escritorio con SSE2 o AVX2
+OBJS_ARCH += $(BUILD)/ahorro.o      # SOMA_1642_AHORRO_A_PRUEBA: lo que solo se puede juzgar en el T480s, apagado, y la orden que lo mide
 OBJS_ARCH += $(BUILD)/cifra_simd.o  # SOMA_1639_CIFRADO_AGIL: ChaCha20 de la VPN con SSE2 o AVX2
 OBJS_ARCH += $(BUILD)/mem_grande.o  # SOMA_1637_BLOQUES_GRANDES: los bloques de 1 MiB o mas del monton, aparte y con paginas de 2 MiB
 OBJS_ARCH += $(BUILD)/panico_qr.o $(BUILD)/qr.o   # SOMA_1634_QR_PANICO: el codigo QR de la pantalla de panico
@@ -1315,6 +1316,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_capas_1636"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_capas_1636.c src/arch/x86_64/fb_simd.c -o build/tests/test_capas_1636 && ./build/tests/test_capas_1636; else echo "test_capas_1636: SE OMITE (fb.c de verdad: solo en x86_64)"; fi   # SOMA_1636_CAPAS_JUSTAS
 	@if [ "$(HOST_MACHINE)" = x86_64 ] && [ "$(SOMA_HOST_OS)" = Linux ]; then echo "[prueba] test_bloques_grandes_1637"; $(HOST_CC) $(TEST_CFLAGS) tests/test_bloques_grandes_1637.c src/arch/x86_64/mem_grande.c -o build/tests/test_bloques_grandes_1637 && ./build/tests/test_bloques_grandes_1637; else echo "test_bloques_grandes_1637: SE OMITE (memfd y direcciones altas: solo en Linux x86_64)"; fi   # SOMA_1637_BLOQUES_GRANDES
 	@echo "[prueba] test_fotos_simd_1638"; F="-std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 tests/test_fotos_simd_1638.c src/apps/web_img.c src/apps/bmp_dec.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c"; $(HOST_CC) $$F -lm -o build/tests/test_fotos_simd_1638 && $(HOST_CC) $$F -DWJ_SIN_SIMD -DWZ_SIN_RAPIDO -lm -o build/tests/test_fotos_lento_1638 && python3 tests/test_fotos_simd_1638.py build/tests/test_fotos_simd_1638 build/tests/test_fotos_lento_1638   # SOMA_1638_FOTOS_SIMD
+	@echo "[prueba] test_ahorro_pci_1642"; $(HOST_CC) $(TEST_CFLAGS) -DPCI_PRUEBA tests/test_ahorro_pci_1642.c src/arch/x86_64/pci.c -o build/tests/test_ahorro_pci_1642 && ./build/tests/test_ahorro_pci_1642   # SOMA_1642_AHORRO_A_PRUEBA
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_cifra_simd_1639"; $(HOST_CC) $(TEST_CFLAGS) tests/test_cifra_simd_1639.c src/core/wgcrypto.c src/core/ext4.c src/arch/x86_64/cifra_simd.c -o build/tests/test_cifra_simd_1639 && ./build/tests/test_cifra_simd_1639; else echo "test_cifra_simd_1639: SE OMITE (solo en x86_64)"; fi   # SOMA_1639_CIFRADO_AGIL
 	@echo "[prueba] test_irq_espera_1640"; $(HOST_CC) $(TEST_CFLAGS) tests/test_irq_espera_1640.c -o build/tests/test_irq_espera_1640 && ./build/tests/test_irq_espera_1640   # SOMA_1640_USB_AVISA
 	@echo "[prueba] test_pixeles_1300"; $(HOST_CC) $(TEST_CFLAGS) tests/test_pixeles_1300.c -o build/tests/test_pixeles_1300 && ./build/tests/test_pixeles_1300   # SOMA_1300_PIXELES
@@ -1688,6 +1690,7 @@ test:
 	./build/tests/test_aire_1110
 	./build/tests/test_wifi_ht_447
 	@if [ "$$(uname -m)" = x86_64 ]; then $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=undefined $(TEST_INC) tests/test_iwl_rx_447.c src/drivers/wifi_ht.c src/drivers/wifi_cola.c src/core/ccmp.c src/core/crypto.c src/core/wpa.c src/core/iwl_fw.c src/net/dhcp_proto.c -o build/tests/test_iwl_rx_447 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_iwl_rx_447; else echo "== test_iwl_rx_447: solo en x86_64 (incluye el driver con su ensamblador): SE OMITE"; fi   # SOMA_447_WIFI_HT
+	@if [ "$$(uname -m)" = x86_64 ]; then $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=undefined $(TEST_INC) tests/test_iwl_avisa_1642.c src/drivers/wifi_ht.c src/drivers/wifi_cola.c src/core/ccmp.c src/core/crypto.c src/core/wpa.c src/core/iwl_fw.c src/net/dhcp_proto.c -o build/tests/test_iwl_avisa_1642 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_iwl_avisa_1642; else echo "== test_iwl_avisa_1642: solo en x86_64 (incluye el driver con su ensamblador): SE OMITE"; fi   # SOMA_1642_AHORRO_A_PRUEBA
 	./build/tests/test_arp_191
 	./build/tests/test_rng_192
 	./build/tests/test_agent_net_193

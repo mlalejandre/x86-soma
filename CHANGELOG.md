@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1642_AHORRO_A_PRUEBA -->
+### Ahorro a prueba, para medir en el T480s (1642)
+
+- Nuevo `ahorro`: seis mejoras de consumo y velocidad que solo se pueden juzgar en el portátil (PCID, C8, C10, ASPM L1, NVMe dormido y WiFi por interrupciones). Apagadas de serie: nada cambia hasta encenderlas.
+- `ahorro mide` las compara en unos 4 minutos y deja el resultado en `ENERGIA.TXT` del pendrive.
+- Ver [docs/PARCHE_1642_AHORRO_A_PRUEBA.md](docs/PARCHE_1642_AHORRO_A_PRUEBA.md).
+
 <!-- SOMA_1641_DISCO_AVISA -->
 ### Los discos avisan (1641)
 

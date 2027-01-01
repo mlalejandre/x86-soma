@@ -50,9 +50,15 @@ static inline void mwait_now(volatile void *addr, uint32_t hint)
     __asm__ volatile ("sti\n mwait" : : "a"(hint), "c"(0) : "memory");
 }
 /* Nucleo 0 (hilo inactivo): interrupciones abiertas al salir */
+/* SOMA_1642_AHORRO_A_PRUEBA: C8 y C10 (apagados de serie: 'ahorro sueno 8|10'). Tardan en salir 0,2 y 0,9 ms: solo si se va a dormir bastante mas que eso, que lo sabe el reloj
+ * sin tic (cpu_idle_ms). Los nucleos de calculo no saben cuanto van a dormir: van al mas hondo permitido */
+volatile uint32_t cpu_idle_ms; static volatile uint32_t g_hint8, g_hint10; static volatile int g_hondo = 6;
+int cpupower_hondo(void) { return g_hondo; }
 void cpu_idle(void)
 {
-    if (g_mwait_ok) mwait_now(g_mon_dummy, g_hint_bsp);
+    uint32_t ms = cpu_idle_ms; cpu_idle_ms = 0;
+    if (g_mwait_ok && g_hondo > 6 && g_hint_bsp && ms >= 3) mwait_now(g_mon_dummy, g_hondo >= 10 && g_hint10 && ms >= 15 ? g_hint10 : g_hint8 ? g_hint8 : g_hint_bsp);
+    else if (g_mwait_ok) mwait_now(g_mon_dummy, g_hint_bsp);
     else __asm__ volatile ("sti\n hlt" ::: "memory");
 }
 /* Nucleos de calculo: vigila su numero de secuencia (una escritura del nucleo 0 ya los despierta, ademas de la IPI) y
@@ -94,7 +100,7 @@ static void apply_profile(void)
 {
     /* reposo: rendimiento = C1 (despertar inmediato), equilibrado/ahorro = el estado profundo elegido */
     g_hint_bsp = (g.profile == CP_RENDIMIENTO || !g.arat) ? 0x00 : g.deep_hint;
-    g_hint_ap = g.profile == CP_RENDIMIENTO ? 0x00 : g.deep_hint;
+    g_hint_ap = g.profile == CP_RENDIMIENTO ? 0x00 : g_hondo >= 10 && g_hint10 ? g_hint10 : g_hondo >= 8 && g_hint8 ? g_hint8 : g.deep_hint;   /* SOMA_1642 */
     __atomic_add_fetch(&g_perfil_gen, 1, __ATOMIC_RELEASE);   /* SOMA_862_NUCLEOS */
     if (g.hwp_on) smp_parallel_n(hwp_apply_one, 0, 64);
 }
@@ -155,6 +161,8 @@ void cpupower_init(void)
             int want = 3;                                            /* C6: salida ~85 us, buena con el tic de 1 ms */
             for (int n = want; n >= 1; n--) if ((edx >> (4 * n)) & 15) { g.deep_hint = (uint32_t)((n - 1) << 4); g.deep_c = cname[n]; break; }
             g_mwait_ok = 1; g.mwait = 1;
+            if ((edx >> 20) & 15) g_hint8 = 0x40;                    /* SOMA_1642: C8 y C10, si los hay */
+            if ((edx >> 28) & 15) g_hint10 = 0x60;
         }
     }
     /* temperatura */
@@ -191,6 +199,14 @@ void cpupower_init(void)
     g.ready = 1;
 }
 const struct cpupower_info *cpupower_info(void) { return &g; }
+/* SOMA_1642_AHORRO_A_PRUEBA: hasta que C se duerme (6, 8 o 10). Devuelve hasta cual se llega de verdad; -1 si aqui no hay mas que C6 */
+int cpupower_pon_hondo(int c)
+{
+    if (c > 6 && (!g_mwait_ok || !g.arat || !g_hint8)) return -1;
+    if (c >= 10 && !g_hint10) c = 8;
+    g_hondo = c >= 10 ? 10 : c >= 8 ? 8 : 6; apply_profile();
+    return g_hondo;
+}
 
 /* ------------------------------------------------------------------ lecturas */
 struct core_sample { uint64_t aperf, mperf, tsc; int temp; int ok; };
@@ -260,6 +276,8 @@ int cpupower_measure(struct cpupower_sample *o, uint32_t ms)
     return 0;
 }
 
+uint64_t cpupower_contador(void) { return g.ready && g.rapl ? energy_raw(MSR_PKG_ENERGY) : 0; }     /* SOMA_1642_AHORRO_A_PRUEBA */
+uint64_t cpupower_microjulios(uint64_t c0, uint64_t c1) { return (((c1 - c0) & 0xFFFFFFFFULL) * 1000000ULL) >> g.energy_shift; }
 /* Lectura rapida para el Monitor (cada segundo, sin esperar): diferencias desde la llamada anterior, solo el nucleo 0 y el
  * paquete (no despierta a los demas). */
 int cpupower_live(int *temp_c, uint32_t *mhz, uint32_t *pkg_mw)

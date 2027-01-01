@@ -171,7 +171,10 @@ __asm__(
 "    jz 1f\n"
 "    movq %cr3, %r10\n"
 "    btrq $12, %r10\n"
-"    movq %r10, %cr3\n"
+"    btrq $0, %r10\n"         /* SOMA_1642_AHORRO_A_PRUEBA (PCID): ver KPTI_SIN_VACIAR en boot.s */
+"    jnc 3f\n"
+"    btsq $63, %r10\n"
+"3:  movq %r10, %cr3\n"
 "1:  movq usermode_cur(%rip), %r10\n"
 "    movq %rsp, 0(%r10)\n"
 "    movq 8(%r10), %rsp\n"
@@ -195,7 +198,15 @@ __asm__(
 "    jz 2f\n"
 "    movq %cr3, %rdi\n"       /* rdi tampoco vuelve con valor util (lo pisa la llamada en C) */
 "    orq $0x1000, %rdi\n"
-"    movq %rdi, %cr3\n"       /* SOMA_940_KPTI: desde aqui la pila del nucleo ya no esta mapeada */
+"    cmpq $0, kpti_pcid_tss(%rip)\n"   /* SOMA_1642 (PCID): las llamadas al sistema solo entran por el nucleo 0 */
+"    je 5f\n"
+"    orq $1, %rdi\n"
+"    cmpl $0, kpti_vacia(%rip)\n"
+"    jne 4f\n"
+"    btsq $63, %rdi\n"
+"    jmp 5f\n"
+"4:  movl $0, kpti_vacia(%rip)\n"
+"5:  movq %rdi, %cr3\n"       /* SOMA_940_KPTI: desde aqui la pila del nucleo ya no esta mapeada */
 "    xorl %edi, %edi\n"
 "2:  movq %r10, %rsp\n"
 "    sysretq\n"

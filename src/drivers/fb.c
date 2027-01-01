@@ -2469,7 +2469,9 @@ void fb_draw_pixel(uint32_t x, uint32_t y, uint32_t color)
 
 /* SOMA_164D_T480S: rellenos, cajas redondeadas y sombras grandes por franjas de filas entre los nucleos (cada fila es
  * independiente; mismo resultado). Solo para areas grandes: en las pequenas no compensa despertar a los demas. */
-#define FB_PAR_MIN_PX 65536
+static int64_t fb_par_min = 65536;                                       /* SOMA_1642_AHORRO_A_PRUEBA: desde cuantos puntos se reparte un dibujo entre los nucleos (ahorro reparto N) */
+int64_t fb_reparto(int64_t n) { if (n > 0) fb_par_min = n; return fb_par_min; }
+#define FB_PAR_MIN_PX fb_par_min
 struct fb_rows_par { fb_rows_fn fn; void *ctx; int32_t y0, y1; };
 static void fb_rows_par_part(int idx, int n, void *arg)
 {
