@@ -136,3 +136,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | E y F. La espera al refresco, durmiendo | [1618](PARCHE_1618_SIN_GIRAR.md) | Hecho y probado con el panel simulado. Cuenta cuando se enciendan el 1614 o el 1617 |
 | E y F. Una orden que lo prueba todo en el portátil | [1619](PARCHE_1619_BANCO_INTEL.md) | Hecho y probado en QEMU. Es lo siguiente que hay que pasar en el T480s |
 | G. Primer contacto con el motor de copias y el 3D | [1620](PARCHE_1620_INTEL_MOTOR.md) | Hecho y probado con una gráfica que interpreta las órdenes. Lo que sigue depende de lo que conteste el T480s |
+| E. Cambio de búfer: copiar solo lo que cambia con tres memorias | [1621](PARCHE_1621_TRES_MEMORIAS.md) | Hecho y probado en QEMU. Falta medir el consumo en el T480s |

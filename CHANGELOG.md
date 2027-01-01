@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1621_TRES_MEMORIAS -->
+### Con la gráfica, arrastrar no cuesta más (1621)
+
+- Con el cambio de búfer de la Intel, SOMA copiaba casi la pantalla entera en cada fotograma al arrastrar: 7,9 W en vez de 5,7 en el T480s. Ya copia solo lo que cambia.
+- `pantalla cambio off` podía dejar el escritorio parado. Arreglado.
+- Ver [docs/PARCHE_1621_TRES_MEMORIAS.md](docs/PARCHE_1621_TRES_MEMORIAS.md).
+
 <!-- SOMA_1620_INTEL_MOTOR -->
 ### Primer contacto con los motores de la gráfica (1620)
 

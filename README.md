@@ -944,6 +944,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Jugar gasta menos**: con el cambio de imagen en la gráfica, la partida duerme hasta el refresco ([1618](docs/PARCHE_1618_SIN_GIRAR.md)). <!-- SOMA_1618_SIN_GIRAR -->
 - **Probar la gráfica con una orden**: `escritorio banco intel` ([1619](docs/PARCHE_1619_BANCO_INTEL.md)). <!-- SOMA_1619_BANCO_INTEL -->
 - **Primer contacto con los motores de la gráfica Intel**: `pantalla motor` ([1620](docs/PARCHE_1620_INTEL_MOTOR.md)). <!-- SOMA_1620_INTEL_MOTOR -->
+- **Cambio de búfer sin copias de más** ([1621](docs/PARCHE_1621_TRES_MEMORIAS.md)). <!-- SOMA_1621_TRES_MEMORIAS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

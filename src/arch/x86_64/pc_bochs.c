@@ -97,9 +97,16 @@ static int plp_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, in
 static void plp_quita(void) { fb_present_full(); }
 static const struct pantalla_plano plp = { "plano de mentira, para las pruebas", plp_imagen, plp_quita };
 
+/* SOMA_1621_TRES_MEMORIAS: un puntero de mentira (no se ve), para probar en QEMU lo que hace el volcado cuando el puntero lo lleva la grafica y
+ * hay cambio de bufer, que es lo del portatil (-fw_cfg name=opt/soma/puntero_prueba,string=1) */
+static int pup_forma(const uint32_t *argb, int32_t w, int32_t h, int32_t px, int32_t py) { (void)argb; (void)px; (void)py; return w > 0 && h > 0 ? 0 : -1; }
+static int pup_mueve(int32_t x, int32_t y, int visible) { (void)x; (void)y; (void)visible; return 0; }
+static const struct pantalla_puntero pup = { "puntero de mentira, para las pruebas", pup_forma, pup_mueve };
+
 int pc_bochs_activa(void)
 {
     char fx[4];
+    if (!bootfb_use_firmware() && fwcfg_read_file("opt/soma/puntero_prueba", fx, sizeof fx)) { fb_puntero_pon(&pup); fb_puntero_apagado(); }
     if (!bootfb_use_firmware() && fwcfg_read_file("opt/soma/plano_prueba", fx, sizeof fx)) fb_plano_pon(&plp, 0);
     if (bootfb_use_firmware() || bootinfo_disabled("cambio")) return 1;
     if (fwcfg_read_file("opt/soma/sin_cambio", fx, sizeof fx)) return 1;   /* lo mismo que soma.cambio=off, para las pruebas en QEMU (como opt/soma/x2apic) */

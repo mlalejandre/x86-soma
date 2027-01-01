@@ -1249,7 +1249,15 @@ static void fb_present_real(void);
 /* SOMA_816_RATON_PRIMERO: la llave de la pantalla. El volcado la toma (esperando, es corto); el puntero de rescate solo la prueba
  * (fb_cursor_rescate): si el volcado esta en marcha, no hace falta, ya pinta el puntero el */
 static volatile int fb_vram_llave;
-static void vram_toma(void) { while (__atomic_exchange_n(&fb_vram_llave, 1, __ATOMIC_ACQUIRE)) __asm__ volatile ("" ::: "memory"); }
+static void vram_toma(void)
+{
+    for (uint32_t n = 1; __atomic_exchange_n(&fb_vram_llave, 1, __ATOMIC_ACQUIRE); n++) {
+        __asm__ volatile ("" ::: "memory");
+#ifndef SOMA_WEBSVC
+        if (!(n & 255u)) thread_yield();                              /* SOMA_1621_TRES_MEMORIAS: la puede tener otro hilo de este nucleo que ha cedido esperando al panel: sin ceder, los dos parados para siempre */
+#endif
+    }
+}
 static void vram_suelta(void) { __atomic_store_n(&fb_vram_llave, 0, __ATOMIC_RELEASE); }
 uint32_t fb_rescates;
 /* SOMA_885_SIN_DESGARRO */
@@ -1426,7 +1434,7 @@ static int cb_quiere = 1, cb_modo, cb_motivo;                         /* cb_modo
 static volatile uint32_t *cb_mem[CB_MEMS]; static int cb_fin; static uint64_t cb_hasta;   /* SOMA_1614: cb_fin = volver a la primera y dejarlo; cb_hasta = la prueba acaba sola (ms) */
 static struct cb_estado cb_e;
 static int cb_ipunt[CB_MEMS] = { -1, -1, -1 };                                  /* donde esta el puntero en lo pintado encima de cada memoria */
-static uint32_t cb_cambios, cb_directos, cb_esperas;
+static uint32_t cb_cambios, cb_directos, cb_esperas, cb_iguales;
 void fb_cambio_pon(const struct pantalla_cambio *c) { cb_ctl = c; cb_modo = 0; }
 void fb_cambio_apagado(void) { cb_quiere = 0; }                       /* SOMA_1614: ofrecido, pero hasta que se pida (pantalla cambio prueba | on) no se usa */
 static int fb_liso_sobra(void) { return cb_modo > 0 && cb_quiere; }   /* SOMA_1610 */
@@ -1485,7 +1493,15 @@ static void sal_mas(int32_t x, int32_t y, int32_t w, int32_t h)
     if (w <= 0 || h <= 0 || sal_n >= (int)(sizeof sal_z / sizeof sal_z[0])) return;
     sal_z[sal_n].x0 = x; sal_z[sal_n].y0 = y; sal_z[sal_n].x1 = x + w; sal_z[sal_n].y1 = y + h; sal_n++;
 }
-static void cb_dano(void *ctx, int32_t x, int32_t y, int32_t w, int32_t h) { (void)ctx; vg_calla++; fb_damage(x, y, w, h); vg_calla--; }
+/* SOMA_1621_TRES_MEMORIAS: lo que le falta a esa memoria se VUELCA, pero no se ha dibujado: no va a drawn_rects. Antes iba, y el cuadro
+ * siguiente lo recomponia, lo apuntaba como suyo y se lo sumaba a las otras memorias: en unos pocos cuadros se copiaba la pantalla entera
+ * (en el T480s, arrastrando, cinco veces mas puntos y 2,2 W de mas) */
+static void cb_dano(void *ctx, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    (void)ctx;
+    const int32_t x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y, x1 = x + w > (int32_t)fb_cur_w ? (int32_t)fb_cur_w : x + w, y1 = y + h > (int32_t)fb_cur_h ? (int32_t)fb_cur_h : y + h;
+    if (x0 < x1 && y0 < y1) rect_add(dirty_rects, &dirty_count, x0, y0, x1, y1);
+}
 /* este cuadro puede ir a la memoria de atras */
 static int cb_puede(void)
 {
@@ -1615,7 +1631,7 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
             else if (cb_modo < 0) { ct_s(o, cap, &p, "no se pudo con esta resolucion (motivo "); ct_n(o, cap, &p, cb_motivo); ct_s(o, cap, &p, ")"); }
             else ct_s(o, cap, &p, "aun sin usar");
             ct_s(o, cap, &p, "; "); ct_n(o, cap, &p, cb_cambios); ct_s(o, cap, &p, " cuadros cambiados, "); ct_n(o, cap, &p, cb_directos); ct_s(o, cap, &p, " directos a la que se ve, ");
-            ct_n(o, cap, &p, cb_esperas); ct_s(o, cap, &p, " esperas");
+            ct_n(o, cap, &p, cb_esperas); ct_s(o, cap, &p, " esperas, "); ct_n(o, cap, &p, cb_iguales); ct_s(o, cap, &p, " sin nada que copiar");
         }
         ct_s(o, cap, &p, "\n");
     }
@@ -1678,11 +1694,18 @@ static void fb_present_real(void)
         }
 #ifndef SOMA_WEBSVC
         int cb_atras = -1;                                            /* SOMA_1602_CAMBIO_BUFER: este cuadro, a la memoria de atras */
+        /* SOMA_1621_TRES_MEMORIAS: solo se ha movido el puntero y lo lleva la grafica: lo que se ve ya es el dibujo. Ponerse al dia con otra
+         * memoria y cambiar costaria una ventana entera para ensenar lo mismo */
+        if (pun && !dirty_count && cb_modo > 0 && !cb_fin && cb_e.al_dia[cb_e.frente] && !cb_e.lleno[cb_e.frente] && !cb_e.nsobre[cb_e.frente] && !fb_halo_activos() && cb_puede()) {
+            cursor_drawn_x = cursor_pos_x; cursor_drawn_y = cursor_pos_y; cursor_drawn_visible = 0; cur_bajo_ok = 0;
+            cb_iguales++;
+            return;
+        }
         if (cb_puede()) {
             if (cb_ctl->listo) for (int i = 0; i < 4000 && !cb_ctl->listo(); i++) { cb_esperas++; thread_yield(); }   /* la de atras aun se esta viendo */
-            struct cb_rect suyos[FB_MAX_DIRTY_RECTS];
-            for (int i = 0; i < dirty_count; i++) { suyos[i].x0 = dirty_rects[i].x0; suyos[i].y0 = dirty_rects[i].y0; suyos[i].x1 = dirty_rects[i].x1; suyos[i].y1 = dirty_rects[i].y1; }
             cb_atras = cb_elige();                                   /* SOMA_1614 */
+            struct cb_rect suyos[FB_MAX_DIRTY_RECTS];                /* SOMA_1621: despues de cb_elige, que puede ceder: lo que otro hilo pinte entretanto tambien cuenta */
+            for (int i = 0; i < dirty_count; i++) { suyos[i].x0 = dirty_rects[i].x0; suyos[i].y0 = dirty_rects[i].y0; suyos[i].x1 = dirty_rects[i].x1; suyos[i].y1 = dirty_rects[i].y1; }
             cb_empieza_en(&cb_e, cb_atras, suyos, dirty_count, (int32_t)fb_cur_w, (int32_t)fb_cur_h, cb_dano, 0);
             cb_ipunt[cb_atras] = -1;
             fb_vram = cb_mem[cb_atras];
