@@ -15,6 +15,9 @@
 #include "fs.h"
 #include "e1000e.h"
 #include "soma_str.h"
+#include "informe_tapa.h"   /* SOMA_1631_INFORME */
+#include "iwl.h"
+#include "bt.h"
 
 int dispatch_command(const char *cmd_line, char *out_buf, uint32_t max_out);
 
@@ -190,8 +193,66 @@ static void capture(soma_sbuf_t *o, const char *cmd)
     console_capture_begin(o->buf + o->len, room - 1024, "");
     dispatch_command(cmd, res, sizeof res);
     uint32_t got = console_capture_end();
+    const char *cap = o->buf + o->len;
     o->len += got; o->buf[o->len] = 0;
+    /* SOMA_1631_INFORME: muchas ordenes dan el mismo texto por la consola y por su resultado: salia dos veces */
+    uint32_t rn = 0; while (res[rn]) rn++;
+    for (uint32_t i = 0; rn && i + rn <= got; i++) { uint32_t k = 0; while (k < rn && cap[i + k] == res[k]) k++; if (k == rn) return; }
     soma_sbuf_append_str(o, res);
+}
+
+/* ------------------------------------------------------------------ SOMA_1631_INFORME: lo que hace falta para arreglar un equipo ajeno */
+/* el mapa de memoria que dio el firmware (con Multiboot 2: el pendrive) */
+static void mapa_memoria(soma_sbuf_t *o)
+{
+    static const char *const que[] = { "?", "RAM", "reservada", "tablas ACPI", "ACPI NVS", "defectuosa" };
+    section(o, "Mapa de memoria del firmware");
+    uint32_t it = 0, tipo = 0; int n = 0; uint64_t b = 0, l = 0;
+    while (n < 128 && bootinfo_mmap_next(&it, &b, &l, &tipo)) {
+        soma_sbuf_append_str(o, "  0x"); soma_sbuf_append_hex(o, b, 12, 1); soma_sbuf_append_str(o, " + 0x"); soma_sbuf_append_hex(o, l, 12, 1);
+        soma_sbuf_append_str(o, "  "); soma_sbuf_append_str(o, tipo < 6 ? que[tipo] : "otra"); soma_sbuf_append_str(o, "\n"); n++;
+    }
+    if (!n) soma_sbuf_append_str(o, "  (no lo dio el cargador)\n");
+}
+/* los 256 octetos de configuracion PCI de lo que SOMA no maneja: con eso se empieza un driver */
+static void pci_sin_driver(soma_sbuf_t *o)
+{
+    section(o, "Configuracion PCI de lo que no tiene driver");
+    int n = 0;
+    for (int bus = 0; bus < 256 && n < 24; bus++) for (int sl = 0; sl < 32 && n < 24; sl++) for (int fn = 0; fn < 8; fn++) {
+        uint16_t v = pci_vendor_id((uint8_t)bus, (uint8_t)sl, (uint8_t)fn);
+        if (v == 0xFFFF || v == 0) { if (fn == 0) break; continue; }
+        uint16_t d = pci_device_id((uint8_t)bus, (uint8_t)sl, (uint8_t)fn);
+        uint32_t cc = pci_config_read32((uint8_t)bus, (uint8_t)sl, (uint8_t)fn, 8) >> 8;
+        const char *c = coverage(v, d, cc);
+        if (c[0] == 'n' && c[1] == 'o' && c[2] == ':' && o->cap - o->len > 2048) {
+            soma_sbuf_append_str(o, "  "); soma_sbuf_append_hex(o, (uint32_t)bus, 2, 1); soma_sbuf_append_str(o, ":"); soma_sbuf_append_hex(o, (uint32_t)sl, 2, 1); soma_sbuf_append_str(o, "."); soma_sbuf_append_u64(o, (uint64_t)fn);
+            soma_sbuf_append_str(o, " "); soma_sbuf_append_hex(o, v, 4, 1); soma_sbuf_append_str(o, ":"); soma_sbuf_append_hex(o, d, 4, 1); soma_sbuf_append_str(o, "\n");
+            for (int r = 0; r < 256; r += 32) {
+                soma_sbuf_append_str(o, "    "); soma_sbuf_append_hex(o, (uint32_t)r, 2, 1); soma_sbuf_append_str(o, ":");
+                for (int k = 0; k < 32; k += 4) { soma_sbuf_append_str(o, " "); soma_sbuf_append_hex(o, pci_config_read32((uint8_t)bus, (uint8_t)sl, (uint8_t)fn, (uint8_t)(r + k)), 8, 1); }
+                soma_sbuf_append_str(o, "\n");
+            }
+            n++;
+        }
+        if (fn == 0 && !((pci_config_read32((uint8_t)bus, (uint8_t)sl, 0, 12) >> 16) & 0x80)) break;
+    }
+    if (!n) soma_sbuf_append_str(o, "  (nada: todo lo que hace falta tiene driver)\n");
+}
+/* nombres de redes y aparatos, numeros de serie y direcciones MAC (informe_tapa.h) */
+static void tapa(char *s, uint32_t n)
+{
+    char nom[64];
+    for (int i = 0; iwl_nombre(i, nom, sizeof nom); i++) if (nom[0]) it_nombre(s, n, nom);
+    for (int i = 0; bt_nombre(i, nom, sizeof nom); i++) if (nom[0]) it_nombre(s, n, nom);
+    it_serie(s, n); it_mac(s, n);
+}
+
+static void finaliza(char *s, uint32_t *n, uint32_t desde)
+{
+    strip_ansi(s, n);
+    redact(s, n, desde < *n ? desde : *n);
+    tapa(s, *n);
 }
 
 uint32_t bootdiag_report(char *out, uint32_t max)
@@ -200,14 +261,14 @@ uint32_t bootdiag_report(char *out, uint32_t max)
     if (!out || max < 4096) return 0;
     out[0] = 0;
     /* el registro del nucleo, antes de que las ordenes de abajo escriban en el */
-    uint32_t kcap = 96u * 1024u, kn = 0;
+    uint32_t kcap = 256u * 1024u, kn = 0;              /* SOMA_1631_INFORME: el registro entero (eran los ultimos 96 KiB: la deteccion del hardware se perdia) */
     char *klog = (char *)kmalloc(kcap + 1);
     if (klog) kn = klog_snapshot(klog, kcap + 1);
 
     struct rtc_time t; hora_local(&t);           /* SOMA_332_HORA */
     soma_sbuf_append_str(&o, "SOMA 0.3 pre-beta - informe de arranque y hardware\n");
     soma_sbuf_append_str(&o, "Compartelo en https://github.com/mlalejandre/x86-soma/issues o en los comentarios del canal.\n");
-    soma_sbuf_append_str(&o, "No contiene contrasenas ni claves: solo el equipo, los dispositivos y el registro del nucleo.\n");
+    soma_sbuf_append_str(&o, "No contiene contrasenas ni claves, y los nombres de tus redes y aparatos, los numeros de serie y la mitad de cada direccion MAC salen tapados (****).\n");
     soma_sbuf_append_str(&o, "Generado: "); soma_sbuf_append_u64(&o, t.year); soma_sbuf_append_str(&o, "-"); od2(&o, t.month); soma_sbuf_append_str(&o, "-"); od2(&o, t.day); soma_sbuf_append_str(&o, " ");
     od2(&o, t.hour); soma_sbuf_append_str(&o, ":"); od2(&o, t.min); soma_sbuf_append_str(&o, " (hora local), "); soma_sbuf_append_u64(&o, timer_get_uptime_ms() / 1000); soma_sbuf_append_str(&o, " s tras encender\n");
     soma_sbuf_append_str(&o, "Compilado: " __DATE__ "\nOpciones de arranque: "); soma_sbuf_append_str(&o, bootinfo_cmdline()[0] ? bootinfo_cmdline() : "(ninguna)"); soma_sbuf_append_str(&o, "\n");
@@ -252,20 +313,19 @@ uint32_t bootdiag_report(char *out, uint32_t max)
         if (u->grown_to_mb) { soma_sbuf_append_str(&o, "Ampliada en el primer arranque de "); soma_sbuf_append_u64(&o, u->grown_from_mb); soma_sbuf_append_str(&o, " a "); soma_sbuf_append_u64(&o, u->grown_to_mb); soma_sbuf_append_str(&o, " MiB\n"); }
         else if (u->grow_why && u->grow_why[0]) { soma_sbuf_append_str(&o, "Sin ampliar: "); soma_sbuf_append_str(&o, u->grow_why); soma_sbuf_append_str(&o, "\n"); }
     }
-    static const char *const cmds[] = { "pantalla", "teclado", "disco", "wifi", "bateria", "energia" };
+    mapa_memoria(&o); pci_sin_driver(&o);                    /* SOMA_1631_INFORME */
+    static const char *const cmds[] = { "pantalla", "teclado", "disco", "wifi", "bateria", "energia", "hw", "usb", "acpi todos", "cpus", "red", "ram -v" };   /* SOMA_1631: desde hw */
     for (unsigned i = 0; i < sizeof cmds / sizeof cmds[0]; i++) capture(&o, cmds[i]);
 
-    section(&o, "Registro del nucleo (dmesg, lo mas reciente)");
+    section(&o, "Registro del nucleo (dmesg)");
     if (klog && kn) {
-        uint32_t room = o.cap - o.len > 64 ? o.cap - o.len - 64 : 0, from = kn > room ? kn - room : 0;
-        while (from < kn && from && klog[from - 1] != '\n') from++;          /* empezar en una linea entera */
-        for (uint32_t i = from; i < kn && o.len + 1 < o.cap; i++) o.buf[o.len++] = klog[i];
+        uint32_t room = o.cap - o.len > 64 ? o.cap - o.len - 64 : 0;
+        o.len += it_registro(o.buf + o.len, room, klog, kn);                 /* SOMA_1631_INFORME: el principio y el final */
         o.buf[o.len] = 0;
     }
     if (klog) kfree(klog);
     soma_sbuf_append_str(&o, "\n-- fin del informe --\n");
-    strip_ansi(o.buf, &o.len);
-    redact(o.buf, &o.len, body < o.len ? body : o.len);
+    finaliza(o.buf, &o.len, body);                                       /* SOMA_1631_INFORME */
     return o.len;
 }
 

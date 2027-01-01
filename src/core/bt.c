@@ -711,6 +711,16 @@ int bt_busca(uint32_t seg, char *err, uint32_t cap)
     return r;
 }
 uint32_t bt_lista(const struct bt_disp **l) { *l = g_lista; return g_nlista; }
+/* SOMA_1631_INFORME: los nombres de aparatos que SOMA conoce (vinculados y de la ultima busqueda), para taparlos en el informe */
+int bt_nombre(int i, char *out, uint32_t cap)
+{
+    if (i < 0 || !cap) return 0;
+    const char *n = 0; uint32_t k = (uint32_t)i;
+    if (k < g_nvinc) n = g_vinc[k].nombre; else if (k - g_nvinc < g_nlista) n = g_lista[k - g_nvinc].nombre; else return 0;
+    uint32_t j = 0; while (j + 1 < cap && j < 63 && n[j]) { out[j] = n[j]; j++; }
+    out[j] = 0;
+    return 1;
+}
 /* SOMA_590: emparejar uno de la ultima busqueda (su indice en la lista del proceso, que es la misma) y olvidar un vinculado */
 static int orden_res(uint32_t cmd, uint32_t arg, uint32_t ms, char *err, uint32_t cap)
 {

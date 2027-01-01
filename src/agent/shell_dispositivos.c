@@ -102,7 +102,8 @@ static int cmd_usb(const char *args, char *out_buf, uint32_t max_out)
         goto usb_done;
     }
     int r;
-    if (xhci_hid_active() && xhci_last() && xhci_last()->ready) {               /* con el teclado en marcha no se reinicia el controlador: se muestra la ultima exploracion */
+    /* SOMA_1631_INFORME: ni con el disco del sistema en un pendrive: sin raton USB, escribir "usb" lo dejaba sin responder unos segundos */
+    if ((xhci_hid_active() || (!hid_on && xhci_msc_ready())) && xhci_last() && xhci_last()->ready) {               /* con el teclado en marcha no se reinicia el controlador: se muestra la ultima exploracion */
         xi = *xhci_last(); r = 0;
         soma_str_put(b, sizeof b, &p, "(ultima exploracion; 'usb rescan' para repetirla)\n");
     } else r = xhci_probe(&xi);

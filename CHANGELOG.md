@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1631_INFORME -->
+### Un informe de arranque que sirva para arreglar un equipo ajeno (1631)
+
+- `INFORME.TXT` lleva el registro desde el principio, la configuración de lo que no tiene driver, el mapa de memoria, los dispositivos USB y ACPI y la red.
+- Salen tapados los nombres de tus redes y aparatos, los números de serie y media dirección MAC.
+- Arreglado: escribir `usb` en la Terminal dejaba unos segundos sin disco a un SOMA arrancado de un pendrive si no había ratón o teclado USB.
+- Ver [docs/PARCHE_1631_INFORME.md](docs/PARCHE_1631_INFORME.md).
+
 <!-- SOMA_1630_MAQUINAS_MODULO -->
 ### Las máquinas, fuera del núcleo (1630)
 

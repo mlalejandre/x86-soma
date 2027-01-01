@@ -1478,6 +1478,7 @@ test:
 	@echo "[prueba] test_capa_1606"; python3 tests/test_capa_1606.py   # SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras
 	@echo "[prueba] test_ritmo_1607"; python3 tests/test_ritmo_1607.py   # SOMA_1607_RITMO: el ritmo del latido y la barra por franjas
 	@echo "[prueba] test_informes_1608"; python3 tests/test_informes_1608.py   # SOMA_1608_INFORMES: los informes tienen su hueco en la imagen del pendrive
+	@echo "[prueba] test_informe_1631"; $(HOST_CC) $(TEST_CFLAGS) tests/test_informe_1631.c -o build/tests/test_informe_1631 && ./build/tests/test_informe_1631   # SOMA_1631_INFORME
 	@echo "[prueba] test_sin_cable_1609"; if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then $(HOST_CC) $(TEST_CFLAGS) -Wno-unused-function -DPLATFORM_X86 -Isrc -Isrc/core -Isrc/drivers -Isrc/net -Isrc/arch/x86_64 -Isrc/ui -Isrc/fs -Itests tests/test_sin_cable_1609.c -o build/tests/test_sin_cable_1609 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sin_cable_1609; else echo "== test_sin_cable_1609: solo en x86_64: SE OMITE"; fi   # SOMA_1609_SIN_CABLE: sin enlace y con la cola llena, enviar falla en el acto
 	@echo "[prueba] test_liso_1610"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/drivers tests/test_liso_1610.c -o build/tests/test_liso_1610 && ./build/tests/test_liso_1610   # SOMA_1610_ARRASTRE_LISO: la copia no se cruza con el barrido
 	@echo "[prueba] test_raton_quieto_1613"; python3 tests/test_raton_quieto_1613.py   # SOMA_1613_RATON_QUIETO: pasear el puntero no repinta la ventana

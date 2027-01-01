@@ -44,5 +44,6 @@ const struct iwl_bss *iwl_bss_list(int *n);
 void iwl_start(void);                       /* arranque en segundo plano (hilo "wifi") */
 void iwl_command(const char *args);         /* orden wifi */
 void iwl_cola(uint32_t *tiradas, uint32_t *esperas);   /* SOMA_1108: tramas que no cupieron en la cola de envio, y las que esperaron sitio */
+int  iwl_nombre(int i, char *out, uint32_t cap);       /* SOMA_1631_INFORME: el nombre de red i que SOMA conoce (0 = no hay mas) */
 uint32_t iwl_medida_texto(char *o, uint32_t cap);      /* SOMA_1110: un renglon con como ha ido la radio desde la ultima vez; 0 sin conexion */
 #endif

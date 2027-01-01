@@ -1562,6 +1562,19 @@ static int do_connect(void)
 #define SAVED_MAX 16
 static struct { char ssid[33]; uint8_t pmk[32]; int open; } saved[SAVED_MAX];
 static int nsaved = -1;
+/* SOMA_1631_INFORME: los nombres de red que SOMA conoce (guardadas, oidas y la de ahora), para taparlos en el informe. 0 = no hay mas */
+int iwl_nombre(int i, char *out, uint32_t cap)
+{
+    const char *n = 0;
+    if (i < 0 || cap < 33) return 0;
+    if (i < SAVED_MAX) n = i < nsaved ? saved[i].ssid : "";
+    else if (i < SAVED_MAX + IWL_MAX_BSS) n = i - SAVED_MAX < nbss ? bss[i - SAVED_MAX].ssid : "";
+    else if (i == SAVED_MAX + IWL_MAX_BSS) n = cn.ssid;
+    else return 0;
+    uint32_t k = 0; while (k < 32 && n[k]) { out[k] = n[k]; k++; }
+    out[k] = 0;
+    return 1;
+}
 static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
 static void saved_load(void)
 {

@@ -26,6 +26,7 @@ int      bt_busca(uint32_t seg, char *err, uint32_t cap);   /* 0 = hecha (la lis
 uint32_t bt_lista(const struct bt_disp **l);          /* los de la ultima busqueda (nombres ya limpios) */
 const char *bt_tipo_de(const struct bt_disp *d);      /* "raton", "auriculares"... o "" */
 void     bt_limpia_nombre(char *s, uint32_t cap);
+int      bt_nombre(int i, char *out, uint32_t cap);   /* SOMA_1631_INFORME: el nombre del aparato i que SOMA conoce, vinculado o cercano (0 = no hay mas) */
 int      bt_empareja(uint32_t i, char *err, uint32_t cap);   /* SOMA_590: el i de la ultima busqueda (de bajo consumo) */
 int      bt_olvida(uint32_t i, char *err, uint32_t cap);
 int      bt_conecta(uint32_t i, char *err, uint32_t cap);   /* SOMA_608_BLUETOOTH_AUDIO: auriculares vinculados (el i de vinculados) */
