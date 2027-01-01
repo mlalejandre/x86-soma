@@ -1,0 +1,35 @@
+#version 310 es
+/* SOMA_1624_FILTRO_GRAFICA: los modos de imagen de Consolas, para los nucleos de la grafica Intel de generacion 9. Las mismas cuentas enteras que
+ * src/apps/emu_filtro.c: tiene que salir lo mismo, punto a punto. Las tablas las hace el procesador (pc_intel_filtro.c). Cada hilo, 16 puntos */
+precision highp int;
+layout(local_size_x = 16) in;
+layout(std430, binding = 0) readonly buffer Tabla { int w, h, st, ow, oh, paso, desde, col0, fil0, per0, r0, r1, r2, r3, r4, r5; ivec4 t[]; } T;
+layout(std430, binding = 1) readonly buffer Origen { uint s[]; };
+layout(std430, binding = 2) writeonly buffer Destino { uint d[]; };
+uint mezcla(uint a, uint b, uint f) {
+    uint g = 256u - f;
+    uint rb = ((a & 0xFF00FFu) * g + (b & 0xFF00FFu) * f) >> 8, gg = ((a & 0x00FF00u) * g + (b & 0x00FF00u) * f) >> 8;
+    return (rb & 0xFF00FFu) | (gg & 0x00FF00u);
+}
+void main() {
+    int x = int(gl_GlobalInvocationID.x), y = int(gl_GlobalInvocationID.y);
+    if (x >= T.ow) return;
+    ivec4 c = T.t[T.col0 + x], f = T.t[T.fil0 + y];            /* nx, fx, vx, x % 3 | origen << 2 | brillo << 16 ; ny, fy, vy, fila | brillo << 16 */
+    int ux = (c.x * f.y) >> 15, uy = (f.x * c.y) >> 15;
+    uint o = 0u;
+    if (ux > -32768 && ux < 32768 && uy > -32768 && uy < 32768) {
+        int sx = (ux + 32768) * T.w - 32768, sy = (uy + 32768) * T.h;
+        int x0 = sx >> 16; uint fx = uint(sx >> 8) & 255u;
+        if (sx < 0) { x0 = 0; fx = 0u; }
+        int x1 = min(x0 + 1, T.w - 1); x0 = min(x0, T.w - 1);
+        int base = clamp(sy >> 16, 0, T.h - 1) * T.st;
+        uint p = mezcla(s[base + x0], s[base + x1], fx);
+        int k = (sy >> 11) & 31;
+        uint pf = uint(T.t[T.per0 + (k >> 2)][k & 3]);
+        uint m = (pf * ((uint(f.z) * uint(c.z)) >> 12)) >> 12;
+        uint alto = (m * 358u) >> 8, bajo = (m * 270u) >> 8;
+        uint r = ((p >> 16 & 255u) * ((c.w & 3) == 0 ? alto : bajo)) >> 8, g = ((p >> 8 & 255u) * ((c.w & 3) == 1 ? alto : bajo)) >> 8, b = ((p & 255u) * ((c.w & 3) == 2 ? alto : bajo)) >> 8;
+        o = min(r, 255u) << 16 | min(g, 255u) << 8 | min(b, 255u);
+    }
+    d[T.desde + y * T.paso + x] = o;
+}

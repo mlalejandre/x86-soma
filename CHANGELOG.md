@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1623_INTEL_CALCULO -->
+### Programas propios en los núcleos de la gráfica (1623)
+
+- El motor 3D de la Intel ejecuta programas de SOMA. Los dos primeros hacen los modos de imagen de Consolas: Nítida, Líneas, CRT y LCD.
+- `pantalla motor` los prueba: hace tres imágenes, las compara punto a punto con las del procesador y dice cuánto ha tardado cada uno.
+- `tools/eu_compila.py` traduce los programas en el PC. Para compilar SOMA no hace falta.
+- Ver [docs/PARCHE_1623_INTEL_CALCULO.md](docs/PARCHE_1623_INTEL_CALCULO.md).
+
 <!-- SOMA_1622_INTEL_DE_SERIE -->
 ### La gráfica del T480s, encendida de serie (1622)
 

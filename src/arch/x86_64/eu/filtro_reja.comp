@@ -1,0 +1,15 @@
+#version 310 es
+/* SOMA_1624_FILTRO_GRAFICA: los modos de imagen de Consolas, para los nucleos de la grafica Intel de generacion 9. Las mismas cuentas enteras que
+ * src/apps/emu_filtro.c: tiene que salir lo mismo, punto a punto. Las tablas las hace el procesador (pc_intel_filtro.c). Cada hilo, 16 puntos */
+precision highp int;
+layout(local_size_x = 16) in;
+layout(std430, binding = 0) readonly buffer Tabla { int w, h, st, ow, oh, paso, desde, col0, fil0, per0, r0, r1, r2, r3, r4, r5; ivec4 t[]; } T;
+layout(std430, binding = 1) readonly buffer Origen { uint s[]; };
+layout(std430, binding = 2) writeonly buffer Destino { uint d[]; };
+void main() {
+    int x = int(gl_GlobalInvocationID.x), y = int(gl_GlobalInvocationID.y);
+    if (x >= T.ow) return;
+    int c = T.t[T.col0 + x].w, f = T.t[T.fil0 + y].w;           /* origen y brillo (Q8) de la columna y de la fila: el menor de los dos */
+    uint p = s[(f & 0xFFFF) * T.st + (c >> 2 & 0x3FFF)], m = uint(min(c >> 16, f >> 16));
+    d[T.desde + y * T.paso + x] = ((((p & 0xFF00FFu) * m) >> 8) & 0xFF00FFu) | ((((p & 0x00FF00u) * m) >> 8) & 0x00FF00u);
+}

@@ -65,7 +65,11 @@ int pm_prepara(const struct pi_acceso *a, const struct pm_mem *m)
     a->pon(a->ctx, GFX_FLSH, 1u); (void)a->lee(a->ctx, GFX_FLSH);
     return 0;
 }
-static uint32_t ggtt(int pag) { return PM_GGTT + (uint32_t)pag * PAG; }
+uint32_t pm_ggtt(int pag) { return PM_GGTT + (uint32_t)pag * PAG; }
+#define ggtt pm_ggtt
+/* la tabla propia, vacia, y una tabla de 2 MiB en ella (SOMA_1623) */
+void pm_directorio_limpia(const struct pm_mem *m) { for (uint32_t j = 0; j < PAG / 4u; j++) m->p[PM_PD][j] = m->p[PM_PD_VACIO][j] = 0; }
+void pm_directorio(const struct pm_mem *m, uint32_t va, uint64_t tabla_fis) { const uint64_t v = tabla_fis | 3u; m->p[PM_PD][2u * (va >> 21)] = (uint32_t)v; m->p[PM_PD][2u * (va >> 21) + 1u] = (uint32_t)(v >> 32); }
 /* el contexto: lo que el motor carga al empezar y guarda al acabar. La pagina 0 es suya; en la 1 van sus registros, como pares (registro,
  * valor) detras de una orden de cargarlos. Solo se rellenan los del anillo y los de la tabla de paginas; lo demas, a cero, es "nada" */
 static void contexto(const struct pm_mem *m, int k, uint32_t cola)
@@ -85,8 +89,8 @@ static void contexto(const struct pm_mem *m, int k, uint32_t cola)
 }
 static void tabla(const struct pm_mem *m)
 {
-    for (uint32_t j = 0; j < PAG / 4u; j++) m->p[PM_PD][j] = m->p[PM_PD_VACIO][j] = m->p[PM_PT][j] = 0;
-    const uint64_t pt = m->fis[PM_PT] | 3u; m->p[PM_PD][2u * (PM_VA >> 21)] = (uint32_t)pt; m->p[PM_PD][2u * (PM_VA >> 21) + 1u] = (uint32_t)(pt >> 32);
+    for (uint32_t j = 0; j < PAG / 4u; j++) m->p[PM_PT][j] = 0;
+    pm_directorio_limpia(m); pm_directorio(m, PM_VA, m->fis[PM_PT]);
     for (uint32_t i = 0; i < PM_LIENZO_N; i++) { const uint64_t v = m->fis[PM_LIENZO + i] | 3u; const uint32_t e = ((PM_VA >> 12) & 511u) + i; m->p[PM_PT][2u * e] = (uint32_t)v; m->p[PM_PT][2u * e + 1u] = (uint32_t)(v >> 32); }
 }
 static uint32_t ordenes(const struct pm_mem *m, int k, uint32_t color)  /* bytes escritos en el anillo */
@@ -101,14 +105,15 @@ static uint32_t ordenes(const struct pm_mem *m, int k, uint32_t color)  /* bytes
     if (n & 1u) q[n++] = MI_NADA;                                      /* la cola va de ocho en ocho bytes */
     return n * 4u;
 }
-int pm_contacto(const struct pi_acceso *a, const struct pm_mem *m, int k, uint32_t color, struct pm_res *s)
+/* SOMA_1623_INTEL_CALCULO: lo que hay entre las ordenes ya escritas en el anillo (cola: cuantos bytes) y su sello: despertar, reiniciar, cargar el
+ * contexto, esperar y dormir otra vez. Es lo que se vio funcionar en el T480s el 1 de enero de 2027. cede: para no tener al procesador dando
+ * vueltas si tarda (0: esperas cortas). El resultado, en s->r */
+int pm_ejecuta(const struct pi_acceso *a, const struct pm_mem *m, int k, uint32_t cola, uint32_t sello, uint32_t tope_us, void (*cede)(void), struct pm_res *s)
 {
     const uint32_t b = MOT[k].base;
-    *s = (struct pm_res){ 0 };
-    for (uint32_t i = 0; i < PM_LIENZO_N; i++) for (uint32_t j = 0; j < PAG / 4u; j++) m->p[PM_LIENZO + i][j] = 0x0BADC0DEu;
     for (uint32_t j = 0; j < PAG / 4u; j++) m->p[PM_SELLO][j] = m->p[PM_ESTADO][j] = 0;
-    tabla(m); contexto(m, k, ordenes(m, k, color));
-    for (uint32_t i = 0; i < PM_PAG; i++) m->a_memoria(m->p[i], PAG);
+    contexto(m, k, cola);
+    for (uint32_t i = 0; i < PM_LIENZO; i++) m->a_memoria(m->p[i], PAG);
 
     a->pon(a->ctx, MOT[PM_COPIAS].despierta, PON(1u)); if (k == PM_3D) a->pon(a->ctx, MOT[k].despierta, PON(1u));
     if (hasta(a, MOT[PM_COPIAS].acuse, 1u, 1u, 50000u) != 0 || hasta(a, MOT[k].acuse, 1u, 1u, 50000u) != 0) s->r = PM_SIN_DESPERTAR;
@@ -122,18 +127,30 @@ int pm_contacto(const struct pi_acceso *a, const struct pm_mem *m, int k, uint32
         a->pon(a->ctx, b + R_ELSP, 0); a->pon(a->ctx, b + R_ELSP, 0); a->pon(a->ctx, b + R_ELSP, 1u);
         a->pon(a->ctx, b + R_ELSP, ggtt(PM_CTX) | 1u << 8 | 1u << 5 | 1u << 3 | 1u);   /* valido, con tabla de 32 bits, coherente y con permiso para la tabla comun */
         volatile uint32_t *t = m->p[PM_SELLO];
-        for (;; s->us += 10u) { m->a_memoria(t, 64u); if (t[0] == (SELLO ^ color)) break; if (s->us >= 100000u) { s->r = PM_NO_CONTESTA; break; } a->espera_us(a->ctx, 10u); }
-        if (!s->r && k == PM_COPIAS) {
-            for (uint32_t i = 0; i < PM_LIENZO_N; i++) m->a_memoria(m->p[PM_LIENZO + i], PAG);
-            for (uint32_t i = 0; i < PM_LADO * PM_LADO; i++) { if (m->p[PM_LIENZO + i / 1024u][i % 1024u] == color) s->bien++; else s->mal++; }
-            if (s->mal) s->r = PM_PINTA_MAL;
+        for (uint32_t v = 0;; v++) {
+            m->a_memoria(t, 64u); if (t[0] == sello) break;
+            if (s->us >= tope_us) { s->r = PM_NO_CONTESTA; break; }
+            if (cede && v >= 30u) { cede(); s->us += 1000u; } else { a->espera_us(a->ctx, 10u); s->us += 10u; }
         }
+        s->mhz = ((a->lee(a->ctx, 0xA01Cu) >> 23) * 50u + 1u) / 3u;    /* a cuanto iba la grafica */
     }
     s->acthd = a->lee(a->ctx, b + R_ACTHD); s->ipehr = a->lee(a->ctx, b + R_IPEHR); s->eir = a->lee(a->ctx, b + R_EIR); s->esr = a->lee(a->ctx, b + R_ESR);
     s->rctl = a->lee(a->ctx, b + R_REINI); s->estado = a->lee(a->ctx, b + R_EXEC);
     if (s->r != PM_SIN_DESPERTAR) (void)reinicia(a, k);                /* que no quede nada en marcha, haya ido bien o mal */
     if (k == PM_3D) a->pon(a->ctx, MOT[k].despierta, QUITA(1u));
     a->pon(a->ctx, MOT[PM_COPIAS].despierta, QUITA(1u));              /* y a dormir */
+    return s->r;
+}
+int pm_contacto(const struct pi_acceso *a, const struct pm_mem *m, int k, uint32_t color, struct pm_res *s)
+{
+    *s = (struct pm_res){ 0 };
+    for (uint32_t i = 0; i < PM_LIENZO_N; i++) for (uint32_t j = 0; j < PAG / 4u; j++) m->p[PM_LIENZO + i][j] = 0x0BADC0DEu;
+    tabla(m); for (uint32_t i = 0; i < PM_LIENZO_N; i++) m->a_memoria(m->p[PM_LIENZO + i], PAG);
+    if (pm_ejecuta(a, m, k, ordenes(m, k, color), SELLO ^ color, 100000u, 0, s) == 0 && k == PM_COPIAS) {
+        for (uint32_t i = 0; i < PM_LIENZO_N; i++) m->a_memoria(m->p[PM_LIENZO + i], PAG);
+        for (uint32_t i = 0; i < PM_LADO * PM_LADO; i++) { if (m->p[PM_LIENZO + i / 1024u][i % 1024u] == color) s->bien++; else s->mal++; }
+        if (s->mal) s->r = PM_PINTA_MAL;
+    }
     return s->r;
 }
 const char *pm_motivo(int r)
@@ -157,20 +174,29 @@ static void k_a_memoria(volatile void *p, uint32_t n)
     for (uint32_t i = 0; i < n; i += 64u) __asm__ volatile ("clflush (%0)" :: "r"((volatile uint8_t *)p + i) : "memory");
     __asm__ volatile ("mfence" ::: "memory");
 }
-uint32_t pc_intel_motor_prueba(char *o, uint32_t cap)
+/* la memoria de los motores, pedida una vez y puesta en la tabla comun (SOMA_1623: la usan tambien los programas) */
+struct pm_mem *pc_intel_motor_mem(int *por)
 {
     static struct pm_mem m; static int hay;
+    const struct pi_acceso *a = pc_intel_acceso();
+    if (!a) { *por = PI_NO_INTEL; return 0; }
+    if (!hay) {
+        for (int i = 0; i < PM_PAG; i++) { const uintptr_t f = pmm_alloc_frame(); if (!f) { *por = PI_SITIO; return 0; } m.fis[i] = f; m.p[i] = (volatile uint32_t *)f; }
+        m.a_memoria = k_a_memoria; hay = 1;
+    }
+    *por = pm_prepara(a, &m);
+    return *por ? 0 : &m;
+}
+uint32_t pc_intel_motor_prueba(char *o, uint32_t cap)
+{
     static const char *const N[PM_N] = { "motor de copias", "motor 3D" };
-    const struct pi_acceso *a = pc_intel_acceso(); uint32_t p = 0;
+    const struct pi_acceso *a = pc_intel_acceso(); uint32_t p = 0; int t;
     if (!cap) return 0;
     o[0] = 0;
     if (!a) { soma_str_put(o, cap, &p, "pantalla motor: esta grafica no es una Intel de generacion 9\n"); return p; }
-    if (!hay) {
-        for (int i = 0; i < PM_PAG; i++) { const uintptr_t f = pmm_alloc_frame(); if (!f) { soma_str_put(o, cap, &p, "pantalla motor: sin memoria\n"); return p; } m.fis[i] = f; m.p[i] = (volatile uint32_t *)f; }
-        m.a_memoria = k_a_memoria; hay = 1;
-    }
-    const int t = pm_prepara(a, &m);
-    if (t) { soma_str_put(o, cap, &p, "pantalla motor: "); soma_str_put(o, cap, &p, pm_motivo(t)); soma_str_put(o, cap, &p, "\n"); return p; }
+    struct pm_mem *const mm = pc_intel_motor_mem(&t);
+    if (!mm) { soma_str_put(o, cap, &p, "pantalla motor: "); soma_str_put(o, cap, &p, pm_motivo(t)); soma_str_put(o, cap, &p, "\n"); return p; }
+    const struct pm_mem m = *mm;
     for (int k = 0; k < PM_N; k++) {
         struct pm_res s; (void)pm_contacto(a, &m, k, 0x00336699u + (uint32_t)k, &s);
         soma_str_put(o, cap, &p, N[k]); soma_str_put(o, cap, &p, ": "); soma_str_put(o, cap, &p, pm_motivo(s.r));
