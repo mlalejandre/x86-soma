@@ -30,6 +30,7 @@
 #include "acpi_sys.h"
 #include "usbdisk.h"
 #include "gpu_sonda.h"                                          /* SOMA_1608_INFORMES */
+#include "pc_intel.h"                                           /* SOMA_1619_BANCO_INTEL */
 #endif
 
 /* gui.c y gui_banco.c */
@@ -222,13 +223,75 @@ static void pasada(void)
     thread_sleep(1500);
     num("[BANCO] fin: ", (uint32_t)BQ_N, " escenas"); num(", quedan ", (uint32_t)gui_banco_abiertas(), " ventanas abiertas\n");
 }
+/* SOMA_1619_BANCO_INTEL: escritorio banco intel. Lo que puede hacer la grafica esta apagado hasta probarlo en el portatil: aqui se enciende
+ * todo por orden, cada pieza con su autoprueba, se mide el escritorio sin ella y con ella y se deja como estaba. Lo que no se pueda, se
+ * dice por que y se sigue. Sirve para cualquier pantalla: en QEMU prueba lo que tenga su tarjeta */
+static void guarda(void);
+/* antes de cada paso que toca la grafica por primera vez: si el equipo se colgara, el informe del pendrive dice en cual */
+static void intel_paso(const char *t) { kprint("[BANCO] intel: se enciende "); kprint(t); kprint("\n"); guarda(); }
+static void intel_estado(void)
+{
+    const uint32_t cap = 3000u; char *b = (char *)kmalloc(cap);
+    if (!b) return;
+    uint32_t n = fb_ctl_texto(b, cap);
+#ifdef __x86_64__
+    if (n < cap) (void)pc_intel_texto(b + n, cap - n);
+#else
+    (void)n;
+#endif
+    kprint(b); kfree(b);
+}
+static void intel_plano(void)                                         /* una imagen pequena que se mueve, estirada a toda la pantalla, cuatro segundos */
+{
+    enum { PW = 640, PH = 360 };
+    struct fb_info fi; fb_get_info(&fi);
+    uint32_t *px = (uint32_t *)kmalloc((size_t)PW * PH * 4u), hechos = 0, no = 0;
+    if (!px) { kprint("[BANCO] intel: sin memoria para la imagen del plano\n"); return; }
+    const int32_t dh = fi.w * PH / PW <= fi.h ? (int32_t)(fi.w * PH / PW) : (int32_t)fi.h, dw = dh * PW / PH;
+    const uint64_t t0 = timer_get_uptime_ms();
+    while (timer_get_uptime_ms() - t0 < 4000u && no < 3u) {
+        const uint32_t t = (uint32_t)(timer_get_uptime_ms() - t0) / 8u;
+        for (uint32_t y = 0; y < PH; y++) for (uint32_t x = 0; x < PW; x++) {
+            uint32_t c = ((x + t) / 32u + y / 32u) & 1u ? 0x00203A5Cu : 0x00101C2Cu;   /* un tablero que se desliza: si hay cortes se ven */
+            if ((x + PW - t % PW) % PW < 6u) c = 0x00F8FAFCu;         /* y una raya vertical */
+            if (x < 4u || y < 4u || x >= PW - 4u || y >= PH - 4u) c = 0x0022C55Eu;     /* el marco, para ver que llega a los bordes */
+            px[y * PW + x] = c;
+        }
+        if (fb_plano_imagen(px, PW, PH, PW, ((int32_t)fi.w - dw) / 2, ((int32_t)fi.h - dh) / 2, dw, dh)) hechos++; else no++;
+        thread_sleep(12);
+    }
+    fb_plano_quita(); kfree(px);
+    num("[BANCO] intel: plano escalado: ", hechos, " cuadros de 640x360 estirados a "); num("", (uint32_t)dw, "x"); num("", (uint32_t)dh, no ? "; HA FALLADO\n" : "\n");
+}
+static void intel(void)
+{
+    const int cam0 = fb_cambio_orden(-1), pun0 = fb_puntero_orden(-1), pla0 = fb_plano_orden(-1);
+    kprint("[BANCO] intel: pasada 1 de 2, SIN la grafica (todo lo pinta y lo copia SOMA)\n");
+    (void)fb_cambio_orden(0); (void)fb_puntero_orden(0); (void)fb_plano_orden(0); fb_present_full();
+    pasada();
+    intel_paso("el cambio de bufer");
+    (void)fb_cambio_orden(1); fb_present_full(); thread_sleep(500);
+    kprint(fb_cambio_orden(-1) ? "[BANCO] intel: cambio de bufer: BIEN, en uso\n" : "[BANCO] intel: cambio de bufer: NO (el motivo, abajo)\n");
+    intel_paso("el puntero por hardware");
+    (void)fb_puntero_orden(1); fb_present_full(); thread_sleep(500);
+    kprint(fb_puntero_orden(-1) ? "[BANCO] intel: puntero por hardware: BIEN, en uso\n" : "[BANCO] intel: puntero por hardware: NO (el motivo, abajo)\n");
+    intel_estado();
+    kprint("[BANCO] intel: pasada 2 de 2, CON lo que se haya podido encender\n");
+    thread_sleep(2000); pasada();
+    num("[BANCO] intel: puntos de la pantalla distintos del dibujo: ", fb_cambio_comprueba(), " (tiene que ser 0)\n");
+    intel_paso("el plano escalado");
+    if (fb_plano_orden(1)) intel_plano(); else kprint("[BANCO] intel: plano escalado: esta pantalla no lo tiene\n");
+    intel_estado();
+    (void)fb_plano_orden(pla0); (void)fb_puntero_orden(pun0); (void)fb_cambio_orden(cam0); fb_present_full();
+    kprint("[BANCO] intel: todo como estaba\n");
+}
 /* arg: 0 = una pasada; 1 = compara: una con los cambios del escritorio quitados y otra con ellos, y la sonda de la grafica */
 static void corre(void *arg)
 {
-    const int compara = arg != 0;
+    const int modo = (int)(uintptr_t)arg, compara = modo == 1;
     thread_sleep(1200);                                              /* que acabe la orden que lo ha pedido */
     if (gui_banco_abiertas() > 0) { orden("cerrar todo"); thread_sleep(1500); }   /* solo puede ser la Terminal (gui_banco_ajenas) */
-    clip_toast_ms(compara ? "Midiendo el escritorio: unos cuatro minutos. No toques nada" : "Midiendo el escritorio: minuto y medio. No toques nada", 4000);
+    clip_toast_ms(modo == 2 ? "Probando la gr\303\241fica: unos cuatro minutos. No toques nada" : compara ? "Midiendo el escritorio: unos cuatro minutos. No toques nada" : "Midiendo el escritorio: minuto y medio. No toques nada", 4000);
     thread_sleep(5000);                                              /* y que el aviso se vaya antes de medir */
     kprint(BQ_MARCA " el banco del escritorio (SOMA_1601_BANCO). No toques el raton ni el teclado hasta que acabe (minuto y medio).\n");
     if (compara) {
@@ -239,7 +302,8 @@ static void corre(void *arg)
         kprint("[BANCO] compara: pasada 2 de 2, CON los cambios del 1605 y el 1606\n");
         thread_sleep(3000); pasada();
         her_capa_on = capa0; hz_late_tr_on = tr0;
-    } else pasada();
+    } else if (modo == 2) intel();                                   /* SOMA_1619_BANCO_INTEL */
+    else pasada();
     guarda();
     kprint("[BANCO] informe "); kprint(g_estado); kprint("\n");
 #ifdef __x86_64__
@@ -333,8 +397,8 @@ int banco_esc_orden(const char *args, char *out, uint32_t max)
     else if (gui_banco_ajenas() > 0) t = "escritorio banco: cierra antes las ventanas abiertas (el banco no las cierra por si tienen algo sin guardar) y vuelve a pedirlo\n";
     else {
         g_busy = 1; g_estado = "en marcha";
-        const int compara = args && args[0] == 'c' && args[1] == 'o';  /* escritorio banco compara */
-        if (thread_create("banco", corre, compara ? (void *)&g_estado : (void *)0)) { r = 0; t = compara ? "escritorio banco compara: en marcha. Unos cuatro minutos sin tocar el raton ni el teclado; al acabar sale un aviso\n" : "escritorio banco: en marcha. Minuto y medio sin tocar el raton ni el teclado; al acabar dice donde ha guardado el informe\n"; }
+        const int compara = args && args[0] == 'c' && args[1] == 'o', gr = args && args[0] == 'i' && args[1] == 'n';  /* escritorio banco compara | intel */
+        if (thread_create("banco", corre, (void *)(uintptr_t)(gr ? 2 : compara ? 1 : 0))) { r = 0; t = gr ? "escritorio banco intel: en marcha. Unos cuatro minutos sin tocar el raton ni el teclado; prueba lo que sabe hacer la grafica, mide el escritorio sin ella y con ella y lo deja todo como estaba\n" : compara ? "escritorio banco compara: en marcha. Unos cuatro minutos sin tocar el raton ni el teclado; al acabar sale un aviso\n" : "escritorio banco: en marcha. Minuto y medio sin tocar el raton ni el teclado; al acabar dice donde ha guardado el informe\n"; }
         else { g_busy = 0; g_estado = "no se pudo lanzar"; t = "escritorio banco: no se pudo lanzar\n"; }
     }
     kprint(t); if (t[0] && t == g_estado) kprint("\n");

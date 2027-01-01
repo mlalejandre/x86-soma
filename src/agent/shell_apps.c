@@ -382,7 +382,7 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     if (args && args[0] == 'c' && args[1] == 'o' && args[2] == 'n' && args[3] == 't') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla controlador" */
-        static char d[1300]; uint32_t n = fb_ctl_texto(d, sizeof d);
+        static char d[3000]; uint32_t n = fb_ctl_texto(d, sizeof d);
         if (n < sizeof d) n += virtio_gpu_texto(d + n, (uint32_t)sizeof d - n);   /* SOMA_1603_VIRTIO_GPU */
         if (n < sizeof d) (void)pc_intel_texto(d + n, (uint32_t)sizeof d - n);    /* SOMA_1614_INTEL_CAMBIO */
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;

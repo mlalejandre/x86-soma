@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1619_BANCO_INTEL -->
+### Probar la gráfica con una sola orden (1619)
+
+- `escritorio banco intel` enciende lo que sabe hacer la gráfica, mide el escritorio sin ella y con ella, estira una imagen de prueba y lo deja todo como estaba. Unos cuatro minutos.
+- El informe se guarda antes de cada paso: si algo se colgara, dice en cuál.
+- Ver [docs/PARCHE_1619_BANCO_INTEL.md](docs/PARCHE_1619_BANCO_INTEL.md).
+
 <!-- SOMA_1618_SIN_GIRAR -->
 ### Jugar sin girar en vacío (1618)
 
