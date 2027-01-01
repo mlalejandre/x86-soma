@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1633_DIAGNOSTICO -->
+### Modo diagnóstico del arranque (1633)
+
+- Entrada nueva en el menú de arranque: guarda el registro en `ARRANQUE.TXT` del pendrive en cada etapa y, si una se queda parada, apunta dónde y reinicia.
+- Entra sola si el arranque anterior no llegó al escritorio; si tampoco llega, a prueba de fallos; y si tampoco, el menú.
+- A prueba de fallos también se guarda `INFORME.TXT`.
+- Hay que grabar la imagen nueva del pendrive para tener `ARRANQUE.TXT`.
+- Ver [docs/PARCHE_1633_DIAGNOSTICO.md](docs/PARCHE_1633_DIAGNOSTICO.md).
+
 <!-- SOMA_1632_CAJA_NEGRA -->
 ### La caja negra (1632)
 

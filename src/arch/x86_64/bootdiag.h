@@ -14,6 +14,8 @@
 void bootdiag_stage(const char *name, const char *grub_opt);   /* grub_opt: opcion que salta esta etapa ("soma.acpi=off") o 0 */
 void bootdiag_disk_ready(void);              /* hay disco del sistema: lee el arranque anterior y empieza a guardar las etapas */
 void bootdiag_complete(void);                /* el escritorio esta en marcha: el arranque se da por bueno */
+int  bootdiag_diag(void);                     /* SOMA_1633_DIAGNOSTICO: 1 = modo diagnostico (soma.diag=1) */
+void bootdiag_tic(uint64_t rip, uint64_t rbp, uint64_t rsp);   /* cada tic del reloj mientras se arranca: una etapa parada */
 int  bootdiag_in_boot(void);                 /* 1 mientras el arranque no ha terminado */
 void bootdiag_panic_hint(void);              /* desde el panico: etapa y consejo (sin memoria dinamica ni cerrojos) */
 const char *bootdiag_prev_failure(void);     /* "" o la etapa en la que se quedo el arranque anterior */

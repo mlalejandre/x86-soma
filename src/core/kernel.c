@@ -191,7 +191,9 @@ static void boot_done_thread(void *a)
         clip_toast_ms("Aviso: SOMA no puede guardar nada en este pendrive. Mira Ajustes > Sistema.", 60000);
     }
     bootdiag_complete();
-    if (!bootinfo_disabled("informe")) bootdiag_report_save_async();
+    /* SOMA_1633_DIAGNOSTICO: a prueba de fallos tambien se guarda (antes no): se llega ahi porque algo ha fallado */
+    if (!bootinfo_has_option("soma.informe=off")) bootdiag_report_save_async();
+    else { extern void arranque_confirma(void); arranque_confirma(); }   /* SOMA_1633_DIAGNOSTICO */
 }
 #endif
 

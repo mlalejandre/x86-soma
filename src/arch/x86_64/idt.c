@@ -389,6 +389,7 @@ static void irq_dispatch(struct trap_frame *tf)
         outb(0x20, 0x20);
         apic_eoi();                                                /* PARCHE 039: no hace nada si la IRQ viene del PIC */
         watchdog_tick(timer_ticks, tf->rip, tf->rbp, tf->rsp);   /* SOMA_PARCHE_008_PANIC */
+        if (bootdiag_in_boot()) bootdiag_tic(tf->rip, tf->rbp, tf->rsp);   /* SOMA_1633_DIAGNOSTICO */
         if ((tf->cs & 3) == 0 && (tf->rflags & 0x200) && gui_hang_tick(&tf->rip, &tf->rsp))   /* SOMA_221_RESCATE: aplicacion colgada */
             tf->rflags = (tf->rflags | 0x200) & ~0x40500ull;
         usermode_on_tick(timer_ticks, tf->cs);                     /* SOMA_PARCHE_014_RING3 */

@@ -11,34 +11,43 @@
 #define AE_ARCHIVO "EFI/SOMA/GRUBENV"
 #define AE_TAM 4096u
 
-static const char AE_CAB[] = "# GRUB Environment Block\n";
 
-/* el valor de soma_prueba: '0'..'3', 0 si no hay archivo o no es un bloque de GRUB */
-static int ae_lee(char *b, const char **why)
+/* SOMA_1633_DIAGNOSTICO: el bloque guarda ya dos variables (soma_prueba y soma_arranque): cambiar una conserva las demas. Las funciones
+ * de arriba abajo trabajan sobre un bloque en memoria (las usa tambien la prueba del anfitrion, tests/test_diag_1633.c) */
+#include "grubenv.h"
+/* el valor de una variable: una cifra, '0' si el bloque vale y no esta, 0 si no hay archivo o no es un bloque de GRUB */
+static int ae_lee_de(const char *clave, char *b, const char **why)
 {
     uint32_t tam = 0;
     int r = usbdisk_bootfile_read(AE_ARCHIVO, 0, b, AE_TAM, &tam, why);
-    if (r < (int)sizeof AE_CAB - 1 || tam != AE_TAM) return 0;
-    for (uint32_t i = 0; i < sizeof AE_CAB - 1; i++) if (b[i] != AE_CAB[i]) return 0;
-    for (uint32_t i = 0; i + 12 < (uint32_t)r; i++) {
-        if ((i == 0 || b[i - 1] == '\n') && !__builtin_memcmp(b + i, "soma_prueba=", 12)) {
-            char c = b[i + 12]; return c >= '0' && c <= '3' ? c : 0;
-        }
-    }
-    return '0';
+    if (r != (int)AE_TAM || tam != AE_TAM || !genv_vale(b, AE_TAM)) return 0;
+    int c = genv_lee(b, AE_TAM, clave);
+    return c < 0 ? '0' : c;
 }
-static int ae_pon(char v, const char **why)
+static int ae_pon_en(const char *clave, char v, const char **why)
 {
     char *b = (char *)kmalloc(AE_TAM);
     if (!b) { *why = "sin memoria"; return -1; }
-    uint32_t k = 0;
-    for (const char *s = AE_CAB; *s; s++) b[k++] = *s;
-    for (const char *s = "soma_prueba="; *s; s++) b[k++] = *s;
-    b[k++] = v; b[k++] = '\n';
-    while (k < AE_TAM) b[k++] = '#';
-    int r = usbdisk_bootfile_write(AE_ARCHIVO, b, AE_TAM, why);
+    int r = -1;
+    if (!ae_lee_de(clave, b, why)) genv_nuevo(b, AE_TAM);
+    if (genv_pon(b, AE_TAM, clave, v) != 0) *why = "el bloque de GRUB esta lleno";
+    else r = usbdisk_bootfile_write(AE_ARCHIVO, b, AE_TAM, why);
     kfree(b);
     return r;
+}
+/* el valor de soma_prueba: '0'..'3', 0 si no hay archivo o no es un bloque de GRUB */
+static int ae_lee(char *b, const char **why) { int c = ae_lee_de("soma_prueba", b, why); return c >= '0' && c <= '3' ? c : 0; }
+static int ae_pon(char v, const char **why) { return ae_pon_en("soma_prueba", v, why); }
+
+/* SOMA_1633_DIAGNOSTICO: el escritorio esta en marcha: GRUB ya no tiene que sospechar de este arranque (soma_arranque = 0). Solo escribe
+ * si hace falta; sin el archivo (ISO, pendrive antiguo, arranque por BIOS) no hace nada. */
+void arranque_confirma(void)
+{
+    char *b = (char *)kmalloc(AE_TAM); const char *why = "";
+    if (!b) return;
+    int v = ae_lee_de("soma_arranque", b, &why);
+    kfree(b);
+    if (v && v != '0' && ae_pon_en("soma_arranque", '0', &why) != 0) { kprint("[ARRANQUE] no se pudo apuntar en el pendrive que ha ido bien: "); kprint(why); kprint("\n"); }
 }
 
 void actualiza_confirma(void)

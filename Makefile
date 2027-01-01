@@ -1479,6 +1479,7 @@ test:
 	@echo "[prueba] test_capa_1606"; python3 tests/test_capa_1606.py   # SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras
 	@echo "[prueba] test_ritmo_1607"; python3 tests/test_ritmo_1607.py   # SOMA_1607_RITMO: el ritmo del latido y la barra por franjas
 	@echo "[prueba] test_informes_1608"; python3 tests/test_informes_1608.py   # SOMA_1608_INFORMES: los informes tienen su hueco en la imagen del pendrive
+	@echo "[prueba] test_diag_1633"; $(HOST_CC) $(TEST_CFLAGS) tests/test_diag_1633.c -o build/tests/test_diag_1633 && ./build/tests/test_diag_1633 && python3 tests/test_diag_1633.py ./build/tests/test_diag_1633   # SOMA_1633_DIAGNOSTICO
 	@echo "[prueba] test_caja_1632"; $(HOST_CC) $(TEST_CFLAGS) tests/test_caja_1632.c -o build/tests/test_caja_1632 && ./build/tests/test_caja_1632   # SOMA_1632_CAJA_NEGRA
 	@echo "[prueba] test_informe_1631"; $(HOST_CC) $(TEST_CFLAGS) tests/test_informe_1631.c -o build/tests/test_informe_1631 && ./build/tests/test_informe_1631   # SOMA_1631_INFORME
 	@echo "[prueba] test_sin_cable_1609"; if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then $(HOST_CC) $(TEST_CFLAGS) -Wno-unused-function -DPLATFORM_X86 -Isrc -Isrc/core -Isrc/drivers -Isrc/net -Isrc/arch/x86_64 -Isrc/ui -Isrc/fs -Itests tests/test_sin_cable_1609.c -o build/tests/test_sin_cable_1609 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sin_cable_1609; else echo "== test_sin_cable_1609: solo en x86_64: SE OMITE"; fi   # SOMA_1609_SIN_CABLE: sin enlace y con la cola llena, enviar falla en el acto

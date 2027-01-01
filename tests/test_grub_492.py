@@ -24,7 +24,7 @@ def entradas(t):
 for nombre, mb in (("grub/grub.cfg", "multiboot "), ("grub/grub-t480s.cfg", "multiboot2 ")):
     t = (R / nombre).read_text()
     # SOMA_586_ACTUALIZA_SEGURA: "Version anterior" solo aparece tras una actualizacion (dentro de un if) y encadena la EFI de antes
-    e = [x for x in entradas(t) if not x[0].startswith("SOMA - Version anterior") and not x[0].startswith("Menu de arranque")]   # SOMA_923: la del menu (tecla m)
+    e = [x for x in entradas(t) if not x[0].startswith("SOMA - Version anterior") and not x[0].startswith("Menu de arranque") and not x[0].startswith("SOMA - Diagnostico")]   # SOMA_923: la del menu (tecla m); SOMA_1633: la de diagnostico, abajo
     top = [x for x in e if x[2] == 0]
     ck(len(top) == 3, f"{nombre}: tres entradas principales ({len(top)})")
     ck([x[0] for x in top] == ["SOMA - Escritorio", "SOMA - Terminal (modo texto)", "SOMA - Modo a prueba de fallos"], f"{nombre}: escritorio, terminal y a prueba de fallos, en ese orden")
@@ -52,6 +52,9 @@ e = entradas(usb)
 ck("soma.maquina=t480s" in e[0][1], "pendrive: el escritorio es la entrada por defecto de antes (T480s, teclado espanol)")
 ck("soma.usbdisk=on" in e[2][1], "pendrive: a prueba de fallos conserva el disco USB (los archivos)")
 ck(re.search(r"^submenu ", usb, re.M) is not None, "pendrive: lo demas en un submenu")
+diag = [x for x in e if x[0].startswith("SOMA - Diagnostico del arranque")]   # SOMA_1633_DIAGNOSTICO
+ck(len(diag) == 1 and diag[0][2] == 0 and "soma.maquina=t480s" in diag[0][1] and "soma.diag=1" in diag[0][1] and "soma.texto" in diag[0][1] and "soma.seguro" not in diag[0][1], "pendrive: el diagnostico arranca lo mismo que el escritorio")
+for t in re.findall(r'set default="([^"]+)"', usb): ck(any(x[0] == t for x in e), "GRUB elige una entrada que no existe: " + t)
 viejas = ["", "soma.maquina=t480s soma.ram=1", "soma.ram=1", "soma.teclado=es", "soma.teclado=us", "soma.maquina=t480s soma.smp=off"]
 opts = [x[1][len("multiboot2 /boot/soma.elf"):].strip() for x in e]
 ck(all(v in opts for v in viejas), "pendrive: siguen todas las opciones de antes")

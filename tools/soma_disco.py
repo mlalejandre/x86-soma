@@ -1321,20 +1321,22 @@ GRUBENV_TAM = 4096                                           # SOMA_586_ACTUALIZ
 # SOMA_1608_INFORMES: SOMA solo sabe reescribir en su sitio archivos que ya existan en la particion de arranque (no crea ninguno). Los
 # informes que guarda ahi, ademas de INFORME.TXT, van en la imagen como huecos vacios. Quien anada otro con usbdisk_bootfile_write lo
 # tiene que poner aqui: tests/test_informes_1608.py lo comprueba.
-INFORMES = {"BANCO.TXT": 128 * 1024, "GRAFICA.TXT": 64 * 1024}
+INFORMES = {"BANCO.TXT": 128 * 1024, "GRAFICA.TXT": 64 * 1024, "ARRANQUE.TXT": 384 * 1024}    # SOMA_1633_DIAGNOSTICO: ARRANQUE.TXT
 
 
 def huecos_informes():
     r = {}
     for nombre, tam in INFORMES.items():
         t = ("SOMA - %s\r\n\r\nAun no se ha medido nada: lo rellena la orden 'escritorio banco compara' de SOMA.\r\n" % nombre).encode()
+        if nombre == "ARRANQUE.TXT":
+            t = (b"SOMA - ARRANQUE.TXT\r\n\r\nVacio: lo rellena el arranque en modo diagnostico (en el menu de arranque, tecla m).\r\n")
         r[nombre] = t + b"\n" * (tam - len(t))
     return r
 
 
 def grubenv(prueba):
     """el bloque de entorno de GRUB con soma_prueba (ver grub/grub-t480s.cfg)"""
-    b = b"# GRUB Environment Block\n" + b"soma_prueba=%d\n" % prueba
+    b = b"# GRUB Environment Block\n" + b"soma_prueba=%d\n" % prueba + b"soma_arranque=0\n"      # SOMA_1633_DIAGNOSTICO
     return b + b"#" * (GRUBENV_TAM - len(b))
 
 

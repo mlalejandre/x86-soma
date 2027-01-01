@@ -19,6 +19,7 @@
 #include "iwl.h"
 #include "caja.h"           /* SOMA_1632_CAJA_NEGRA */
 #include "caja_core.h"
+#include "panic.h"          /* SOMA_1633_DIAGNOSTICO */
 #include "bt.h"
 
 int dispatch_command(const char *cmd_line, char *out_buf, uint32_t max_out);
@@ -56,6 +57,62 @@ static void persist(uint32_t state)
     if (sysdisk_write(BOOTDIAG_LBA, &g_rec) == 0) (void)sysdisk_flush();
 }
 
+/* ------------------------------------------------------------------ SOMA_1633_DIAGNOSTICO: modo diagnostico (soma.diag=1)
+ * Con la entrada "Diagnostico del arranque" de GRUB (o solo, si el arranque anterior no llego al escritorio): en cada etapa, desde que hay
+ * pendrive, el registro entero va a ARRANQUE.TXT de la unidad SOMA; y si una etapa no acaba en DIAG_PLAZO_S, se escribe donde esta
+ * parada y se reinicia en caliente, para que el arranque siguiente guarde tambien eso (caja.c). Sin la opcion no cuesta nada. */
+#define DIAG_PLAZO_S 90u
+#define DIAG_CAP (384u * 1024u)                         /* el hueco de ARRANQUE.TXT (INFORMES, tools/soma_disco.py) */
+static int g_diag = -1;
+int bootdiag_diag(void) { if (g_diag < 0) g_diag = bootinfo_has_option("soma.diag=1"); return g_diag; }
+static void finaliza(char *s, uint32_t *n, uint32_t desde);
+static void diag_guarda(void)
+{
+    static int fallos; const char *why = "";
+    if (!bootdiag_diag() || !g_disk || fallos >= 2) return;
+    char *b = (char *)kmalloc(DIAG_CAP); if (!b) return;
+    soma_sbuf_t o = { b, DIAG_CAP, 0 }; b[0] = 0;
+    soma_sbuf_append_str(&o, "SOMA - diagnostico del arranque (soma.diag=1)\nEste archivo se reescribe en cada etapa: la ultima linea es lo ultimo que dio tiempo a guardar.\n"
+                             "Compartelo en https://github.com/mlalejandre/x86-soma/issues\nCompilado: " __DATE__ "\nOpciones de arranque: ");
+    soma_sbuf_append_str(&o, bootinfo_cmdline()); soma_sbuf_append_str(&o, "\n");
+    if (g_prev[0]) { soma_sbuf_append_str(&o, "El arranque ANTERIOR se quedo en la "); soma_sbuf_append_str(&o, g_prev); soma_sbuf_append_str(&o, "\n"); }
+    for (int i = 0; i < g_n; i++) { soma_sbuf_append_str(&o, "  "); soma_sbuf_append_u64(&o, (uint64_t)i + 1); soma_sbuf_append_str(&o, ". "); soma_sbuf_append_str(&o, g_name[i]); soma_sbuf_append_str(&o, "  "); soma_sbuf_append_u64(&o, g_t[i]); soma_sbuf_append_str(&o, " ms\n"); }
+    soma_sbuf_append_str(&o, g_done ? "Llego al escritorio.\n\n" : "\n");
+    uint32_t desde = o.len;
+    char *l = (char *)kmalloc(256u * 1024u + 1);
+    if (l) {
+        if (caja_hay_anterior()) {
+            uint32_t n = caja_anterior_lee(l, 256u * 1024u + 1);
+            soma_sbuf_append_str(&o, "== Registro del arranque ANTERIOR: "); soma_sbuf_append_str(&o, caja_anterior_como()); soma_sbuf_append_str(&o, " ==\n");
+            o.len += it_registro(b + o.len, 120u * 1024u, l, n); b[o.len] = 0;
+        }
+        uint32_t n = klog_snapshot(l, 256u * 1024u + 1);
+        soma_sbuf_append_str(&o, "\n== Registro de este arranque ==\n");
+        o.len += it_registro(b + o.len, o.cap - o.len - 64, l, n); b[o.len] = 0;
+        kfree(l);
+    }
+    finaliza(b, &o.len, desde);
+    if (usbdisk_bootfile_write("ARRANQUE.TXT", b, o.len, &why) != 0 && ++fallos == 1) { kprint("[DIAGNOSTICO] no se puede guardar ARRANQUE.TXT: "); kprint(why); kprint("\n"); }
+    kfree(b);
+}
+/* desde el tic del reloj (idt.c), solo mientras se arranca. rip, rbp, rsp: lo que se estaba ejecutando */
+void bootdiag_tic(uint64_t rip, uint64_t rbp, uint64_t rsp)
+{
+    static uint32_t dicho; uint32_t t;
+    if (g_done || !g_n || (t = (uint32_t)timer_get_uptime_ms() - g_t[g_n - 1]) < 30000u) return;
+    if (dicho != (uint32_t)g_n) {
+        dicho = (uint32_t)g_n;
+        kprint("\n[ARRANQUE] la etapa \""); kprint(g_name[g_n - 1]); kprint("\" lleva 30 segundos. Si no avanza, reinicia el equipo: SOMA arrancara en modo diagnostico.\n");
+    }
+    if (!bootdiag_diag() || t < DIAG_PLAZO_S * 1000u) return;
+    bootfb_console_panic();
+    kprint("\n!!! DIAGNOSTICO: el arranque esta parado en la etapa "); kprint_dec((uint32_t)g_n); kprint("/13: "); kprint(g_name[g_n - 1]); kprint("\nEjecutando en:\n");
+    panic_print_context(rip, 0, rbp, rsp);
+    kprint("Se reinicia: el arranque siguiente guardara todo esto en el pendrive.\n");
+    caja_estado(CAJA_PANICO);
+    caja_reinicia();
+}
+
 void bootdiag_stage(const char *name, const char *grub_opt)
 {
     if (g_done || g_n >= BD_MAX) return;
@@ -63,6 +120,11 @@ void bootdiag_stage(const char *name, const char *grub_opt)
     kprint("[ARRANQUE "); kprint_dec((uint32_t)g_n); kprint("/13] "); kprint(name); kprint("\n");
     caja_etapa((uint32_t)g_n);                           /* SOMA_1632_CAJA_NEGRA */
     persist(1);
+    diag_guarda();                                       /* SOMA_1633_DIAGNOSTICO */
+    {   /* soma.cuelga=N: para probar todo esto, esta etapa no avanza nunca (1 a 13) */
+        char op[16] = "soma.cuelga="; uint32_t k = 12; if (g_n >= 10) op[k++] = (char)('0' + g_n / 10); op[k++] = (char)('0' + g_n % 10); op[k] = 0;
+        if (bootinfo_has_option(op)) { kprint("[ARRANQUE] soma.cuelga: aqui se para, a proposito\n"); for (;;) __asm__ volatile ("pause"); }
+    }
 }
 
 void bootdiag_disk_ready(void)
@@ -361,6 +423,8 @@ static void saver(void *a)
     if (usb != 0) { kprint("[INFORME] pendrive: "); kprint(why); kprint("\n"); }
     kprint("[INFORME] "); kprint(g_status); kprint("\n");
     kfree(buf);
+    diag_guarda();                                       /* SOMA_1633_DIAGNOSTICO: con el final */
+    { extern void arranque_confirma(void); arranque_confirma(); }
     { extern void actualiza_confirma(void); actualiza_confirma(); }   /* SOMA_586_ACTUALIZA_SEGURA: la version a prueba, confirmada */
     g_busy = 0;
 }
