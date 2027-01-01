@@ -1460,6 +1460,7 @@ static int pun_lleva(int32_t x, int32_t y)
     return 1;
 }
 /* pantalla puntero [on|off]: 0 o 1 lo apaga o lo enciende; otro valor solo consulta. Devuelve 1 si ahora lo lleva el controlador */
+void fb_puntero_apagado(void) { pun_quiere = 0; }                       /* SOMA_1616: ofrecido, pero hasta que se pida no se usa */
 int fb_puntero_orden(int on) { if (on == 0 || on == 1) pun_quiere = on; return pun_on; }
 static void sal_mas(int32_t x, int32_t y, int32_t w, int32_t h)
 {

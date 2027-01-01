@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1616_INTEL_PUNTERO -->
+### El puntero, por hardware en la gráfica Intel, apagado hasta probarlo (1616)
+
+- La gráfica del T480s puede pintar el puntero sola: moverlo no toca la pantalla ni espera al escritorio. `pantalla puntero on` lo enciende. Falta probarlo en el T480s.
+- Antes de usarlo comprueba que el panel lo toma y que no se queda sin datos.
+- Ver [docs/PARCHE_1616_INTEL_PUNTERO.md](docs/PARCHE_1616_INTEL_PUNTERO.md).
+
 <!-- SOMA_1615_TERMINAL_QUIETA -->
 ### La Terminal y Dibujar, quietas con el ratón encima (1615)
 

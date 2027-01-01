@@ -939,6 +939,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Pasear el puntero no gasta**: una ventana solo se repinta si algo cambia bajo el ratón ([1613](docs/PARCHE_1613_RATON_QUIETO.md)). <!-- SOMA_1613_RATON_QUIETO -->
 - **Imagen sin cortes con la gráfica Intel**: cada fotograma se enseña entero en el refresco del panel (apagado hasta probarlo: `pantalla cambio prueba`) ([1614](docs/PARCHE_1614_INTEL_CAMBIO.md)). <!-- SOMA_1614_INTEL_CAMBIO -->
 - **La Terminal, quieta con el ratón encima**: solo se repinta si cambia lo que se resalta ([1615](docs/PARCHE_1615_TERMINAL_QUIETA.md)). <!-- SOMA_1615_TERMINAL_QUIETA -->
+- **Puntero por hardware en la Intel** (apagado hasta probarlo: `pantalla puntero on`) ([1616](docs/PARCHE_1616_INTEL_PUNTERO.md)). <!-- SOMA_1616_INTEL_PUNTERO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

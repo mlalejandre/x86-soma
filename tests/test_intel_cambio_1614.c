@@ -14,25 +14,7 @@
 static int fallos, total;
 #define CK(c, ...) do { total++; if (!(c)) { if (fallos++ < 12) { printf("FALLO %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
-enum { ENT = 65536 };
-struct maq { uint32_t pci2[64]; struct { uint32_t off, v; } reg[64]; int nreg; uint64_t gtt[ENT]; int escr_reg, escr_gtt, sordo, vaciada; uint64_t us; uint32_t pedida, viva; uint64_t cuadro; };
-static uint32_t *reg(struct maq *m, uint32_t off) { for (int i = 0; i < m->nreg; i++) if (m->reg[i].off == off) return &m->reg[i].v; m->reg[m->nreg].off = off; m->reg[m->nreg].v = 0; return &m->reg[m->nreg++].v; }
-static void panel(struct maq *m) { const uint64_t c = m->us / 16670u; if (c != m->cuadro) { m->cuadro = c; if (!m->sordo) m->viva = m->pedida; } }
-static uint32_t f_pci(void *c, uint32_t dev, uint32_t off) { struct maq *m = c; return dev == 2 ? m->pci2[(off & 0xFCu) >> 2] : 0xFFFFFFFFu; }
-static uint32_t f_lee(void *c, uint32_t off) { struct maq *m = c; panel(m); return off == PLANE_SURFLIVE ? (m->viva | 0x20u) : *reg(m, off); }   /* 0x20: asi lo leyo la sonda en el portatil */
-static void f_pon(void *c, uint32_t off, uint32_t v) { struct maq *m = c; panel(m); if (off == GFX_FLSH_CNTL) m->vaciada++; else m->escr_reg++; *reg(m, off) = v; if (off == PLANE_SURF) m->pedida = v; }
-static uint64_t f_gtt(void *c, uint32_t i) { struct maq *m = c; return i < ENT ? m->gtt[i] : 1; }
-static void f_gtt_pon(void *c, uint32_t i, uint64_t v) { struct maq *m = c; m->escr_gtt++; if (i < ENT) m->gtt[i] = v; }
-static void f_espera(void *c, uint32_t us) { struct maq *m = c; m->us += us; }
-/* el T480s, con `hasta` entradas de la tabla puestas */
-static void t480s(struct maq *m, uint32_t hasta)
-{
-    memset(m, 0, sizeof *m);
-    m->pci2[0] = 0x59178086u; m->pci2[1] = 0x00100007u; m->pci2[2] = 0x03000007u; m->pci2[4] = 0xEB000004u; m->pci2[6] = 0xA000000Cu;
-    m->pci2[0x50 >> 2] = 0x01C1u; m->pci2[0x5C >> 2] = 0x9A800001u;
-    *reg(m, PLANE_CTL) = 0x84000000u; *reg(m, PLANE_STRIDE) = 0x78u; *reg(m, PLANE_SIZE) = (1079u << 16) | 1919u; *reg(m, PSR_CTL) = 0x00100001u; *reg(m, PSR2_CTL) = 0x00002811u;
-    for (uint32_t i = 0; i < hasta; i++) m->gtt[i] = 0x9A800001ull + (uint64_t)i * 4096u;
-}
+#include "intel_simulada.h"
 #define FB 0xA0000000ull
 static int prep(struct maq *m, struct pi_estado *e) { struct pi_acceso a = { f_pci, f_lee, f_pon, f_gtt, f_gtt_pon, f_espera, m }; return pi_prepara(&a, e, 1920, 1080, 7680, FB); }
 

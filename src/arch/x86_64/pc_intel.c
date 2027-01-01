@@ -116,6 +116,128 @@ int pi_prueba(const struct pi_acceso *a, struct pi_estado *e)
     if (r) pi_ensena(a, e, 0);
     return r;
 }
+/* ---------------------------------------------------------------- SOMA_1616_INTEL_PUNTERO
+ * La grafica tiene un plano aparte para el puntero: una imagen pequena que mezcla encima de la pantalla al mandarla al panel. Moverlo es
+ * escribir su posicion, y no toca la memoria de la pantalla ni espera a nadie.
+ *
+ * El firmware lo deja apagado y SIN sitio en el bufer por el que pasan los datos al panel (892 bloques de 512 bytes en una tuberia sola).
+ * Pero en el T480s solo le dio al plano 1 la primera mitad: al puntero se le dan los 32 ultimos, que no son de nadie. Si algun plano
+ * encendido los estuviera usando, no se sigue. La marca de agua (cuando pedir mas datos) es la minima del nivel 0, con holgura; los
+ * demas niveles, los de ahorro, siguen apagados, como los tiene el plano 1.
+ * Orden de escritura: la posicion y las demas surten efecto al escribir CUR_BASE, en el retrazado. Si se mueve cien veces por cuadro, se
+ * ve la ultima. */
+#define CUR_CTL         0x70080u
+#define CUR_BASE        0x70084u
+#define CUR_POS         0x70088u
+#define CUR_FBC_CTL     0x700A0u
+#define CUR_SURFLIVE    0x700ACu
+#define CUR_WM0         0x70140u
+#define CUR_BUF_CFG     0x7017Cu
+#define PLANE_BUF_CFG   0x7027Cu
+#define DE_PIPE_IMR     0x44404u
+#define DE_PIPE_IIR     0x44408u
+#define DBUF_CTL        0x45008u
+#define DBUF_BLOQUES    892u
+#define CUR_MODO_64     0x27u                                          /* 64x64, 32 bits con alfa premultiplicado */
+
+/* 1 si los bloques [de, a) no son de ningun plano encendido de la tuberia */
+static int pi_bloques_libres(const struct pi_acceso *a, uint32_t t, uint32_t de, uint32_t hasta, int mira_puntero)
+{
+    for (uint32_t n = 0; n < 3; n++) {
+        if (!(a->lee(a->ctx, PLANE_CTL + t + n * 0x100u) >> 31)) continue;
+        const uint32_t c = a->lee(a->ctx, PLANE_BUF_CFG + t + n * 0x100u), ini = c & 0x3FFu, fin = (c >> 16) & 0x3FFu;
+        if (fin < ini || (fin >= de && ini < hasta)) return 0;
+    }
+    if (mira_puntero && (a->lee(a->ctx, CUR_CTL + t) & 0x27u)) { const uint32_t c = a->lee(a->ctx, CUR_BUF_CFG + t); if (((c >> 16) & 0x3FFu) >= de && (c & 0x3FFu) < hasta) return 0; }
+    return 1;
+}
+void pi_hambre_vigila(const struct pi_acceso *a, const struct pi_estado *e)
+{
+    const uint32_t d = (uint32_t)e->tuberia * 0x10u, m = a->lee(a->ctx, DE_PIPE_IMR + d);
+    if (m >> 31) a->pon(a->ctx, DE_PIPE_IMR + d, m & 0x7FFFFFFFu);    /* que se apunte; sin IER ni la maestra, no interrumpe a nadie */
+    a->pon(a->ctx, DE_PIPE_IIR + d, 0x80000000u);
+}
+int pi_hambre(const struct pi_acceso *a, const struct pi_estado *e)
+{
+    const uint32_t d = (uint32_t)e->tuberia * 0x10u;
+    if (!(a->lee(a->ctx, DE_PIPE_IIR + d) >> 31)) return 0;
+    a->pon(a->ctx, DE_PIPE_IIR + d, 0x80000000u);
+    return 1;
+}
+int pi_pun_prepara(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p)
+{
+    p->ok = p->puesto = p->cual = 0; p->movs = 0;
+    if (!e->ok) return PI_MEMORIA;
+    const uint32_t t = (uint32_t)e->tuberia * 0x1000u, hueco = e->hueco - e->bytes, sitio = e->hueco - 2u * PI_PUN_BYTES;
+    if (hueco < 2u * PI_PUN_BYTES + 32768u) return PI_SITIO;           /* y que no quede pegado al final de la pantalla */
+    if (!(a->lee(a->ctx, DBUF_CTL) >> 31) || (a->lee(a->ctx, CUR_CTL + t) & 0x27u)) return PI_REPARTO;
+    if (!pi_bloques_libres(a, t, DBUF_BLOQUES - PI_PUN_BLOQ, DBUF_BLOQUES, 0)) return PI_REPARTO;
+    p->sup[0] = e->sup[0] + sitio; p->sup[1] = p->sup[0] + PI_PUN_BYTES;
+    p->buf_antes = a->lee(a->ctx, CUR_BUF_CFG + t); p->wm_antes = a->lee(a->ctx, CUR_WM0 + t);
+    p->ok = 1;
+    return 0;
+}
+int pi_pun_imagen(volatile uint32_t *d, const uint32_t *argb, int32_t ancho, int32_t alto)
+{
+    if (!d || !argb || ancho <= 0 || alto <= 0 || ancho > (int32_t)PI_PUN_LADO || alto > (int32_t)PI_PUN_LADO) return -1;
+    for (int32_t y = 0; y < (int32_t)PI_PUN_LADO; y++) for (int32_t x = 0; x < (int32_t)PI_PUN_LADO; x++) {
+        uint32_t v = x < ancho && y < alto ? argb[y * ancho + x] : 0, al = v >> 24;
+        if (al != 255u) { const uint32_t r = (((v >> 16) & 0xFFu) * al + 127u) / 255u, g = (((v >> 8) & 0xFFu) * al + 127u) / 255u, b = ((v & 0xFFu) * al + 127u) / 255u; v = al << 24 | r << 16 | g << 8 | b; }
+        d[y * (int32_t)PI_PUN_LADO + x] = v;
+    }
+    return 0;
+}
+static uint32_t pi_pos(int32_t x, int32_t y) { return (y < 0 ? 0x80000000u | (uint32_t)-y << 16 : (uint32_t)y << 16) | (x < 0 ? 0x8000u | (uint32_t)-x : (uint32_t)x); }   /* signo y valor */
+void pi_pun_ensena(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p, int cual, int32_t x, int32_t y)
+{
+    if (!p->ok || !e->ok) return;
+    const uint32_t t = (uint32_t)e->tuberia * 0x1000u;
+    if (cual == 0 || cual == 1) p->cual = cual;
+    if (!p->puesto) {
+        a->pon(a->ctx, CUR_BUF_CFG + t, (DBUF_BLOQUES - 1u) << 16 | (DBUF_BLOQUES - PI_PUN_BLOQ));
+        a->pon(a->ctx, CUR_WM0 + t, 0x80000000u | 1u << 14 | 8u);      /* una fila de 64 puntos es medio bloque: 8 son 16 filas de margen */
+        a->pon(a->ctx, CUR_FBC_CTL + t, 0);
+    }
+    a->pon(a->ctx, CUR_CTL + t, CUR_MODO_64);
+    a->pon(a->ctx, CUR_POS + t, pi_pos(x, y));
+    a->pon(a->ctx, CUR_BASE + t, p->sup[p->cual]);
+    p->puesto = 1;
+}
+int pi_pun_mueve(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p, int32_t x, int32_t y)
+{
+    if (!p->ok || !p->puesto || x <= -(int32_t)PI_PUN_LADO || y <= -(int32_t)PI_PUN_LADO || x > 8191 || y > 8191) return -1;
+    const uint32_t t = (uint32_t)e->tuberia * 0x1000u;
+    a->pon(a->ctx, CUR_POS + t, pi_pos(x, y));
+    a->pon(a->ctx, CUR_BASE + t, p->sup[p->cual]);
+    p->movs++;
+    return 0;
+}
+void pi_pun_quita(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p)
+{
+    if (!p->ok || !p->puesto) return;
+    const uint32_t t = (uint32_t)e->tuberia * 0x1000u;
+    a->pon(a->ctx, CUR_CTL + t, 0);
+    a->pon(a->ctx, CUR_POS + t, 0);
+    a->pon(a->ctx, CUR_BASE + t, 0);                                  /* su reparto se queda puesto: apagado no gasta, y quitarselo antes del retrazado dejaria al panel sin datos */
+    p->puesto = 0;
+}
+int pi_pun_prueba(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p)
+{
+    if (!p->ok) return PI_REPARTO;
+    const uint32_t t = (uint32_t)e->tuberia * 0x1000u; int r = 0;
+    pi_hambre_vigila(a, e); a->espera_us(a->ctx, 20000u);
+    if (pi_hambre(a, e)) r = PI_HAMBRE;                                /* ya le pasaba antes de empezar: no es de fiar */
+    if (!r) {
+        uint32_t us = 0;
+        pi_pun_ensena(a, e, p, 0, 200, 200);
+        while ((a->lee(a->ctx, CUR_SURFLIVE + t) & ~0xFFFu) != p->sup[0] && us < 60000u) { a->espera_us(a->ctx, 100u); us += 100u; }
+        if (us >= 60000u) r = PI_NO_OBEDECE;
+        for (int i = 0; i < 6 && !r; i++) { (void)pi_pun_mueve(a, e, p, 100 + i * 300, 50 + i * 190); a->espera_us(a->ctx, 20000u); if (pi_hambre(a, e)) r = PI_HAMBRE; }
+    }
+    pi_pun_quita(a, e, p);
+    if (r) { a->espera_us(a->ctx, 20000u); p->ok = 0; }
+    return r;
+}
 const char *pi_motivo(int r)
 {
     switch (r) {
@@ -130,6 +252,8 @@ const char *pi_motivo(int r)
     case PI_PROYECTA: return "no se han podido proyectar las otras dos memorias";
     case PI_NO_OBEDECE: return "el panel no ha ensenado la memoria pedida: se ha vuelto a la primera";
     case PI_NO_VUELVE: return "el panel no confirma que ha vuelto a la primera memoria";
+    case PI_REPARTO: return "no hay sitio libre en el bufer de la pantalla, o ya lo usa alguien";
+    case PI_HAMBRE: return "el panel se ha quedado sin datos en la prueba";
     default: return "motivo sin nombre";
     }
 }
@@ -210,6 +334,42 @@ static void ctl_ensena(int cual) { pi_ensena(&k, &g_e, cual); }
 static int ctl_visible(void) { return pi_visible(&k, &g_e); }
 static int ctl_prueba(void) { return g_r = pi_prueba(&k, &g_e); }
 static void ctl_deja(void) { pi_ensena(&k, &g_e, 0); }
+/* SOMA_1616_INTEL_PUNTERO */
+static struct pi_puntero g_p; static int g_pr = PI_REPARTO, g_phecho;
+static volatile uint32_t *pun_mem(int k) { return (volatile uint32_t *)(uintptr_t)(FB_VIRT_ADDR + g_p.sup[k] - g_e.sup[0]); }
+static int pun_lista(void)                                             /* la primera vez: mirar, proyectar y probar */
+{
+    if (g_phecho) return g_p.ok ? 0 : -1;
+    g_phecho = 1;
+    const struct bootfb_info *f = bootfb_get();
+    if (!g_e.ok && (g_pr = mira(&k, f->width, f->height)) != 0) return -1;
+    if ((g_pr = pi_pun_prepara(&k, &g_e, &g_p)) != 0) return -1;
+    const uint32_t de = g_p.sup[0] - g_e.sup[0];
+    for (uint32_t o = 0; o < 2u * PI_PUN_BYTES; o += PAG)
+        if (vmm_map_page(FB_VIRT_ADDR + de + o, f->addr + de + o, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | PTE_PWT_PI) != 0) { g_p.ok = 0; g_pr = PI_PROYECTA; return -1; }
+    for (uint32_t i = 0; i < 2u * PI_PUN_BYTES / 4u; i++) pun_mem(0)[i] = 0;   /* transparente para la prueba */
+    return (g_pr = pi_pun_prueba(&k, &g_e, &g_p)) == 0 ? 0 : -1;
+}
+static int pun_forma(const uint32_t *argb, int32_t ancho, int32_t alto, int32_t punta_x, int32_t punta_y)
+{
+    (void)punta_x; (void)punta_y;                                      /* fb.c ya da la esquina */
+    if (pun_lista() != 0) return -1;
+    const int otra = g_p.puesto ? 1 - g_p.cual : g_p.cual;             /* en la que no se ve: la forma cambia de golpe */
+    if (pi_pun_imagen(pun_mem(otra), argb, ancho, alto) != 0) return -1;
+    g_p.cual = otra;
+    return 0;
+}
+static int pun_mueve(int32_t x, int32_t y, int visible)
+{
+    static int puesta = -1;
+    if (!g_p.ok) return -1;
+    if (!visible) { pi_pun_quita(&k, &g_e, &g_p); puesta = -1; return 0; }
+    if (!g_p.puesto || puesta != g_p.cual) { puesta = g_p.cual; pi_pun_ensena(&k, &g_e, &g_p, g_p.cual, x, y); g_p.movs++; return 0; }
+    return pi_pun_mueve(&k, &g_e, &g_p, x, y);
+}
+static const struct pantalla_puntero pctl = { "Intel de generacion 9", pun_forma, pun_mueve };
+/* en un panico: la memoria del firmware y sin puntero */
+static void vuelve(void) { pi_ensena(&k, &g_e, 0); pi_pun_quita(&k, &g_e, &g_p); }
 static const struct pantalla_cambio ctl = { "Intel de generacion 9, tres memorias, en el retrazado", ctl_prepara, ctl_ensena, 0, ctl_deja, ctl_tercera, ctl_visible, ctl_prueba };
 
 int pc_intel_activa(void)
@@ -219,7 +379,8 @@ int pc_intel_activa(void)
     g_bar = lo & ~0xFull; if (((lo >> 1) & 3u) == 2u) g_bar |= (uint64_t)pci_config_read32(0, 2, 0, 0x14) << 32;
     const struct bootfb_info *f = bootfb_get();
     if ((g_r = mira(&k_solo_mira, f->width, f->height)) != 0) return g_r;   /* en el arranque no se escribe nada en la grafica */
-    bootfb_vuelve = ctl_deja;
+    bootfb_vuelve = vuelve;
+    if (!bootinfo_disabled("puntero")) { fb_puntero_apagado(); fb_puntero_pon(&pctl); }   /* SOMA_1616_INTEL_PUNTERO: ofrecido y apagado: pantalla puntero on */
     if (bootinfo_disabled("cambio")) return 1;
     fb_cambio_apagado();                                              /* hasta que se vea bien en el portatil, se enciende a mano */
     fb_cambio_pon(&ctl);
@@ -258,6 +419,11 @@ uint32_t pc_intel_texto(char *o, uint32_t cap)
         if (g_e.tardo_us) { soma_str_put(o, cap, &p, "; en la prueba, el mas lento tardo "); soma_str_put_dec(o, cap, &p, g_e.tardo_us / 1000u); soma_str_put(o, cap, &p, " ms"); }
     }
     soma_str_put(o, cap, &p, "\n");
+    if (g_phecho) {                                                    /* SOMA_1616_INTEL_PUNTERO */
+        soma_str_put(o, cap, &p, "  puntero de la Intel: "); soma_str_put(o, cap, &p, g_pr ? pi_motivo(g_pr) : g_p.puesto ? "encendido" : "probado, apagado");
+        if (!g_pr) { soma_str_put(o, cap, &p, ", "); soma_str_put_dec(o, cap, &p, g_p.movs); soma_str_put(o, cap, &p, " movimientos; el panel se ha quedado sin datos: "); soma_str_put(o, cap, &p, pi_hambre(&k, &g_e) ? "SI, alguna vez" : "no"); }
+        soma_str_put(o, cap, &p, "\n");
+    }
     return p;
 }
 #endif

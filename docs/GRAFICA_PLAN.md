@@ -131,3 +131,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | C. Las aplicaciones avisan solo de los cambios de verdad: el ratón | [1613](PARCHE_1613_RATON_QUIETO.md) | Hecho y probado en QEMU |
 | E. Intel: cambio de búfer en el retrazado, con tres memorias | [1614](PARCHE_1614_INTEL_CAMBIO.md) | Hecho y probado con una gráfica simulada y en QEMU. Apagado hasta probarlo en el T480s |
 | C. La Terminal y Dibujar también avisan solo de los cambios de verdad | [1615](PARCHE_1615_TERMINAL_QUIETA.md) | Hecho y probado en QEMU |
+| E. Intel: puntero por hardware | [1616](PARCHE_1616_INTEL_PUNTERO.md) | Hecho y probado con la gráfica simulada. Apagado hasta probarlo en el T480s |
