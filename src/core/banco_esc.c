@@ -30,6 +30,7 @@
 #include "acpi_sys.h"
 #include "usbdisk.h"
 #include "gpu_sonda.h"                                          /* SOMA_1608_INFORMES */
+#include "pc_intel_panel.h"                                     /* SOMA_1627_INTEL_PANEL */
 #include "pc_intel_calculo.h"                                   /* SOMA_1620_INTEL_MOTOR, SOMA_1623_INTEL_CALCULO */
 #include "pc_intel.h"                                           /* SOMA_1619_BANCO_INTEL */
 #endif
@@ -288,6 +289,7 @@ static void intel(void)
 #ifdef __x86_64__
     if (pc_intel_acceso()) {                                          /* SOMA_1620_INTEL_MOTOR: lo ultimo, y con el informe ya guardado */
         static char d[1700];
+        intel_paso("preguntar al panel"); (void)pn_texto(pc_intel_acceso(), d, sizeof d); kprint(d);
         intel_paso("los motores, para una orden de prueba"); (void)pc_intel_motor_prueba(d, sizeof d); kprint(d);
         intel_paso("un programa de la grafica"); (void)pc_intel_calculo_prueba(d, sizeof d); kprint(d);
         if (pc_intel_calculo_bien()) {                                /* SOMA_1624_FILTRO_GRAFICA: y el mismo tablero, con el CRT hecho por ella, cuatro segundos */

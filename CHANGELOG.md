@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1627_INTEL_PANEL -->
+### Preguntar al panel qué sabe hacer (1627)
+
+- `pantalla panel` lee del panel del portátil si sabe refrescarse solo (PSR), que es donde más queda por ahorrar con el escritorio quieto. Solo lee.
+- `escritorio banco intel` lo apunta en su informe.
+- Ver [docs/PARCHE_1627_INTEL_PANEL.md](docs/PARCHE_1627_INTEL_PANEL.md).
+
 <!-- SOMA_1626_MODELADO_RAPIDO -->
 ### La vista de Modelado 3D, en varios núcleos (1626)
 

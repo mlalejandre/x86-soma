@@ -142,3 +142,14 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | G. El filtro CRT y los demás modos de imagen de Consolas, por la gráfica | [1624](PARCHE_1624_FILTRO_GRAFICA.md) | Hecho y probado en QEMU. Apagado hasta pasarlo en el T480s |
 | G. Los colores del vídeo a pantalla completa, por la gráfica | [1625](PARCHE_1625_VIDEO_GRAFICA.md) | Hecho y probado en QEMU. Apagado hasta pasarlo en el T480s |
 | G. Modelado 3D | [1626](PARCHE_1626_MODELADO_RAPIDO.md) | Hecho en el procesador, en varios núcleos: la gráfica no compensaba |
+| E. Ahorro de pantalla: preguntar al panel si sabe refrescarse solo | [1627](PARCHE_1627_INTEL_PANEL.md) | Hecho y probado con un panel simulado. Falta la respuesta del T480s |
+
+## Lo que falta
+
+Todo esto depende de lo que conteste el T480s a los parches 1621 a 1627.
+
+- **Encender de serie** los filtros y los colores del vídeo (1624 y 1625), cuando se hayan visto bien.
+- **Autorrefresco del panel** (fase E), si el panel sabe (1627). Es lo que más puede bajar el consumo con el escritorio quieto.
+- **Componer el escritorio con la gráfica**: solo ayuda a las ventanas translúcidas. Hay que ver antes cuánto tarda de verdad un programa de la gráfica (1623) y cuánto gasta.
+- **Descodificar vídeo con la gráfica**: es otro motor, con sus propias órdenes, y hay que empezar por preguntarle como en el 1620. Quitaría al procesador casi todo el trabajo de un vídeo.
+- **WebGL**: el camino ya está (programas propios, con memoria aislada). Falta un traductor de los programas de las páginas a los núcleos de la gráfica, que es tan grande como todo lo anterior junto. Hasta entonces, WebGL sigue en el procesador.

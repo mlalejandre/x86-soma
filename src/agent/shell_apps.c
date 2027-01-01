@@ -366,6 +366,7 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 #include "barrido.h"                                                 /* SOMA_904_LEER_BARRIDO */
 #include "pc_intel_calculo.h"                                        /* SOMA_1620_INTEL_MOTOR, SOMA_1623_INTEL_CALCULO */
 #include "pc_intel.h"                                                /* SOMA_1614_INTEL_CAMBIO */
+#include "pc_intel_panel.h"                                          /* SOMA_1627_INTEL_PANEL */
 #include "gpu_sonda.h"                                               /* SOMA_1600_GPU_SONDA */
 #include "virtio_gpu.h"                                              /* SOMA_1603_VIRTIO_GPU */
 /* SOMA_154_T480S: "pantalla" */
@@ -401,6 +402,10 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
     if (args && args[0] == 'm' && args[1] == 'o' && args[2] == 't') {   /* SOMA_1620_INTEL_MOTOR: "pantalla motor" */
         static char d[2600]; const uint32_t n = pc_intel_motor_prueba(d, sizeof d);
         if (pc_intel_acceso()) (void)pc_intel_calculo_prueba(d + n, (uint32_t)sizeof d - n);   /* SOMA_1623_INTEL_CALCULO: y dos imagenes hechas con un programa */
+        kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
+    }
+    if (args && args[0] == 'p' && args[1] == 'a' && args[2] == 'n') {   /* SOMA_1627_INTEL_PANEL: "pantalla panel" */
+        static char d[900]; (void)pn_texto(pc_intel_acceso(), d, sizeof d);
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     if (args && args[0] == 'f' && args[1] == 'i' && args[2] == 'l') {   /* SOMA_1624_FILTRO_GRAFICA: "pantalla filtro [on|off]" */

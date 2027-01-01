@@ -119,6 +119,7 @@ OBJS_ARCH += $(BUILD)/barrido.o     # SOMA_885_SIN_DESGARRO: la linea que barre 
 OBJS_ARCH += $(BUILD)/gpu_sonda.o   # SOMA_1600_GPU_SONDA: sonda de la grafica Intel, solo lectura (pantalla grafica)
 OBJS_ARCH += $(BUILD)/pc_bochs.o    # SOMA_1602_CAMBIO_BUFER: controlador de la tarjeta de QEMU (cambio de bufer)
 OBJS_ARCH += $(BUILD)/pc_intel.o    # SOMA_1614_INTEL_CAMBIO: cambio de bufer en las graficas Intel de generacion 9
+OBJS_ARCH += $(BUILD)/pc_intel_panel.o   # SOMA_1627_INTEL_PANEL: preguntar al panel que sabe hacer
 OBJS_ARCH += $(BUILD)/pc_intel_calculo.o   # SOMA_1623_INTEL_CALCULO: programas en los nucleos de la grafica Intel
 OBJS_ARCH += $(BUILD)/pc_intel_motor.o   # SOMA_1620_INTEL_MOTOR: primer contacto con los motores de la grafica Intel
 OBJS_ARCH += $(BUILD)/virtio_pci.o $(BUILD)/virtio_gpu.o   # SOMA_1603_VIRTIO_GPU: transporte virtio moderno y controlador de pantalla virtio-gpu
@@ -1476,6 +1477,7 @@ test:
 	@echo "[prueba] test_intel_motor_1620"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/arch/x86_64 -Isrc/drivers -Itests tests/test_intel_motor_1620.c -o build/tests/test_intel_motor_1620 && ./build/tests/test_intel_motor_1620   # SOMA_1620_INTEL_MOTOR: los motores de la Intel con una grafica que interpreta las ordenes
 	@echo "[prueba] test_intel_calculo_1623"; $(HOST_CC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/arch/x86_64 -Isrc/drivers -Isrc/apps -Itests tests/test_intel_calculo_1623.c src/apps/emu_filtro.c -o build/tests/test_intel_calculo_1623 -lm && ./build/tests/test_intel_calculo_1623   # SOMA_1623_INTEL_CALCULO: los programas de la grafica Intel en un interprete de sus nucleos
 	@echo "[prueba] test_video_grafica_1625"; HOST_CC="$(HOST_CC)" python3 tests/test_video_grafica_1625.py   # SOMA_1625_VIDEO_GRAFICA: los colores del video, en el programa de la grafica
+	@echo "[prueba] test_intel_panel_1627"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/arch/x86_64 -Isrc/drivers -Isrc/lang -Itests tests/test_intel_panel_1627.c -o build/tests/test_intel_panel_1627 && ./build/tests/test_intel_panel_1627   # SOMA_1627_INTEL_PANEL: la conversacion con el panel, con uno simulado
 	@echo "[prueba] test_tres_memorias_1621"; python3 tests/test_tres_memorias_1621.py   # SOMA_1621_TRES_MEMORIAS: el volcado con tres memorias copia solo lo que cambia y no se queda parado
 	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_emu_medida_759.c src/apps/emu_medida.c src/core/medidas.c -o build/tests/test_emu_medida_759 && ./build/tests/test_emu_medida_759   # SOMA_759_BANCO_SNES: megadrive medir
 	@echo "[prueba] test_emu_ritmo_795"; $(HOST_CC) $(TEST_CFLAGS) tests/test_emu_ritmo_795.c -o build/tests/test_emu_ritmo_795 && ./build/tests/test_emu_ritmo_795   # SOMA_795_RITMO: el ritmo con sonido
