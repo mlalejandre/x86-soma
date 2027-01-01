@@ -20,6 +20,8 @@ unsigned long pmm_inject_oom_hits(void);
  * de una proyeccion (el montón): NO es accesible por identidad. Las tablas de paginas y el DMA siguen usando pmm_alloc_frame. */
 uintptr_t pmm_alloc_frame_high(void);
 int pmm_caja_ram(void);                                 /* SOMA_1632_CAJA_NEGRA */
+uintptr_t pmm_alloc_2m(void);                           /* SOMA_1637_BLOQUES_GRANDES: 2 MiB alineados de la reserva alta, o 0 */
+void pmm_free_2m(uintptr_t phys_addr);
 uintptr_t pmm_alloc_frame_pz(void);                     /* SOMA_1628_BSS_PEREZOSO: solo perezosa.c (sin la inyeccion de pmm_inject_oom_after) */
 uint64_t pmm_reserva_baja(void);                        /* bytes del principio que no se reparten: BIOS, imagen del nucleo y virtqueue */
 void pmm_get_pools(size_t *low_free, size_t *high_free);

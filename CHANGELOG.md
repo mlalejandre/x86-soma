@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1637_BLOQUES_GRANDES -->
+### Los bloques grandes, aparte y con páginas de 2 MiB (1637)
+
+- Los bloques de 1 MiB o más del núcleo van en su propia zona, con páginas de 2 MiB, y al soltarlos la memoria vuelve al sistema. Con una ventana translúcida, 12 MiB menos.
+- Detrás de cada uno hay un hueco sin memoria: salirse es un fallo en el acto.
+- `oomtest` vuelve a pasar: fallaba desde el 606 por contar como perdidas las tablas de páginas de las pilas.
+- `heap` los enseña; `soma.grandes=off` lo quita.
+- Ver [docs/PARCHE_1637_BLOQUES_GRANDES.md](docs/PARCHE_1637_BLOQUES_GRANDES.md).
+
 <!-- SOMA_1636_CAPAS_JUSTAS -->
 ### La transparencia, a la medida de la ventana (1636)
 

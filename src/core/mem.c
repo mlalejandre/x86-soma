@@ -39,6 +39,13 @@ static uintptr_t kheap_base = KHEAP_BASE_FIJA;
 #define KHEAP_START        kheap_base
 uint64_t kheap_inicio(void) { return kheap_base; }
 #define KHEAP_ALEATORIO 1
+#include "mem_grande.h"                          /* SOMA_1637_BLOQUES_GRANDES */
+#define KHEAP_GRANDES 1
+/* los bloques grandes, a partir de 1 TiB (PML4[2]): ahi no hay identidad ni registros de dispositivos, y todos los espacios de proceso la copian. Como el
+ * monton, en un sitio al azar (606): un multiplo de 2 MiB dentro de 64 GiB */
+#define KHEAP_VENTANA 0x0000010000000000ULL
+#define KHEAP_VENTANA_SITIOS 32768u
+static uint64_t kheap_azar;
 #define KHEAP_FRAME()      pmm_alloc_frame_high()
 #else
 #include "platform.h"
@@ -80,8 +87,16 @@ volatile uint8_t kheap_owner;   /* dueno actual: lo cambia el planificador al co
 static struct block_header *heap_head = 0;
 static uint64_t heap_current_brk = 0;
 static size_t   heap_mapped_bytes = 0;
+#ifdef KHEAP_GRANDES
+uint64_t timer_get_uptime_ms(void);
+int bootinfo_has_option(const char *);
+static size_t gr_proyectado(void) { struct gr_cuenta c; gr_cuentas(&c); return (size_t)c.proyectado; }
+#else
+#define gr_proyectado() ((size_t)0)
+#endif
 static int      heap_initialized = 0;
 static struct kheap_counters heap_ctr;
+static volatile int heap_busy;     /* PARCHE 103: ver kmalloc */
 static size_t   heap_free_bytes;   /* PARCHE 128: suma de `size` de los bloques libres, al dia en bin_insert/bin_remove (kheap_stats ya no recorre el monton) */
 
 /* PARCHE 030: indices de bloques libres. Antes kmalloc y kfree recorrian la lista entera (coste O(n) por llamada: con
@@ -221,7 +236,7 @@ static int kheap_expand(size_t min_bytes)
     if (pages_needed == 0) pages_needed = 1;
 
     if (min_bytes > kheap_limit ||
-        heap_mapped_bytes + (pages_needed * VMM_PAGE_SIZE) > kheap_limit) {
+        heap_mapped_bytes + gr_proyectado() + (pages_needed * VMM_PAGE_SIZE) > kheap_limit) {
         return 0;
     }
 
@@ -304,6 +319,7 @@ void kheap_init(void)
         int ok = 0;
         if (c & (1u << 30)) for (int i = 0; i < 10 && !ok; i++) { unsigned char f; __asm__ volatile ("rdrand %0; setc %1" : "=r"(r), "=qm"(f)); ok = f; }
         if (!ok) { uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); r = ((uint64_t)hi << 32 | lo) * 0x9E3779B97F4A7C15ULL; r ^= r >> 29; }
+        kheap_azar = r * 0x9E3779B97F4A7C15ULL;
         kheap_base = KHEAP_BASE_FIJA + (uintptr_t)((r % KHEAP_AZAR_SITIOS) << 21);
     }
 #endif
@@ -321,6 +337,9 @@ void kheap_init(void)
     }
 
     heap_initialized = 1;
+#ifdef KHEAP_GRANDES
+    if (!bootinfo_has_option("soma.grandes=off")) gr_inicia(KHEAP_VENTANA + (((kheap_azar >> 20) % KHEAP_VENTANA_SITIOS) << 21));
+#endif
     kprint("KHEAP: Inicializado en 0x");
     if ((uint64_t)KHEAP_START >> 32) kprint_hex32((uint32_t)((uint64_t)KHEAP_START >> 32));   /* SOMA_157: base de 64 bits */
     kprint_hex32((uint32_t)KHEAP_START);
@@ -331,6 +350,19 @@ void kheap_init(void)
     kprint(" MiB)\n");
 }
 
+#ifdef KHEAP_GRANDES
+static void gr_pico(void) { struct gr_cuenta c; gr_cuentas(&c); if (heap_ctr.used_bytes + c.usado > heap_ctr.peak_used_bytes) heap_ctr.peak_used_bytes = heap_ctr.used_bytes + c.usado; }
+/* SOMA_1637_BLOQUES_GRANDES: lo llama netd cada poco: lo guardado que nadie ha vuelto a pedir vuelve al sistema */
+void kheap_latido(void)
+{
+    if (heap_busy || !heap_initialized) return;
+    heap_busy = 1; gr_caduca(timer_get_uptime_ms()); heap_busy = 0;
+}
+void kheap_suelta_guardado(void) { if (!heap_busy) { heap_busy = 1; gr_vacia(); heap_busy = 0; } }
+#else
+void kheap_latido(void) { }
+void kheap_suelta_guardado(void) { }
+#endif
 static void *kmalloc_impl(size_t size)
 {
     if (!heap_initialized) {
@@ -347,6 +379,13 @@ static void *kmalloc_impl(size_t size)
         return 0;
     }
 
+#ifdef KHEAP_GRANDES
+    if (size >= GR_MINIMO) {                       /* SOMA_1637_BLOQUES_GRANDES: aparte; si no se puede, aqui como siempre */
+        size_t hay = heap_mapped_bytes + gr_proyectado();
+        void *g = gr_pide(size, kheap_owner, kheap_limit > hay ? kheap_limit - hay : 0, timer_get_uptime_ms());
+        if (g) { gr_pico(); return g; }
+    }
+#endif
     size_t req = size;
     /* Datos + cola de control, alineado a 16 bytes estricta (minimo 32: cabe el nodo de libres) */
     size = (size + KHEAP_TAIL_MIN + 15) & ~15ULL;
@@ -402,7 +441,14 @@ static void *kmalloc_impl(size_t size)
 #define KHEAP_RESTO   (1u << 20)
 #endif
 static uint64_t heap_recortado;                 /* bytes devueltos al PMM desde el arranque */
-uint64_t kheap_devuelto(void) { return heap_recortado; }
+uint64_t kheap_devuelto(void)
+{
+#ifdef KHEAP_GRANDES
+    struct gr_cuenta c; gr_cuentas(&c); return heap_recortado + c.devuelto;
+#else
+    return heap_recortado;
+#endif
+}
 static void kheap_recorta(struct block_header *block)
 {
     if (block->next || block != heap_tail || block->size <= KHEAP_RECORTA) return;
@@ -428,6 +474,15 @@ static void kfree_impl(void *ptr)
 
     uintptr_t raw = (uintptr_t)ptr;
     heap_ctr.free_calls++;
+#ifdef KHEAP_GRANDES
+    if (gr_es(ptr)) {                              /* SOMA_1637_BLOQUES_GRANDES: se guardan hasta 48 MiB (o 1/16 del limite) por si vuelven a pedirlos */
+        size_t tope = kheap_limit / 16; if (tope > (48u << 20)) tope = 48u << 20;
+        int r = gr_suelta(ptr, tope, timer_get_uptime_ms());
+        if (r < 0) kheap_report("desbordamiento de buffer detectado en kfree", ptr);
+        if (!r) { heap_ctr.rejected_frees++; kprint("KHEAP: kfree rechazado: no es un bloque grande vivo (doble liberacion o puntero ajeno).\n"); }
+        return;
+    }
+#endif
 
     /* Nunca interpretar como cabecera un puntero arbitrario. */
     if ((raw & 0x0FULL) != 0 ||
@@ -508,7 +563,6 @@ static void kfree_impl(void *ptr)
 /* PARCHE 103 (Fase 1): guarda de reentrada. El heap no tiene cerrojo porque el nucleo es cooperativo a proposito (ver ESTABILIDAD,
  * parche 072): ninguna IRQ ni punto de desalojo debe caer dentro de kmalloc/kfree. Si algun dia ocurre (una IRQ que reserva memoria, un
  * hilo desalojado a mitad), en vez de corromper las listas en silencio se rechaza la llamada reentrante y se cuenta en reentries. */
-static volatile int heap_busy;
 int kheap_busy(void) { return heap_busy; }      /* SOMA_198 */
 void *kmalloc(size_t size)
 {
@@ -555,6 +609,11 @@ void kheap_stats(size_t *used, size_t *free_bytes)
     /* PARCHE 128: O(1). kheap_check() comprueba que los contadores coinciden con un recorrido completo. */
     if (used) *used = (size_t)heap_ctr.used_bytes;
     if (free_bytes) *free_bytes = heap_free_bytes;
+#ifdef KHEAP_GRANDES
+    struct gr_cuenta c; gr_cuentas(&c);
+    if (used) *used += (size_t)c.usado;
+    if (free_bytes) *free_bytes += (size_t)c.guardado;
+#endif
 }
 
 /* PARCHE 089: bytes vivos (con cabecera) por dueno */
@@ -569,6 +628,9 @@ void kheap_owner_usage(uint64_t out[256], uint32_t blocks[256])
         out[o] += b->size + sizeof(struct block_header);
         if (blocks) blocks[o]++;
     }
+#ifdef KHEAP_GRANDES
+    gr_duenos(out, blocks);
+#endif
 }
 void kheap_get_counters(struct kheap_counters *out)
 {
@@ -577,6 +639,10 @@ void kheap_get_counters(struct kheap_counters *out)
     *out = heap_ctr;
     out->mapped_bytes = heap_mapped_bytes;
     out->reentries = heap_ctr.reentries;
+#ifdef KHEAP_GRANDES
+    struct gr_cuenta c; gr_cuentas(&c);
+    out->mapped_bytes += c.proyectado; out->used_bytes += c.usado; out->live_blocks += c.vivos;
+#endif
 }
 
 /*
@@ -589,6 +655,9 @@ int kheap_check(void)
     if (!heap_initialized) return 0;
 
     int problems = 0;
+#ifdef KHEAP_GRANDES
+    if (gr_comprueba() != 0) { kheap_report("bloques grandes incoherentes", 0); problems++; }   /* SOMA_1637 */
+#endif
     uintptr_t expect = (uintptr_t)KHEAP_START;
 
     for (struct block_header *curr = heap_head; curr; curr = curr->next) {
@@ -652,6 +721,11 @@ void kheap_dump_stats(void)
     kprint("Memoria Usada:      "); kprint_dec((uint32_t)used); kprint(" bytes\n");
     kprint("Memoria Libre:      "); kprint_dec((uint32_t)(free_b / 1024)); kprint(" KiB (");
     kprint_dec((uint32_t)free_b); kprint(" bytes)\n");
+#ifdef KHEAP_GRANDES
+    {   struct gr_cuenta c; gr_cuentas(&c);
+        kprint("Bloques grandes:    "); kprint_dec((uint32_t)c.vivos); kprint(" ("); kprint_dec((uint32_t)(c.usado / 1024)); kprint(" KiB), "); kprint_dec((uint32_t)c.grandes);
+        kprint(" paginas de 2 MiB, guardado "); kprint_dec((uint32_t)(c.guardado / 1024)); kprint(" KiB, devuelto "); kprint_dec((uint32_t)(c.devuelto >> 20)); kprint(" MiB\n"); }
+#endif
     kprint("Bloques vivos:      "); kprint_dec((uint32_t)heap_ctr.live_blocks);
     kprint(" | Pico de uso: "); kprint_dec((uint32_t)(heap_ctr.peak_used_bytes / 1024)); kprint(" KiB\n");
     kprint("Asignaciones:       "); kprint_dec((uint32_t)heap_ctr.alloc_calls);
@@ -669,7 +743,7 @@ int kheap_test_self(void)
     kprint("\n[HEAP AUTO-TEST] Verificando asignador dinamico respaldado por VMM...\n");
     size_t used_before = 0, free_before = 0;
     kheap_stats(&used_before, &free_before);
-    size_t mapped_before = heap_mapped_bytes;
+    size_t mapped_before = heap_mapped_bytes + gr_proyectado();
 
     /* 1. Asignaciones regulares */
     void *p1 = kmalloc(32);
@@ -701,7 +775,7 @@ int kheap_test_self(void)
     size_t big_size = free_before + 4096;
     /* SOMA_157: con un montón grande puede haber mucha memoria ya proyectada y libre (p. ej. tras "ramtest"); pedir mas que
      * todo eso superaria el limite y la prueba fallaria sin que el montón tenga ningun problema. Entonces se omite. */
-    if (heap_mapped_bytes + big_size + (64u << 10) > kheap_limit) {
+    if (mapped_before + big_size + (64u << 10) > kheap_limit) {
         kprint("  (expansion omitida: lo ya proyectado y libre ocupa casi todo el limite del montón)\n");
         kfree(p1); kfree(p2);
         kprint("[HEAP AUTO-TEST] SUPERADO (sin margen para forzar la expansion).\n\n");
@@ -713,7 +787,7 @@ int kheap_test_self(void)
         return 0;
     }
 
-    if (heap_mapped_bytes <= mapped_before) {
+    if (heap_mapped_bytes + gr_proyectado() <= mapped_before) {
         kprint("  FALLO: el heap no incremento sus paginas mapeadas tras expansion forzada\n");
         return 0;
     }
@@ -721,7 +795,7 @@ int kheap_test_self(void)
     kprint("  Expansion dinamica forzada superada (Mapeados: ");
     kprint_dec((uint32_t)(mapped_before / 1024));
     kprint(" KiB -> ");
-    kprint_dec((uint32_t)(heap_mapped_bytes / 1024));
+    kprint_dec((uint32_t)((heap_mapped_bytes + gr_proyectado()) / 1024));
     kprint(" KiB) OK\n");
 
     /* 3. Canarios */

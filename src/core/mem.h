@@ -37,6 +37,8 @@ void  kheap_get_counters(struct kheap_counters *out);
 
 /* Recorre todo el heap: devuelve el numero de problemas (0 = sano). */
 int   kheap_check(void);
+void  kheap_latido(void);          /* SOMA_1637_BLOQUES_GRANDES: de vez en cuando: devuelve lo que se guardaba y nadie pide */
+void  kheap_suelta_guardado(void); /* y ahora mismo todo (pruebas) */
 int   kheap_busy(void);            /* SOMA_198: 1 = hay una operacion del asignador a medias */
 size_t kheap_largest_free(void);   /* PARCHE 119: mayor hueco libre (pruebas de OOM) */
 

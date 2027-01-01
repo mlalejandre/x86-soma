@@ -13,6 +13,8 @@
 #define VMM_FLAG_SUCIA    (1ULL << 6)       /* SOMA_1343: la pone el procesador al escribir en la pagina */
 #define VMM_FLAG_NX       (1ULL << 63)
 
+#define VMM_FLAG_2M       (1ULL << 7)       /* SOMA_1637_BLOQUES_GRANDES: la entrada del directorio es una pagina de 2 MiB */
+
 /* Inicializa el VMM enlazando con el CR3 activo */
 void vmm_init(void);
 
@@ -58,6 +60,11 @@ uint64_t vmm_virt_to_phys(uint64_t virt_addr);
 /* Devuelve la entrada de tabla de paginas (PTE) de nivel 1 completa */
 uint64_t vmm_get_pte(uint64_t virt_addr);
 uint64_t *vmm_entrada(uint64_t virt_addr);               /* SOMA_1628_BSS_PEREZOSO: puntero a esa entrada (0 si no hay tabla) */
+
+/* SOMA_1637_BLOQUES_GRANDES: la entrada de 2 MiB de esa direccion en el directorio de paginas (crea las tablas de encima; 0 sin memoria), y
+ * ponerla (vacia la TLB de aqui y avisa a los demas nucleos). Solo para mem_grande.c, que sabe lo que habia antes en ella. */
+uint64_t *vmm_entrada_2m(uint64_t virt_addr);
+void     vmm_pon_2m(uint64_t virt_addr, uint64_t entrada);
 
 /* Auto-test integral del VMM (traduccion MMU, 2 GiB y verificacion NX/RO) */
 int vmm_test_self(void);

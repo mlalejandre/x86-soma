@@ -151,6 +151,21 @@ static inline uint64_t pmmc_alloc_contig(struct pmmc *s, size_t n)
     if (f <= s->hint && s->hint < f + n) s->hint = f + n;
     return (uint64_t)f * PMMC_FRAME;
 }
+/* SOMA_1637_BLOQUES_GRANDES: 2 MiB seguidos y alineados de la reserva alta, empezando por el final: los marcos sueltos salen por el principio y asi no
+ * parten los grandes. 0 si no hay (RAM <= 512 MiB, o muy repartida) */
+static inline uint64_t pmmc_alloc_2m(struct pmmc *s)
+{
+    size_t f = s->frames & ~(size_t)511, lo = (s->low_end + 511) & ~(size_t)511;
+    while (f >= lo + 512) {
+        f -= 512; const uint64_t *w = s->bm + (f >> 6); uint64_t o = 0;
+        for (int i = 0; i < 8; i++) o |= w[i];
+        if (o) continue;
+        for (int i = 0; i < 8; i++) s->bm[(f >> 6) + (size_t)i] = ~0ULL;
+        s->used += 512;
+        return (uint64_t)f * PMMC_FRAME;
+    }
+    return 0;
+}
 static inline void pmmc_free(struct pmmc *s, uint64_t phys)
 {
     if (phys / PMMC_FRAME < s->lower) return;                          /* prohibido liberar la zona reservada */

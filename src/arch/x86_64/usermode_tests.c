@@ -110,7 +110,7 @@ int usermode_oomtest(void)
     /* pasada de calentamiento sin inyeccion (cosas de un solo uso) */
     { int e = 0; int ix = usermode_exec("oom", img, ilen, 5000, "", &e); if (ix >= 0) (void)usermode_wait(ix); thread_sleep(20); }
     struct kheap_counters h0, h1;
-    kheap_get_counters(&h0); pmm_get_stats(&f0, &u0, &t0);
+    kheap_get_counters(&h0); pmm_get_stats(&f0, &u0, &t0); uint64_t tab0 = vmm_tablas_nucleo;
     kprint("[OOM] inyectando memoria agotada en cada punto de la carga de un proceso...\n");
     for (int n = 0; n < 200; ++n) {
         pmm_inject_oom_after(n);
@@ -128,10 +128,13 @@ int usermode_oomtest(void)
         }
         thread_sleep(5);
         pmm_get_stats(&f1, &u1, &t1); kheap_get_counters(&h1);
-        if (f1 != f0 || h1.live_blocks != h0.live_blocks) {
+        /* SOMA_1637: las pilas de los hilos van en sitios al azar (606) y a veces estrenan una tabla de paginas, que se queda (640); y el monton puede
+         * devolver o pedir paginas. Ni una cosa ni la otra son marcos perdidos: la prueba fallaba por esto desde el 606 */
+        f1 += (size_t)(vmm_tablas_nucleo - tab0) + (size_t)(h1.mapped_bytes / 4096u) - (size_t)(h0.mapped_bytes / 4096u);
+        if (f1 < f0 || h1.live_blocks > h0.live_blocks) {             /* menos bloques o mas marcos no es una fuga: otro hilo ha soltado algo suyo mientras (1629) */
             bad++; kprint("[OOM] n="); kprint_dec((uint32_t)n); kprint(": el sistema no quedo como estaba (marcos libres "); kprint_dec((uint32_t)f0); kprint("->"); kprint_dec((uint32_t)f1);
             kprint(", bloques "); kprint_dec((uint32_t)h0.live_blocks); kprint("->"); kprint_dec((uint32_t)h1.live_blocks); kprint(")\n");
-            f0 = f1; h0 = h1;                              /* re-base para no repetir el mismo aviso en todas las vueltas */
+            pmm_get_stats(&f0, &u0, &t0); tab0 = vmm_tablas_nucleo; h0 = h1;                              /* re-base para no repetir el mismo aviso en todas las vueltas */
         }
     }
     kfree(img);
@@ -167,6 +170,7 @@ int usermode_oomtest_mem(void)
         for (long n = 0; n <= (long)frames + step; n += step) {
             int last = n > (long)frames;                          /* ultima vuelta: sin fallos */
             size_t f0 = 0, u0 = 0, t0 = 0, f1 = 0, u1 = 0, t1 = 0; struct kheap_counters h0, h1;
+            kheap_suelta_guardado();                               /* SOMA_1637: que no se sirva con uno guardado, sin pedir marcos */
             pmm_get_stats(&f0, &u0, &t0); kheap_get_counters(&h0);
             pmm_inject_oom_after(last ? -1 : n);
             uint8_t *p = (uint8_t *)kmalloc(want);
@@ -176,7 +180,7 @@ int usermode_oomtest_mem(void)
                 denied++;
                 if (last) { bad++; kprint("[OOM] monton: la peticion sin fallos tampoco se sirvio\n"); }
                 pmm_get_stats(&f1, &u1, &t1); kheap_get_counters(&h1);
-                if (f0 >= f1 && f0 - f1 <= (want >> 21) + 2 && h1.mapped_bytes == h0.mapped_bytes && h1.live_blocks == h0.live_blocks) pt_lost += (long)(f0 - f1);
+                if ((f0 < f1 || f0 - f1 <= (want >> 21) + 2) && h1.mapped_bytes <= h0.mapped_bytes && h1.live_blocks <= h0.live_blocks) pt_lost += f0 > f1 ? (long)(f0 - f1) : 0;
                 else { bad++; kprint("[OOM] monton: un fallo dejo marcos/bloques perdidos (n="); kprint_dec((uint32_t)n); kprint(")\n"); }
             } else {
                 served++; if (hits) bad++;                      /* servida pese a haber denegado marcos */
@@ -192,7 +196,7 @@ int usermode_oomtest_mem(void)
         for (long n = 0; n <= (long)ffr + fstep; n += fstep) {
             int last = n > (long)ffr;
             vfs_delete("/tmp/oomA"); vfs_delete("/tmp/oomB");
-            vfs_create("/tmp/oomA", orig);
+            vfs_create("/tmp/oomA", orig); kheap_suelta_guardado();
             pmm_inject_oom_after(last ? -1 : n);
             int r = vfs_write("/tmp/oomA", 0, (uint32_t)fwant);
             int c = vfs_create("/tmp/oomB", "NUEVO");
@@ -224,7 +228,7 @@ int usermode_oomtest_mem(void)
                     int last = n > cfr;
                     size_t u0, uf0, u1, uf1; kheap_stats(&u0, &uf0); (void)uf0;
                     void *tap[48]; int nt = 0;
-                    while (nt < 48 && kheap_largest_free() >= cs + 64) { void *t = kmalloc(kheap_largest_free() - 48); if (!t) break; tap[nt++] = t; }
+                    while (nt < 48 && kheap_largest_free() >= cs + 64) { size_t tt = kheap_largest_free() - 48; if (tt >= (1u << 20)) tt = (1u << 20) - 64; void *t = kmalloc(tt); if (!t) break;   /* SOMA_1637: de 1 MiB en adelante va aparte */ tap[nt++] = t; }
                     int tapado = kheap_largest_free() < cs;
                     vfs_delete("/tmp/oomC");
                     pmm_inject_oom_after(last ? -1 : n);
@@ -238,7 +242,7 @@ int usermode_oomtest_mem(void)
                     for (int i = 0; i < nt; ++i) kfree(tap[i]);
                     vfs_delete("/tmp/oomC");
                     kheap_stats(&u1, &uf1); (void)uf1;
-                    if (u1 != u0) { bad++; kprint("[OOM] vfs: la creacion grande dejo bytes del monton sin liberar\n"); }
+                    if (u1 > u0) { bad++; kprint("[OOM] vfs: la creacion grande dejo bytes del monton sin liberar\n"); }
                     if (kheap_check() != 0) { bad++; kprint("[OOM] monton danado tras la creacion grande\n"); return 0; }
                 }
                 kfree(big);

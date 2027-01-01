@@ -166,6 +166,17 @@ uintptr_t pmm_alloc_frame_pz(void)
     unsigned long fl = pmm_cierra(); uintptr_t f = (uintptr_t)pmmc_alloc_high(&pmm); pmm_abre(fl);
     return f;
 }
+/* SOMA_1637_BLOQUES_GRANDES */
+uintptr_t pmm_alloc_2m(void)
+{
+    if (pmm_inject_left >= 0) return 0;                /* en la prueba de memoria agotada, de marco en marco: que se niegue en todos los puntos */
+    unsigned long fl = pmm_cierra(); uintptr_t f = (uintptr_t)pmmc_alloc_2m(&pmm); pmm_abre(fl);
+    return f;
+}
+void pmm_free_2m(uintptr_t phys_addr)
+{
+    unsigned long fl = pmm_cierra(); for (size_t i = 0; i < 512; i++) pmmc_free(&pmm, phys_addr + i * PMM_FRAME_SIZE); pmm_abre(fl);
+}
 uint64_t pmm_reserva_baja(void) { return PMM_RESERVED_LOWER; }
 void pmm_free_frame(uintptr_t phys_addr) { unsigned long fl = pmm_cierra(); pmmc_free(&pmm, phys_addr); pmm_abre(fl); }
 

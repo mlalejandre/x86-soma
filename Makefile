@@ -129,6 +129,7 @@ OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, 
 OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
 OBJS_ARCH += $(BUILD)/fb_simd.o     # SOMA_1635_DIBUJO_SIMD: las mezclas del escritorio con SSE2 o AVX2
+OBJS_ARCH += $(BUILD)/mem_grande.o  # SOMA_1637_BLOQUES_GRANDES: los bloques de 1 MiB o mas del monton, aparte y con paginas de 2 MiB
 OBJS_ARCH += $(BUILD)/panico_qr.o $(BUILD)/qr.o   # SOMA_1634_QR_PANICO: el codigo QR de la pantalla de panico
 OBJS_ARCH += $(BUILD)/caja.o        # SOMA_1632_CAJA_NEGRA: el registro del nucleo, donde sobreviva a un reinicio
 OBJS_ARCH += $(BUILD)/perezosa.o    # SOMA_1628_BSS_PEREZOSO: los arrays grandes de las aplicaciones, con memoria solo cuando se usan
@@ -1298,6 +1299,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_ventana_recortada_947"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_ventana_recortada_947.c -o build/tests/test_ventana_recortada_947 && ./build/tests/test_ventana_recortada_947; else echo "test_ventana_recortada_947: SE OMITE (fb.c de verdad: solo en x86_64)"; fi
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_fb_simd_1635"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_fb_simd_1635.c src/arch/x86_64/fb_simd.c -o build/tests/test_fb_simd_1635 && ./build/tests/test_fb_simd_1635; else echo "test_fb_simd_1635: SE OMITE (fb.c de verdad: solo en x86_64)"; fi   # SOMA_1635_DIBUJO_SIMD
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_capas_1636"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_capas_1636.c src/arch/x86_64/fb_simd.c -o build/tests/test_capas_1636 && ./build/tests/test_capas_1636; else echo "test_capas_1636: SE OMITE (fb.c de verdad: solo en x86_64)"; fi   # SOMA_1636_CAPAS_JUSTAS
+	@if [ "$(HOST_MACHINE)" = x86_64 ] && [ "$(SOMA_HOST_OS)" = Linux ]; then echo "[prueba] test_bloques_grandes_1637"; $(HOST_CC) $(TEST_CFLAGS) tests/test_bloques_grandes_1637.c src/arch/x86_64/mem_grande.c -o build/tests/test_bloques_grandes_1637 && ./build/tests/test_bloques_grandes_1637; else echo "test_bloques_grandes_1637: SE OMITE (memfd y direcciones altas: solo en Linux x86_64)"; fi   # SOMA_1637_BLOQUES_GRANDES
 	@echo "[prueba] test_pixeles_1300"; $(HOST_CC) $(TEST_CFLAGS) tests/test_pixeles_1300.c -o build/tests/test_pixeles_1300 && ./build/tests/test_pixeles_1300   # SOMA_1300_PIXELES
 	@echo "[prueba] test_parones_1302"; $(HOST_CC) $(TEST_CFLAGS) tests/test_parones_1302.c -o build/tests/test_parones_1302 && ./build/tests/test_parones_1302   # SOMA_1302_PARONES
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_mezcla_1114"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_mezcla_1114.c -o build/tests/test_mezcla_1114 && ./build/tests/test_mezcla_1114; else echo "test_mezcla_1114: SE OMITE (fb.c de verdad: solo en x86_64)"; fi

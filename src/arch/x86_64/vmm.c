@@ -92,13 +92,12 @@ void vmm_init(void)
 /* SOMA_640_GITHUB: marcos de tablas de paginas del nucleo (no se devuelven: se reutilizan). Las pilas de los hilos van en ranuras
  * al azar (606), asi que crear hilos puede pedir alguna tabla nueva: las pruebas de fugas las descuentan, como el monton. */
 volatile uint64_t vmm_tablas_nucleo;
-static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
+static uint64_t *vmm_get_pd(uint64_t virt_addr, int allocate)          /* SOMA_1637: el directorio, aparte */
 {
     if (!kernel_pml4) vmm_init();
 
     uint64_t pml4_i = PML4_INDEX(virt_addr);
     uint64_t pdpt_i = PDPT_INDEX(virt_addr);
-    uint64_t pd_i   = PD_INDEX(virt_addr);
 
     /* 1. PML4 -> PDPT */
     if (!(kernel_pml4[pml4_i] & VMM_FLAG_PRESENT)) {
@@ -120,7 +119,12 @@ static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
         memset((void *)frame, 0, 4096);
         pdpt[pdpt_i] = (uint64_t)frame | VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE;
     }
-    uint64_t *pd = (uint64_t *)(pdpt[pdpt_i] & PAGE_MASK);
+    return (uint64_t *)(pdpt[pdpt_i] & PAGE_MASK);
+}
+static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
+{
+    uint64_t *pd = vmm_get_pd(virt_addr, allocate), pd_i = PD_INDEX(virt_addr);
+    if (!pd) return 0;
 
     /* 3. PD -> PT (con desglose si es Huge Page de 2 MiB) */
     if (!(pd[pd_i] & VMM_FLAG_PRESENT)) {
@@ -416,6 +420,10 @@ uint64_t *vmm_entrada(uint64_t virt_addr)
     uint64_t *pt = vmm_get_pt(virt_addr, 0);
     return pt ? &pt[PT_INDEX(virt_addr)] : 0;
 }
+
+/* SOMA_1637_BLOQUES_GRANDES */
+uint64_t *vmm_entrada_2m(uint64_t virt_addr) { uint64_t *pd = vmm_get_pd(virt_addr, 1); return pd ? &pd[PD_INDEX(virt_addr)] : 0; }
+void vmm_pon_2m(uint64_t virt_addr, uint64_t entrada) { uint64_t *pd = vmm_entrada_2m(virt_addr); if (pd) { *pd = entrada; invlpg(virt_addr); } }
 
 uint64_t vmm_get_pte(uint64_t virt_addr)
 {

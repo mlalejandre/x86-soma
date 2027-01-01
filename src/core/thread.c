@@ -315,6 +315,7 @@ int apic_system_active(void);
 #endif
 __attribute__((weak)) int tcp_pendiente(void) { return 0; }      /* SOMA_1102_RED_MAC: el bueno es el de tcp.c; este, para las pruebas del anfitrion sin la pila de red */
 __attribute__((weak)) void tcp_reap_tick(void) { }                 /* SOMA_1629_ANILLOS: idem */
+__attribute__((weak)) void kheap_latido(void) { }                  /* SOMA_1637_BLOQUES_GRANDES: el bueno, en mem.c */
 static void netd_thread_func(void *arg)
 {
     (void)arg;
@@ -330,6 +331,7 @@ static void netd_thread_func(void *arg)
         /* SOMA_1629_ANILLOS: con la red en calma nadie mas pasa por aqui: las conexiones atascadas no caducaban y los anillos de las ranuras
          * libres no se devolvian hasta la siguiente peticion (solo trabaja cada 500 ms) */
         tcp_reap_tick();
+        kheap_latido();                                 /* SOMA_1637_BLOQUES_GRANDES */
         uint64_t now = timer_get_uptime_ms();
         if (got) ultimo = now;
         /* SOMA_522_RED_REPOSO: tras 3 s sin recibir nada, cada 25 ms (antes 10: 100 despertares por segundo con la red parada).
