@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1635_DIBUJO_SIMD -->
+### Las mezclas del escritorio, de ocho en ocho puntos (1635)
+
+- Las ventanas translúcidas, las sombras, los fundidos, el texto suavizado y las imágenes con transparencia se mezclan con AVX2 o SSE2, sin un punto de diferencia. También en las páginas del navegador.
+- `cpus` dice qué se usa; `soma.simd=off` lo quita.
+- Ver [docs/PARCHE_1635_DIBUJO_SIMD.md](docs/PARCHE_1635_DIBUJO_SIMD.md).
+
 <!-- SOMA_1634_QR_PANICO -->
 ### El pánico, en un código QR (1634)
 

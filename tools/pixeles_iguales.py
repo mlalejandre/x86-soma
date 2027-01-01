@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perfil_reposo as pr  # noqa: E402  (la lista de aplicaciones y el monitor de QEMU)
 
 RELOJ = "2026-06-01T10:00:00"           # hora fija de la maquina virtual: la barra dice lo mismo en las dos ejecuciones
+CPU = "qemu64,+smep,+smap"
 POR_DEFECTO = ["vacio", "dibujar", "terminal", "monitor", "archivos", "ajustes", "calculadora", "hoja"]
 
 
@@ -131,8 +132,8 @@ def distintos(a, b, mascara, w, h):
 
 
 # ---------------------------------------------------------------- QEMU
-def ordenes(escenarios, fotos):
-    c = ["@4000"]
+def ordenes(escenarios, fotos, antes=""):
+    c = ["@4000"] + [o.strip() for o in antes.split(";") if o.strip()]
     for e in escenarios:
         abrir = pr.APLICACIONES[e]
         if abrir:
@@ -142,13 +143,13 @@ def ordenes(escenarios, fotos):
     return "\n".join(c) + "\n"
 
 
-def captura(escenarios, nfotos, memoria):
+def captura(escenarios, nfotos, memoria, cpu=CPU, antes=""):
     qemu = shutil.which("qemu-system-x86_64")
     root = Path.cwd()
     iso = root / "build" / "soma.iso"
     if not qemu or not iso.is_file():
         return None, "falta qemu-system-x86_64 o build/soma.iso (compila con 'make')"
-    texto = ordenes(escenarios, nfotos)
+    texto = ordenes(escenarios, nfotos, antes)
     if len(texto.encode()) >= 8000:
         return None, "demasiados escenarios para opt/soma/cmds (8 KiB): divide la lista"
     res = {}
@@ -159,7 +160,7 @@ def captura(escenarios, nfotos, memoria):
             f.truncate(64 * 1024 * 1024)
         cf.write_text(texto)
         proc = subprocess.Popen(
-            [qemu, "-machine", "pc", "-cpu", "qemu64,+smep,+smap", "-m", memoria, "-no-reboot", "-cdrom", str(iso),
+            [qemu, "-machine", "pc", "-cpu", cpu, "-m", memoria, "-no-reboot", "-cdrom", str(iso),
              "-smbios", "type=1,serial=soma-auto", "-rtc", "base=%s,clock=vm" % RELOJ,
              "-netdev", "user,id=n0,restrict=on", "-device", "virtio-net-pci,netdev=n0",
              "-drive", "file=%s,format=raw,if=virtio" % disco, "-fw_cfg", "name=opt/soma/cmds,file=%s" % cf,
@@ -207,6 +208,8 @@ def main():
     ap.add_argument("--todas", action="store_true")
     ap.add_argument("--fotos", type=int, default=4, help="capturas por pantalla (para saber que es movil)")
     ap.add_argument("--memoria", default="512M")
+    ap.add_argument("--cpu", default=CPU, help="procesador de QEMU (SOMA_1635: con \"max\", las mezclas AVX2)")
+    ap.add_argument("--antes", default="", help="ordenes de la consola antes de empezar, separadas por ; (SOMA_1635)")
     ap.add_argument("--diferencias", type=Path, help="guarda aqui las pantallas que cambian")
     a = ap.parse_args()
     if not sys.platform.startswith("linux"):
@@ -222,7 +225,7 @@ def main():
     for e in escenarios:
         if e not in pr.APLICACIONES:
             print("escenario desconocido:", e); return 2
-    res, err = captura(escenarios, max(2, a.fotos), a.memoria)
+    res, err = captura(escenarios, max(2, a.fotos), a.memoria, a.cpu, a.antes)
     if res is None:
         print("SKIP:" if "falta" in err else "FALLO:", err); return 2 if "falta" in err else 1
     if a.guarda:

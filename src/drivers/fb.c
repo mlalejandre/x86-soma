@@ -3,6 +3,7 @@
 #include "bootfb.h"   /* SOMA_154_T480S */
 #endif
 #include "fb.h"
+#include "fb_simd.h"
 #include "smp.h"                                     /* PARCHE 082 */
 #include "clipboard.h"   /* SOMA_PARCHE_PORTAPAPELES */
 #include "console.h"
@@ -515,6 +516,14 @@ void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h)
 }
 
 /* Transferencias en ráfaga alineadas de 64 bits */
+/* SOMA_1635_DIBUJO_SIMD: las mezclas, de 4 en 4 u 8 en 8 puntos si se puede ahora (fb_simd.h dice cuando); 0 = los bucles de aqui */
+const struct fb_simd *fb_simd;
+static inline const struct fb_simd *simd(void)
+{
+    const struct fb_simd *s = __atomic_load_n(&fb_simd, __ATOMIC_ACQUIRE);
+    return s && s->proceso && *s->proceso ? 0 : s;
+}
+
 static inline void fast_fill_span(uint32_t *dst, uint32_t color, int32_t count)
 {
     if (count <= 0) return;
@@ -815,10 +824,16 @@ int fb_rect_mini(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t *out, int3
 void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)
 {
     if (!saved) return;
-    if (fb_backbuffer && alpha < 255 && tr_clip(&x, &y, &w, &h))
-        for (int32_t r = 0; r < h; r++) for (int32_t c = 0; c < w; c++) {
-            if (zona_on && !zona_tiene(x + c, y + r)) continue;         /* SOMA_807: fuera de la zona ya esta mezclado */
-            uint32_t o = (uint32_t)(y + r) * fb_cur_w + (uint32_t)(x + c); fb_backbuffer[o] = tr_mix(fb_backbuffer[o], saved[r * w + c], alpha); }
+    if (fb_backbuffer && alpha < 255 && tr_clip(&x, &y, &w, &h)) {
+        const struct fb_simd *v = zona_on ? 0 : simd();                  /* SOMA_1635 */
+        for (int32_t r = 0; r < h; r++) {
+            if (v) { uint32_t *d = fb_backbuffer + (uint32_t)(y + r) * fb_cur_w + (uint32_t)x; v->mezcla(d, d, saved + r * w, w, alpha); continue; }
+            for (int32_t c = 0; c < w; c++) {
+                if (zona_on && !zona_tiene(x + c, y + r)) continue;     /* SOMA_807: fuera de la zona ya esta mezclado */
+                uint32_t o = (uint32_t)(y + r) * fb_cur_w + (uint32_t)(x + c); fb_backbuffer[o] = tr_mix(fb_backbuffer[o], saved[r * w + c], alpha);
+            }
+        }
+    }
     kfree(saved);
 }
 /* SOMA_567_PANEL_SUAVE: pinta la mezcla de dos copias del mismo rectangulo (de = alfa 0, a = alfa 255) sin liberarlas: el fundido
@@ -827,9 +842,11 @@ void fb_mezcla_rect(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *
 {
     if (!fb_backbuffer || !de || !a || w <= 0 || h <= 0 || x < 0 || y < 0 || (uint32_t)(x + w) > fb_cur_w || (uint32_t)(y + h) > fb_cur_h) return;
     if (alfa > 255) alfa = 255;
+    const struct fb_simd *v = simd();                                     /* SOMA_1635 */
     for (int32_t r = 0; r < h; r++) {
         uint32_t *d = fb_backbuffer + (uint32_t)(y + r) * fb_cur_w + (uint32_t)x;
         const uint32_t *pa = a + (uint32_t)r * (uint32_t)w, *pd = de + (uint32_t)r * (uint32_t)w;
+        if (v) { v->mezcla(d, pa, pd, w, alfa); continue; }
         for (int32_t c = 0; c < w; c++) d[c] = tr_mix(pa[c], pd[c], alfa);
     }
     fb_damage(x, y, w, h);
@@ -841,10 +858,11 @@ static void tr_process_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
     if (x1 > tr_x + tr_w) x1 = tr_x + tr_w;
     if (y1 > tr_y + tr_h) y1 = tr_y + tr_h;
     if (x0 >= x1 || y0 >= y1) return;
-    uint32_t a = tr_alpha;
+    uint32_t a = tr_alpha; const struct fb_simd *v = simd();
     for (int32_t y = y0; y < y1; y++) {
         int ey = tr_ex_w > 0 && y >= tr_ex_y && y < tr_ex_y + tr_ex_h;
         uint32_t o = (uint32_t)y * fb_cur_w;
+        if (v && !ey) { v->translucida(fb_backbuffer + o + x0, tr_last + o + x0, tr_under + o + x0, x1 - x0, a, tr_fresh || tr_forzar); continue; }   /* SOMA_1635 */
         for (int32_t x = x0; x < x1; x++) {
             uint32_t c = fb_backbuffer[o + (uint32_t)x];
             if (!tr_fresh && !tr_forzar && c == tr_last[o + (uint32_t)x]) continue;   /* SOMA_808: lo apuntado, siempre */
@@ -2510,8 +2528,10 @@ uint32_t fb_blend_color(uint32_t bg, uint32_t fg)
 static void alpha_rows(void *c, int32_t y0, int32_t y1)
 {
     struct fr_ctx *f = (struct fr_ctx *)c;
+    uint32_t fa = f->color >> 24; const struct fb_simd *s = fa && fa < 255 ? simd() : 0;   /* SOMA_1635 */
     for (int32_t y = y0; y < y1; ++y) {
         uint32_t *row = f->t + (uint32_t)y * fb_cur_w + (uint32_t)f->cx;
+        if (s) { s->velo(row, f->color, f->cw); continue; }
         uint32_t v = ~row[0], r = 0;                                          /* SOMA_1114: bajo un velo casi todo es liso: si el punto es como el anterior, sale lo mismo */
         for (int32_t i = 0; i < f->cw; ++i) { if (row[i] != v) { v = row[i]; r = fb_blend_color(v, f->color); } row[i] = r; }
     }
@@ -2577,6 +2597,7 @@ static void ui_span(int32_t x0, int32_t x1, int32_t y, uint32_t rgb, uint32_t a)
     if (x1 <= x0 || !a) return;
     uint32_t *row = fb_target() + (uint32_t)y * fb_cur_w;
     if (a >= 256u) { fast_fill_span(row + x0, rgb & 0x00FFFFFFu, x1 - x0); return; }
+    const struct fb_simd *s = x1 - x0 >= 8 ? simd() : 0; if (s) { s->tramo(row + x0, rgb, x1 - x0, a); return; }   /* SOMA_1635 */
     for (int32_t x = x0; x < x1; ++x) ui_mix(row + x, rgb, a);
 }
 /* SOMA_190: primer i (0..r) de la fila j de la esquina con cobertura > 0 (busqueda binaria: la distancia decrece con i) */
@@ -2729,6 +2750,7 @@ static void shadow_rows(void *ctx, int32_t y0, int32_t y1)
 {
     struct shd_ctx *c = (struct shd_ctx *)ctx;
     int32_t k = c->m->k, mbw = c->m->bw;
+    const struct fb_simd *v = simd(); int32_t m0 = c->bx + k, m1 = c->bx + c->sbw - k, fin = c->cx + c->cw;   /* SOMA_1635: entre m0 y m1, toda la fila con la misma cobertura */
     for (int32_t py = y0; py < y1; ++py) {
         /* tramo tapado por la propia caja en esta fila (no se pinta: su fondo la cubre) */
         int32_t hx0 = 0, hx1 = 0;
@@ -2737,6 +2759,12 @@ static void shadow_rows(void *ctx, int32_t y0, int32_t y1)
         uint32_t *row = c->target + (uint32_t)py * fb_cur_w;
         for (int32_t px = c->cx; px < c->cx + c->cw; ++px) {
             if (px >= hx0 && px < hx1) { px = hx1 - 1; continue; }
+            if (v && px >= m0 && px < m1) {
+                int32_t e = m1 < fin ? m1 : fin; if (px < hx0 && e > hx0) e = hx0;
+                uint32_t a = mr[k];
+                if (a) v->tramo(row + px, c->rgb, e - px, a);
+                px = e - 1; continue;
+            }
             uint32_t al = mr[shd_map(px - c->bx, c->sbw, k)];
             if (al) ui_mix(row + px, c->rgb, al);
         }
@@ -3088,11 +3116,12 @@ void fb_blit_alpha(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int3
     int32_t off_y = cy - dy;
 
     fb_damage(cx, cy, cw, ch);
-    uint32_t *target = fb_target();
+    uint32_t *target = fb_target(); const struct fb_simd *s = simd();      /* SOMA_1635 */
 
     for (int32_t r = 0; r < ch; ++r) {
         uint32_t *dst_row = target + (cy + r) * fb_cur_w + cx;
         const uint32_t *src_row = src + (off_y + r) * stride + off_x;
+        if (s) { s->imagen(dst_row, src_row, cw); continue; }
         for (int32_t c = 0; c < cw; ++c) {
             dst_row[c] = fb_blend_color(dst_row[c], src_row[c]);
         }
@@ -3334,10 +3363,12 @@ void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t
     uint32_t sr = (rgb >> 16) & 0xFFu;
     uint32_t sg = (rgb >> 8) & 0xFFu;
     uint32_t sb = rgb & 0xFFu;
+    const struct fb_simd *s = alpha == 255u && cw >= 8 ? simd() : 0;       /* SOMA_1635 */
 
     for (int32_t r = 0; r < ch; ++r) {
         const uint8_t *mrow = mask + (int32_t)(cy + r - y) * w + (cx - x);
         uint32_t *drow = target + (uint32_t)(cy + r) * fb_cur_w + (uint32_t)cx;
+        if (s) { s->mascara(drow, mrow, rgb, cw); continue; }
         for (int32_t c = 0; c < cw; ++c) {
             uint32_t a = mrow[c];
             if (!a) continue;

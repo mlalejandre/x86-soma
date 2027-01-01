@@ -128,6 +128,7 @@ OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
 OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
+OBJS_ARCH += $(BUILD)/fb_simd.o     # SOMA_1635_DIBUJO_SIMD: las mezclas del escritorio con SSE2 o AVX2
 OBJS_ARCH += $(BUILD)/panico_qr.o $(BUILD)/qr.o   # SOMA_1634_QR_PANICO: el codigo QR de la pantalla de panico
 OBJS_ARCH += $(BUILD)/caja.o        # SOMA_1632_CAJA_NEGRA: el registro del nucleo, donde sobreviva a un reinicio
 OBJS_ARCH += $(BUILD)/perezosa.o    # SOMA_1628_BSS_PEREZOSO: los arrays grandes de las aplicaciones, con memoria solo cuando se usan
@@ -309,13 +310,14 @@ BROTLI_INC = -Ithird_party/brotli/soma -Ithird_party/brotli/include
 # arrancar). -DSOMA_GL solo va en websvc: jsrun usa el mismo motor de JavaScript y no lleva dibujo.
 GL_SRCS = $(filter-out src/user/gl/vm8.c,$(wildcard src/user/gl/*.c))
 GL_CC = $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC)
-$(BUILD)/user/websvc.elf: $(GL_SRCS) src/user/gl/vm8.c $(wildcard src/user/gl/*.h) $(wildcard src/user/gl/*.inc) $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
+$(BUILD)/user/websvc.elf: $(GL_SRCS) src/user/gl/vm8.c src/arch/x86_64/fb_simd.c src/arch/x86_64/fb_simd.inc $(wildcard src/user/gl/*.h) $(wildcard src/user/gl/*.inc) $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
 	mkdir -p $(BUILD)/user/websvc
 	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: $(filter-out src/apps/web_js_run.c,$(WEBSVC_SRCS))
 	+@$(LOTE) $(BUILD)/user/websvc jshw - base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: src/apps/web_js_run.c   # SOMA_1038: las cuentas del interprete, en el sitio
 	+@$(LOTE) $(BUILD)/user/websvc br br_ base $(CC) $(USER_CFLAGS) -w $(BROTLI_INC) ::: $(BROTLI_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc f64hw hw_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: src/apps/web_f64.c   # SOMA_845_F64_HW: los numeros de JS por SSE2
 	+@$(LOTE) $(BUILD)/user/websvc aeshw aes_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 $(EXTRA_CFLAGS) -w ::: src/user/web_aes.c   # SOMA_1002_CIFRADO: AES-NI
+	+@$(LOTE) $(BUILD)/user/websvc fbsimd fbs_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mstackrealign -fno-tree-vectorize $(EXTRA_CFLAGS) ::: src/arch/x86_64/fb_simd.c   # SOMA_1635_DIBUJO_SIMD
 	+@$(LOTE) $(BUILD)/user/websvc gl gl_ base $(GL_CC) ::: $(GL_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc gl8 gl_ base $(GL_CC) -mavx2 ::: src/user/gl/vm8.c
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/websvc/*.o -o $@
@@ -763,6 +765,10 @@ $(BUILD)/boot.o: src/arch/$(ARCH)/boot.s | $(BUILD)
 
 $(BUILD)/switch.o: src/arch/$(ARCH)/switch.s | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# SOMA_1635_DIBUJO_SIMD: el unico archivo del nucleo que usa SIMD (fb_simd.h explica por que puede)
+$(BUILD)/fb_simd.o: src/arch/x86_64/fb_simd.c src/arch/x86_64/fb_simd.inc $(KDEPS) | $(BUILD)
+	$(CC) $(filter-out -mgeneral-regs-only,$(CFLAGS)) -msse2 -mstackrealign -fno-tree-vectorize -c $< -o $@
 
 $(BUILD)/%.o: src/arch/$(ARCH)/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -1290,6 +1296,7 @@ test:
 	python3 tests/test_comprueba_cambios_946.py   # SOMA_946_COMPRUEBA_CAMBIOS: make comprueba elige las pruebas que un cambio puede romper
 	@# SOMA_947_VENTANA_RECORTADA: lo que pinta una aplicacion no sale de su ventana. SOMA_957_MAC_947: compila fb.c de verdad, que en ARM (el Mac) toma la rama de la Raspberry: alli se omite
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_ventana_recortada_947"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_ventana_recortada_947.c -o build/tests/test_ventana_recortada_947 && ./build/tests/test_ventana_recortada_947; else echo "test_ventana_recortada_947: SE OMITE (fb.c de verdad: solo en x86_64)"; fi
+	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_fb_simd_1635"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_fb_simd_1635.c src/arch/x86_64/fb_simd.c -o build/tests/test_fb_simd_1635 && ./build/tests/test_fb_simd_1635; else echo "test_fb_simd_1635: SE OMITE (fb.c de verdad: solo en x86_64)"; fi   # SOMA_1635_DIBUJO_SIMD
 	@echo "[prueba] test_pixeles_1300"; $(HOST_CC) $(TEST_CFLAGS) tests/test_pixeles_1300.c -o build/tests/test_pixeles_1300 && ./build/tests/test_pixeles_1300   # SOMA_1300_PIXELES
 	@echo "[prueba] test_parones_1302"; $(HOST_CC) $(TEST_CFLAGS) tests/test_parones_1302.c -o build/tests/test_parones_1302 && ./build/tests/test_parones_1302   # SOMA_1302_PARONES
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "[prueba] test_mezcla_1114"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_mezcla_1114.c -o build/tests/test_mezcla_1114 && ./build/tests/test_mezcla_1114; else echo "test_mezcla_1114: SE OMITE (fb.c de verdad: solo en x86_64)"; fi

@@ -533,6 +533,7 @@ static void cpus_part(int idx, int n, void *arg)
     for (uint32_t r = 0; r < j->rounds; r++) { struct sha1_ctx c; sha1_init(&c); sha1_update(&c, h, 20); sha1_update(&c, cpus_buf + a, b - a); sha1_final(&c, h); }
     for (int i = 0; i < 20; i++) j->out[idx][i] = h[i];
 }
+#include "fb_simd.h"
 extern uint64_t fb_parallel_rects(void);
 static int cmd_cpus(const char *args, char *out_buf, uint32_t max_out)
 {
@@ -591,6 +592,7 @@ static int cmd_cpus(const char *args, char *out_buf, uint32_t max_out)
     }
 #endif
     kprint("  volcados de pantalla repartidos: "); kprint_dec((uint32_t)fb_parallel_rects()); kprint("\n");
+    kprint("  mezclas del escritorio: "); kprint(fb_simd ? fb_simd->nombre : "punto a punto"); kprint("\n");   /* SOMA_1635_DIBUJO_SIMD */
     kprint("uso: cpus | cpus prueba | cpus 1 | cpus todos\n");
     return 1;
 }

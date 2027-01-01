@@ -16,6 +16,7 @@
 #include "../apps/web_font.h"
 #include "../apps/web_img.h"
 #include "../drivers/fb.h"
+#include "../drivers/fb_simd.h"
 #include "../core/tls13.h"
 #include "../core/x509.h"
 #include "../core/tlscrypto.h"   /* SOMA_300_CI: sha256 (gcc 14 no admite llamadas sin declarar) */
@@ -819,6 +820,11 @@ __attribute__((section(".text._start"), used)) void _start(void)
     if (!s_stk_lo) ws_exit(-80);
     s_stk_hi = s_stk_lo + STK;
     fb_offscreen_enable();
+    /* SOMA_1635_DIBUJO_SIMD: aqui no hay nadie con quien repartirse los registros. AVX2, si lo tiene el procesador y el sistema lo guarda */
+    { unsigned a, b, c, d, x = 0, y; int v = 0; __asm__ volatile ("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+      if (c & (1u << 27)) __asm__ volatile ("xgetbv" : "=a"(x), "=d"(y) : "c"(0));
+      if ((x & 6) == 6) { __asm__ volatile ("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0)); v = (b >> 5) & 1; }
+      fb_simd_pon(v, 0); }
     /* el resto corre sobre una pila propia de 2 MiB (la del proceso son 64 KiB: el motor es recursivo) */
     __asm__ volatile ("movq %0, %%rsp\n\txorl %%ebp, %%ebp\n\tcall *%1" : : "r"((uint64_t)(uintptr_t)s_stk_hi - 64), "r"((void (*)(void))ws_main) : "memory");
     ws_exit(0);

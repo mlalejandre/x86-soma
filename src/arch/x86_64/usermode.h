@@ -146,6 +146,7 @@ void     usermode_avisa(int idx);                     /* SOMA_577: despierta su 
 #define USER_FPU_BYTES 1024                       /* area FXSAVE (512) o XSAVE con AVX (832) */
 #define USER_HEAP_VA   (USER_BASE + 0x40000000ULL)  /* 1 GiB por encima de la base: fuera de la ventana de codigo y pila */
 void usermode_fpu_init(void);                     /* en el procesador de arranque, antes de smp_init */
+void usermode_dibujo_simd(void);                  /* SOMA_1635_DIBUJO_SIMD: elige las mezclas de fb.c */
 int  usermode_avx2_ok(void);                      /* 1 si ring 3 puede usar AVX2/FMA/F16C */
 int  usermode_exec_region(const char *name, const void *img, size_t len, uint32_t max_ms, const char *args, uint32_t sysmask,
                           struct uregion *r, int *err);
