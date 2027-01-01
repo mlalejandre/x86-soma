@@ -86,6 +86,44 @@ static void ram_put_bar(char *out, uint32_t max, uint32_t *p, uint32_t pct10)
     soma_str_putc(out, max, p, ']');
 }
 
+#ifdef __x86_64__
+/* SOMA_1628_BSS_PEREZOSO: "ram prueba": todos los nucleos estrenan a la vez las paginas de una tabla grande que nadie mas usa. Cada uno
+ * escribe su palabra de cada pagina (asi cada pagina la piden varios a la vez) y despues se mira que esten las de todos y que lo no
+ * escrito siga a cero. La segunda vez las paginas ya tienen memoria: se comprueba igual. */
+#define PZP_PAG 256u
+#define PZP_SITIOS 64u                     /* palabras por pagina: mas que nucleos */
+static uint64_t pz_prueba[PZP_PAG * 512u];
+static volatile uint32_t pz_listos;
+static void pz_prueba_fn(int idx, int n, void *arg)
+{
+    uint64_t sem = *(const uint64_t *)arg;
+    __atomic_add_fetch(&pz_listos, 1, __ATOMIC_ACQ_REL);
+    for (uint32_t v = 0; v < 2000000u && __atomic_load_n(&pz_listos, __ATOMIC_ACQUIRE) < (uint32_t)n; v++) __asm__ volatile ("pause");
+    for (uint32_t p = 0; p < PZP_PAG; p++) pz_prueba[p * 512u + ((uint32_t)idx % PZP_SITIOS) * 8u] = sem ^ (((uint64_t)p << 32) | (uint32_t)idx);
+}
+static int ram_prueba(char *out_buf, uint32_t max_out)
+{
+    extern void pz_cuenta(uint64_t *total, uint64_t *usada);
+    char rep[256]; uint32_t p = 0, mal = 0; uint64_t a = 0, b = 0, sem = rdtsc() | 1u;
+    if (pz_listos) for (uint32_t i = 0; i < PZP_PAG * 512u; i++) pz_prueba[i] = 0;      /* ya se paso antes */
+    pz_cuenta(0, &a); pz_listos = 0;
+    smp_parallel(pz_prueba_fn, &sem);
+    pz_cuenta(0, &b);
+    uint32_t n = pz_listos;
+    for (uint32_t pg = 0; pg < PZP_PAG; pg++) for (uint32_t k = 0; k < 512u; k++) {
+        uint64_t quiero = (k % 8u == 0 && k / 8u < n && k / 8u < PZP_SITIOS) ? sem ^ (((uint64_t)pg << 32) | (k / 8u)) : 0;
+        if (pz_prueba[pg * 512u + k] != quiero) mal++;
+    }
+    rep[0] = 0;
+    soma_str_put(rep, sizeof rep, &p, mal ? "TABLAS GRANDES: FALLO: " : "TABLAS GRANDES: bien: ");
+    soma_str_put_dec(rep, sizeof rep, &p, n); soma_str_put(rep, sizeof rep, &p, " nucleos, ");
+    soma_str_put_dec(rep, sizeof rep, &p, (b - a) >> 12); soma_str_put(rep, sizeof rep, &p, " paginas estrenadas a la vez, ");
+    soma_str_put_dec(rep, sizeof rep, &p, mal); soma_str_put(rep, sizeof rep, &p, " palabras mal\n");
+    shell_emit(rep, out_buf, max_out);
+    return 1;
+}
+#endif
+
 static int cmd_ram(const char *args, char *out_buf, uint32_t max_out)
 {
     char rep[1792];
@@ -101,6 +139,9 @@ static int cmd_ram(const char *args, char *out_buf, uint32_t max_out)
         shell_emit("RAM: linea base guardada. Abre una aplicacion y ejecuta 'ram -v' para ver el delta.\n", out_buf, max_out);
         return 1;
     }
+#ifdef __x86_64__
+    if (ram_arg_is(args, "prueba")) return ram_prueba(out_buf, max_out);   /* SOMA_1628_BSS_PEREZOSO */
+#endif
     if (ram_arg_is(args, "reset")) {
         ramstat_clear_baseline();
         shell_emit("RAM: linea base borrada.\n", out_buf, max_out);
@@ -165,6 +206,13 @@ static int cmd_ram(const char *args, char *out_buf, uint32_t max_out)
         ram_put_mib(rep, sizeof(rep), &p, "Zona baja reservada : ", ri.lower);
         ram_put_mib(rep, sizeof(rep), &p, "  Imagen del kernel  : ", ri.lower_image);
         ram_put_mib(rep, sizeof(rep), &p, "  Reserva sin medir  : ", ri.lower_rest);
+#ifdef __x86_64__
+        {   /* SOMA_1628_BSS_PEREZOSO */
+            extern void pz_cuenta(uint64_t *total, uint64_t *usada); uint64_t pz_t, pz_u; pz_cuenta(&pz_t, &pz_u);
+            ram_put_mib(rep, sizeof(rep), &p, "Tablas grandes      : ", pz_u);
+            ram_put_mib(rep, sizeof(rep), &p, "  de un maximo de    : ", pz_t);
+        }
+#endif
         ram_put_mib(rep, sizeof(rep), &p, "Heap mapeado        : ", ri.heap_mapped);
         ram_put_mib(rep, sizeof(rep), &p, "  En uso (kmalloc)   : ", ri.heap_used);
         ram_put_mib(rep, sizeof(rep), &p, "  Libre              : ", ri.heap_free);

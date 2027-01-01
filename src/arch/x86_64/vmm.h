@@ -57,6 +57,7 @@ uint64_t vmm_virt_to_phys(uint64_t virt_addr);
 
 /* Devuelve la entrada de tabla de paginas (PTE) de nivel 1 completa */
 uint64_t vmm_get_pte(uint64_t virt_addr);
+uint64_t *vmm_entrada(uint64_t virt_addr);               /* SOMA_1628_BSS_PEREZOSO: puntero a esa entrada (0 si no hay tabla) */
 
 /* Auto-test integral del VMM (traduccion MMU, 2 GiB y verificacion NX/RO) */
 int vmm_test_self(void);

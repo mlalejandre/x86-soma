@@ -9,7 +9,12 @@
 extern char __text_start[];
 extern char __bss_end[];
 
+#ifdef __x86_64__
+#include "perezosa.h"          /* SOMA_1628_BSS_PEREZOSO */
+#define RAMSTAT_RESERVED_LOWER pmm_reserva_baja()
+#else
 #define RAMSTAT_RESERVED_LOWER (16ULL * 1024ULL * 1024ULL)
+#endif
 
 static struct ramstat_info base_ri;
 static int base_ok = 0;
@@ -87,6 +92,9 @@ void ramstat_print(void)
     ram_line("  Zona baja reservada    : ", ri.lower);
     ram_line("    Imagen kernel        : ", ri.lower_image);
     ram_line("    Reserva sin medir    : ", ri.lower_rest);
+#ifdef __x86_64__
+    { uint64_t t, u; pz_cuenta(&t, &u); ram_line("  Tablas grandes en uso  : ", u); ram_line("    de un maximo de      : ", t); }   /* SOMA_1628_BSS_PEREZOSO */
+#endif
     ram_line("  Heap mapeado           : ", ri.heap_mapped);
     ram_line("    En uso (kmalloc)     : ", ri.heap_used);
     ram_line("    Libre                : ", ri.heap_free);

@@ -237,6 +237,7 @@ static void boot_early(void)
     vmm_init();
     vmm_apply_protections();
 #ifdef __x86_64__
+    { void pz_inicia(void); pz_inicia(); }           /* SOMA_1628_BSS_PEREZOSO: antes de que nadie toque una tabla grande */
     memprot_apply();               /* SOMA_192: el resto del espacio del nucleo, no ejecutable; pagina 0 protegida */
     { void kpilas_guarda(void); kpilas_guarda(); }   /* SOMA_606_KASLR: tras memprot (que reescribe entradas) */
     { int kpti_iniciar(void); kpti_iniciar(); }      /* SOMA_940_KPTI: antes del primer proceso y de los demas nucleos */

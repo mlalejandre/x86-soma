@@ -1,5 +1,15 @@
 ENTRY(_start)
 
+/* SOMA_1628_BSS_PEREZOSO: los segmentos, a mano: la zona .perezoso no es un PT_LOAD (GRUB intentaria darle memoria en 448 GiB) */
+PHDRS
+{
+    codigo   PT_LOAD FLAGS(5);
+    lectura  PT_LOAD FLAGS(4);
+    datos    PT_LOAD FLAGS(6);
+    cola     PT_LOAD FLAGS(6);
+    perezoso PT_NULL;
+}
+
 SECTIONS
 {
     . = 1M;
@@ -17,14 +27,15 @@ SECTIONS
         __kpti_texto_end = .;
         *(.text*)
         __text_end = .;
-    }
+    } :codigo
 
     .rodata ALIGN(4096) :
     {
         __rodata_start = .;
         *(.rodata*)
+        *(.lrodata*)                       /* SOMA_1628_BSS_PEREZOSO: constantes grandes de los archivos compilados con GRANDES */
         __rodata_end = .;
-    }
+    } :lectura
 
     .data ALIGN(4096) :
     {
@@ -35,8 +46,9 @@ SECTIONS
         . = ALIGN(4096);
         __kpti_datos_end = .;
         *(.data*)
+        *(.ldata*)
         __data_end = .;
-    }
+    } :datos
 
     .bss ALIGN(4096) :
     {
@@ -44,7 +56,7 @@ SECTIONS
         *(COMMON)
         *(.bss*)
         __bss_end = .;
-    }
+    } :datos
 
     __kernel_image_end = .;
     /* PARCHE 029: la virtqueue ya no esta clavada en 0x00800000. Va en la siguiente frontera de 2 MiB tras la imagen
@@ -60,7 +72,7 @@ SECTIONS
     ALIGN(4096)
     {
         KEEP(*(.virtio_queue))
-    }
+    } :cola
     __virtq_end = .;
 
     ASSERT(
@@ -69,6 +81,15 @@ SECTIONS
     )
     ASSERT(__virtq_end <= 0x06000000,
            "ERROR: la virtqueue sale de los 96 MiB reservados por el PMM (PMMC_LOWER)")
+
+    /* SOMA_1628_BSS_PEREZOSO: arrays grandes a cero, con memoria solo cuando se tocan (src/arch/x86_64/perezosa.c; PZ_VA) */
+    .perezoso 0x0000007000000000 (NOLOAD) :
+    {
+        __pz_ini = .;
+        *(.lbss*)
+        *(LARGE_COMMON)
+        __pz_fin = .;
+    } :perezoso
 
     /DISCARD/ :
     {

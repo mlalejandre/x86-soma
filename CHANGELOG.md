@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1628_BSS_PEREZOSO -->
+### Las tablas grandes no gastan memoria hasta que se usan (1628)
+
+- SOMA arranca con 40 MiB menos: las tablas de Consolas, la Juegoteca y las demás aplicaciones solo ocupan lo que se usa de ellas, y lo que sobraba de la reserva del núcleo se reparte.
+- `ram -v` dice cuánto ocupan; `ram prueba` las comprueba con todos los núcleos a la vez.
+- `make size-check` vigila que el `.bss` no vuelva a crecer (10 MiB).
+- Ver [docs/PARCHE_1628_BSS_PEREZOSO.md](docs/PARCHE_1628_BSS_PEREZOSO.md).
+
 <!-- SOMA_1627_INTEL_PANEL -->
 ### Preguntar al panel qué sabe hacer (1627)
 

@@ -572,6 +572,9 @@ def pack_sources() -> None:
     import zlib
     files = sorted(p for p in SRC_DIR.rglob("*")
                    if p.is_file() and p.suffix.lower() in ALLOWED_EXT and not _otra_arch(p))
+    # SOMA_1628_BSS_PEREZOSO: apps/ al final. Lo que no cabe se quita por el final, y por orden de ruta caia el nucleo (core/mem.c se ha
+    # quedado fuera con el 1293, el 1410 y el 1614): ahora cae alguna aplicacion, que no hace falta para mirar por que no arranca algo
+    files.sort(key=lambda f: (f.relative_to(SRC_DIR).as_posix().startswith("apps/"), f.relative_to(SRC_DIR).as_posix()))
     max_entries = SRCFS_INDEX_SECTORS * SECTOR // SRCFS_ENTRY - 1
     if len(files) > max_entries:
         print(f"[SRCFS] AVISO: {len(files)} archivos; solo caben {max_entries}")

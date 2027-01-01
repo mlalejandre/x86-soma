@@ -128,6 +128,7 @@ OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
 OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
+OBJS_ARCH += $(BUILD)/perezosa.o    # SOMA_1628_BSS_PEREZOSO: los arrays grandes de las aplicaciones, con memoria solo cuando se usan
 OBJS_ARCH += $(BUILD)/kpti.o        # SOMA_940_KPTI: la vista de usuario de las tablas de paginas (contra Meltdown)
 OBJS_ARCH += $(BUILD)/actualiza.o    # SOMA_586_ACTUALIZA_SEGURA: la version nueva a prueba y la vuelta a la anterior
 # SOMA_164_T480S: interprete ACPI (uACPI, third_party/uacpi, MIT) y su capa de adaptacion (acpi_sys.c)
@@ -723,7 +724,13 @@ all: $(BUILD)/soma.iso
 # opciones (EXTRA_CFLAGS, PLATFORM, WERROR...): asi cambiar de opciones recompila lo necesario sin tener que borrar build/.
 CFLAGS += -MMD -MP
 KDEPS = $(BUILD)/.cflags
-SOMA_KFLAGS := $(CC) $(CFLAGS) $(UACPI_DEFS)
+# SOMA_1628_BSS_PEREZOSO: en x86_64, los arrays de mas de 16 KiB de las aplicaciones, la interfaz, el agente y la red van a la
+# seccion .perezoso (linker_x86_64.ld): sin memoria hasta que se tocan (src/arch/x86_64/perezosa.h). Los drivers, el nucleo
+# (src/core, src/arch, src/drivers, src/fs) y la consola no: los usan las interrupciones, el DMA o el propio arranque.
+ifeq ($(ARCH),x86_64)
+GRANDES ?= -mcmodel=medium -mlarge-data-threshold=16384
+endif
+SOMA_KFLAGS := $(CC) $(CFLAGS) $(GRANDES) $(UACPI_DEFS)
 # SOMA_933_COPIAS_QUIETAS: solo se apuntan si lo pedido puede compilar el nucleo. `make test`, `make test-rapido` y `make ci`
 # (las pruebas del anfitrion, con sus propias opciones en build/tests/) las reescribian sin WERROR=1 y el `make WERROR=1` siguiente
 # recompilaba el nucleo entero (unos 2 min) sin que hubiera cambiado nada. `make test` llama a otros make (pruebas-lcm,
@@ -779,20 +786,20 @@ $(BUILD)/%.o: src/fs/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: src/net/%.c $(KDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(GRANDES) -c $< -o $@
 
 $(BUILD)/%.o: src/ui/%.c $(KDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(if $(filter %/console.c,$<),,$(GRANDES)) -c $< -o $@
 
 $(BUILD)/%.o: src/apps/%.c $(KDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(GRANDES) -c $< -o $@
 
 # SOMA_1077_OBS_CIERRE: el Observatorio se compila igual en las dos arquitecturas (hasta el 1076, en aarch64 iba recortado porque la
 # imagen del nucleo no tenia sitio). La ventana lleva dentro estos fragmentos:
 $(BUILD)/obs_gui.o: src/apps/obs_casa.inc src/apps/obs_hab.h src/apps/obs_act.h src/apps/obs_mira.h src/apps/obs_graba.h
 
 $(BUILD)/%.o: src/lang/%.c $(KDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(GRANDES) -c $< -o $@
 
 $(BUILD)/youtube.o: src/apps/youtube_ia.c src/apps/youtube_nativo.c src/apps/yt_proto.h src/apps/yt_inner.h src/apps/yt_aislado.h src/user/vplay/vp_abi.h   # youtube.c incluye la parte de IA (251) y la nativa (253)
 $(BUILD)/gui.o: src/ui/gui_banco.c src/ui/gui_capa.c src/ui/horizonte_catalogo.h src/ui/gui_horizonte.c src/ui/horizonte_mru.h src/ui/horizonte_geom.h src/ui/gui_orbe_min.c src/ui/horizonte_orbe.h src/ui/gui_estado.c src/ui/gui_iconos.c src/ui/gui_ventanas.c src/ui/gui_agente.c src/ui/gui_medidas.c src/ui/gui_fotograma.c src/ui/gui_minimizar.c src/ui/gui_lang.c src/ui/gui_abrir.c src/ui/gui_prueba.c src/ui/gui_prompter.c src/ui/gui_voz.c src/ui/gui_ayuda.c src/ui/gui_borde.c src/ui/gui_panel.c src/ui/gui_pantalla.c src/ui/gui_fondo.c   # SOMA_501_FONDO (+ gui_fondo.c); SOMA_497_PANTALLA (+ gui_pantalla.c); SOMA_484_HZ_PANEL (+ gui_panel.c); SOMA_452_BORDE_VIVO (+ gui_borde.c); SOMA_294_AYUDA (+ gui_voz.c, gui_ayuda.c); SOMA_234_GUI_PARTIDO: gui.c los incluye (SOMA_259_ORBE: + gui_prompter.c)
@@ -813,7 +820,7 @@ $(BUILD)/shell.o: src/agent/lcm_ordenes_shell.inc    # SOMA_258_LCM: shell.c inc
 $(BUILD)/shell.o: src/agent/llm_limites_shell.inc    # SOMA_260_LLM_TAM
 $(BUILD)/llm.o: src/agent/llm_limites.inc            # SOMA_260_LLM_TAM
 $(BUILD)/%.o: src/agent/%.c $(KDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(GRANDES) -c $< -o $@
 
 $(BUILD)/%.o: src/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -1054,6 +1061,7 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_acceso_363.c src/core/unidades.c src/core/exfat.c src/core/acceso.c -o build/tests/test_acceso_363   # SOMA_363_ACCESO
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_user_path.c -o build/tests/test_user_path
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_pmm_scan.c -o build/tests/test_pmm_scan
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_perezosa_1628.c -o build/tests/test_perezosa_1628      # SOMA_1628_BSS_PEREZOSO
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_pila_canario_306.c -o build/tests/test_pila_canario_306      # SOMA_306_PILAS
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_agent_protegidos_307.c -o build/tests/test_agent_protegidos_307      # SOMA_307_SEGURIDAD
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_agent_lectura_387.c -o build/tests/test_agent_lectura_387      # SOMA_387_LECTURA
@@ -1620,6 +1628,8 @@ test:
 	@echo "[prueba] test_oficina_369"; $(HOST_CC) -Itests/stubs_oficina -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -include tests/stubs_textos/acceso.h -Isrc/apps -Isrc/agent -Isrc/core tests/test_oficina_369.c src/apps/oficina.c src/agent/agent_ruta.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/doc_ia.c src/apps/hoja.c src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_xlsx.c src/apps/hoja_ods.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_oficina_369 && ./build/tests/test_oficina_369   # SOMA_369_OFICINA: la hoja y el procesador al servicio de SOMA
 	./build/tests/test_user_path
 	./build/tests/test_pmm_scan
+	./build/tests/test_perezosa_1628
+	python3 tests/test_perezosa_1628.py
 	./build/tests/test_pila_canario_306
 	./build/tests/test_agent_protegidos_307
 	./build/tests/test_agent_lectura_387
@@ -2049,8 +2059,9 @@ cpu-matrix:
 # SOMA_310_PRESUPUESTO: cuanto ocupa el nucleo frente a su limite de 46 MiB (linker_x86_64.ld) y que es lo que mas ocupa.
 # Avisa desde el 85 %; la CI falla desde el 90 % (SIZE_FALLAR=90), antes de que el enlazador corte de golpe al 100 %.
 SIZE_FALLAR ?= 100
+BSS_MAX ?= 10   # SOMA_1628_BSS_PEREZOSO: MiB de .bss que se admiten (hoy 8,0; antes del 1628 eran 46,5)
 size-check:
-	python3 tools/size_check.py build/x86_64/soma.elf --fallar-en $(SIZE_FALLAR)
+	python3 tools/size_check.py build/x86_64/soma.elf --fallar-en $(SIZE_FALLAR) --max-bss $(BSS_MAX)
 
 # Falla si el SO vuelve a consumir CPU en reposo (solo Linux + QEMU, x86_64)
 idle-check:

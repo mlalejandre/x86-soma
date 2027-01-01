@@ -67,6 +67,7 @@ def main(argv=None) -> int:
     ap.add_argument("--avisar-en", type=float, default=85.0)
     ap.add_argument("--fallar-en", type=float, default=100.0)
     ap.add_argument("--top", type=int, default=12)
+    ap.add_argument("--max-bss", type=float, default=0.0, help="SOMA_1628: MiB de .bss permitidos (0 = sin limite)")
     a = ap.parse_args(argv)
     elf = Path(a.elf)
     if not elf.is_file():
@@ -87,6 +88,11 @@ def main(argv=None) -> int:
         s = next((x for x in secciones if x["nombre"] == n), None)
         if s:
             print("   %-8s %10d bytes  (%s)" % (n, s["tam"], mib(s["tam"])))
+    # SOMA_1628_BSS_PEREZOSO: los arrays grandes sin memoria hasta que se usan: no cuentan como imagen
+    pz = next((x for x in secciones if x["nombre"] == ".perezoso"), None)
+    if pz:
+        print("   %-8s %10d bytes  (%s) sin memoria hasta que se usan" % ("perezoso", pz["tam"], mib(pz["tam"])))
+        simbolos = [s for s in simbolos if not (pz["dir"] <= s["valor"] < pz["dir"] + pz["tam"])]
     pct = 100.0 * fin / limite
     print("   fin de la imagen: 0x%08X de 0x%08X permitidos -> %.1f %% (%s de %s; quedan %s)"
           % (fin, limite, pct, mib(fin), mib(limite), mib(max(0, limite - fin))))
@@ -100,6 +106,11 @@ def main(argv=None) -> int:
     print("   lo que mas ocupa:")
     for s in grandes:
         print("     %9d KiB  %s" % (s["tam"] // 1024, s["nombre"]))
+    bss = next((x["tam"] for x in secciones if x["nombre"] == ".bss"), 0)
+    if a.max_bss and bss > a.max_bss * 1048576:
+        print("size-check: FALLO - .bss ocupa %s y el presupuesto es de %.0f MiB: una tabla grande nueva tiene que ir a memoria bajo demanda"
+              " (GRANDES en el Makefile) o pedirse con kmalloc al abrir la aplicacion" % (mib(bss), a.max_bss))
+        return 1
     if pct >= a.fallar_en:
         print("size-check: FALLO - la imagen usa el %.1f %% del limite (maximo permitido en esta comprobacion: %.0f %%)" % (pct, a.fallar_en))
         return 1

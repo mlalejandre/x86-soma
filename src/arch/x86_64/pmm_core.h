@@ -26,6 +26,7 @@ struct pmmc_region { uint64_t base, len; };
 struct pmmc {
     uint64_t *bm;                 /* mapa de bits */
     size_t frames;                /* marcos que cubre el mapa (techo) */
+    size_t lower;                 /* SOMA_1628_BSS_PEREZOSO: primer marco que se reparte (PMMC_LOWER, o donde acaba la imagen: pmmc_baja_hasta) */
     size_t low_end;               /* primer marco de la reserva alta */
     size_t usable;                /* marcos de RAM utilizable segun el firmware (dentro del mapa) */
     size_t used;                  /* de esos, ocupados */
@@ -101,8 +102,28 @@ static inline void pmmc_build(struct pmmc *s, const struct pmmc_region *r, int n
     for (size_t f = 0; f < frames; f++) if (!pmmc_test(s, f)) freef++;
     s->used = s->usable > freef ? s->usable - freef : 0;
     s->low_end = frames < (size_t)(PMMC_LOW_LIMIT / PMMC_FRAME) ? frames : (size_t)(PMMC_LOW_LIMIT / PMMC_FRAME);
+    s->lower = lowf;
     s->hint = lowf;
     s->hint_high = s->low_end;
+}
+/* SOMA_1628_BSS_PEREZOSO: la zona reservada al principio es de tamano fijo (96 MiB) porque aqui no se sabe donde acaba la imagen del
+ * nucleo. Quien lo sabe (pmm.c) lo dice despues y lo que sobra se reparte como lo demas, si el firmware dice que es RAM. */
+static inline size_t pmmc_baja_hasta(struct pmmc *s, const struct pmmc_region *r, int n, uint64_t fin_imagen)
+{
+    size_t desde = (size_t)((fin_imagen + PMMC_FRAME - 1) / PMMC_FRAME), dados = 0;
+    if (desde >= s->lower) return 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t b = r[i].base, e = r[i].base + r[i].len;
+        if (e < b) continue;
+        size_t f0 = (size_t)((b + PMMC_FRAME - 1) / PMMC_FRAME), f1 = (size_t)(e / PMMC_FRAME);
+        if (f0 < desde) f0 = desde;
+        if (f1 > s->lower) f1 = s->lower;
+        for (size_t f = f0; f < f1; f++) if (pmmc_test(s, f)) { pmmc_clr(s, f); dados++; }
+    }
+    s->used = s->used > dados ? s->used - dados : 0;
+    s->lower = desde;
+    s->hint = desde;
+    return dados;
 }
 static inline uint64_t pmmc_alloc_low(struct pmmc *s)
 {
@@ -124,7 +145,7 @@ static inline uint64_t pmmc_alloc_high(struct pmmc *s)
 static inline uint64_t pmmc_alloc_contig(struct pmmc *s, size_t n)
 {
     if (!n) return 0;
-    size_t f = pmm_scan_run(s->bm, (size_t)(PMMC_LOWER / PMMC_FRAME), s->low_end, n);
+    size_t f = pmm_scan_run(s->bm, s->lower, s->low_end, n);
     if (f == (size_t)-1) return 0;
     for (size_t k = f; k < f + n; k++) { pmmc_set(s, k); s->used++; }
     if (f <= s->hint && s->hint < f + n) s->hint = f + n;
@@ -132,7 +153,7 @@ static inline uint64_t pmmc_alloc_contig(struct pmmc *s, size_t n)
 }
 static inline void pmmc_free(struct pmmc *s, uint64_t phys)
 {
-    if (phys < PMMC_LOWER) return;                          /* prohibido liberar la zona reservada */
+    if (phys / PMMC_FRAME < s->lower) return;                          /* prohibido liberar la zona reservada */
     size_t f = (size_t)(phys / PMMC_FRAME);
     if (f >= s->frames || !pmmc_test(s, f)) return;         /* fuera del mapa o ya libre (doble liberacion) */
     if (s->bm_bytes && phys >= s->bm_phys && phys < s->bm_phys + s->bm_bytes) return;   /* el propio mapa */

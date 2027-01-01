@@ -16,6 +16,7 @@ int gui_hang_tick(uint64_t *rip, uint64_t *rsp);
 #include "i8042.h"
 #include "apic.h"     /* SOMA_562_RELOJ_SIN_TIC */
 #include "netif.h"    /* SOMA_575_RED_AVISA */
+#include "perezosa.h"     /* SOMA_1628_BSS_PEREZOSO */
 
 struct idt_entry {
     uint16_t offset_low;
@@ -438,6 +439,9 @@ void isr_exception_handler(struct trap_frame *tf)
         for (const uint64_t *f = __start_msr_fix; f + 1 < __stop_msr_fix; f += 2)
             if (f[0] == tf->rip) { tf->rip = f[1]; tf->rsi = 1; return; }
     }
+    /* SOMA_1628_BSS_PEREZOSO: primera vez que se toca una pagina de las tablas grandes: se le da memoria. Antes que nada de lo de
+     * abajo: una copia con la memoria de un proceso (uacc_fix) puede tener una de estas tablas en el lado del nucleo. */
+    if (tf->vector == 14 && (tf->cs & 3) == 0 && pz_fallo(read_cr2(), tf->error_code)) return;
     /* SOMA_572_COPIA_CON_RED: un fallo de pagina en una copia con la memoria de un proceso de usuario (tabla uacc_fix): se sigue en
      * la salida de error de la copia, con AC a cero (SMAP vuelve a cerrar la memoria de usuario). */
     if (tf->vector == 14 && (tf->cs & 3) == 0) {

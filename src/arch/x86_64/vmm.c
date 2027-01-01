@@ -410,6 +410,13 @@ uint64_t vmm_virt_to_phys(uint64_t virt_addr)
     return (pt[pt_i] & PAGE_MASK) + (virt_addr & 0xFFFULL);
 }
 
+/* SOMA_1628_BSS_PEREZOSO: la entrada de la pagina, para escribirla en el sitio (0 si su tabla no existe) */
+uint64_t *vmm_entrada(uint64_t virt_addr)
+{
+    uint64_t *pt = vmm_get_pt(virt_addr, 0);
+    return pt ? &pt[PT_INDEX(virt_addr)] : 0;
+}
+
 uint64_t vmm_get_pte(uint64_t virt_addr)
 {
     uint64_t *pt = vmm_get_pt(virt_addr, 0);

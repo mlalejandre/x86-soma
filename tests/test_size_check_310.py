@@ -86,6 +86,13 @@ check(rc == 2 and "ELF" in out, "archivo que no es ELF: rc=%d %r" % (rc, out))
 rc, out = corre(elf(base + [("__kernel_image_end", 1, 0, 0)])[:100])
 check(rc == 2, "ELF cortado: rc=%d" % rc)
 
+# SOMA_1628_BSS_PEREZOSO: presupuesto de .bss (el ELF de prueba tiene 1 MiB)
+fin_ok = [("__kernel_image_end", LIM // 2, 0, 0)]
+rc, out = corre(elf(base + fin_ok), "--max-bss", "2")
+check(rc == 0, "1 MiB de .bss con 2 de presupuesto: rc=%d" % rc)
+rc, out = corre(elf(base + fin_ok), "--max-bss", "0.5")
+check(rc == 1 and ".bss" in out and "FALLO" in out, "1 MiB de .bss con 0,5 de presupuesto debe fallar: rc=%d" % rc)
+
 # El limite sale del linker_x86_64.ld de verdad
 check(size_check.limite_del_enlazador(RAIZ / "linker_x86_64.ld") == LIM, "limite de linker_x86_64.ld")
 

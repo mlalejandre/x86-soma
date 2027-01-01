@@ -31,10 +31,25 @@ struct multiboot_mmap_entry {
  * 0x4_6180_0000) y hay dos reservas: BAJA (< 512 MiB, accesible por identidad: tablas de paginas, DMA) y ALTA (el resto:
  * solo a traves del montón). pmm_alloc_frame() sigue dando marcos bajos, asi que ningun uso existente cambia. */
 #include "pmm_core.h"
-#define PMM_RESERVED_LOWER PMMC_LOWER
+#define PMM_RESERVED_LOWER ((uint64_t)pmm.lower * PMM_FRAME_SIZE)   /* SOMA_1628_BSS_PEREZOSO: antes, 96 MiB fijos */
+extern char __virtq_end[];
 #define PMM_STATIC_FRAMES  ((size_t)(PMMC_LOW_LIMIT / PMM_FRAME_SIZE))
 static uint64_t pmm_bitmap_static[PMM_STATIC_FRAMES / 64] __attribute__((aligned(64)));   /* 16 KiB: hasta 512 MiB */
 static struct pmmc pmm;
+/* SOMA_1628_BSS_PEREZOSO: las tablas grandes piden su memoria en el primer uso, que puede ser dentro de una interrupcion (encima de un
+ * hilo que esta pidiendo otro marco) o en un nucleo secundario (smp_parallel). Hasta ahora solo repartia el nucleo 0. */
+static volatile uint32_t pmm_cerrojo;
+static inline unsigned long pmm_cierra(void)
+{
+    unsigned long fl; __asm__ volatile ("pushfq; popq %0; cli" : "=r"(fl) : : "memory");
+    while (__atomic_exchange_n(&pmm_cerrojo, 1, __ATOMIC_ACQUIRE)) __asm__ volatile ("pause");
+    return fl;
+}
+static inline void pmm_abre(unsigned long fl)
+{
+    __atomic_store_n(&pmm_cerrojo, 0, __ATOMIC_RELEASE);
+    if (fl & 0x200) __asm__ volatile ("sti" : : : "memory");
+}
 static void *pmm_identity(uint64_t phys) { return (void *)(uintptr_t)phys; }
 
 static int pmm_add(struct pmmc_region *r, int *n, uint64_t base, uint64_t len)
@@ -97,7 +112,10 @@ void pmm_init(uint32_t mb_magic, uint32_t mb_info_addr)
     }
     g_regs = regs; g_nregs = n;                          /* SOMA_159_T480S: pmm_range_is_ram (trampolin de los nucleos) */
     pmmc_build(&pmm, regs, n, pmm_bitmap_static, PMM_STATIC_FRAMES, pmm_identity);
+    size_t sobra = pmmc_baja_hasta(&pmm, regs, n, (uint64_t)(uintptr_t)__virtq_end);   /* SOMA_1628_BSS_PEREZOSO */
     kprint("PMM: Inicializado (Bitmap Allocator 4 KiB)\n");
+    kprint("PMM: la imagen del nucleo acaba en "); kprint_dec((uint32_t)((uint64_t)(uintptr_t)__virtq_end >> 20));
+    kprint(" MiB; "); kprint_dec((uint32_t)((uint64_t)sobra * PMM_FRAME_SIZE >> 20)); kprint(" MiB de su reserva se reparten\n");
     if (pmm.bm_bytes) {
         kprint("PMM: mapa de bits de "); kprint_dec((uint32_t)(pmm.bm_bytes / 1024)); kprint(" KiB en 0x"); kprint_hex32((uint32_t)pmm.bm_phys);
         kprint(" | reserva baja (identidad, DMA) "); kprint_dec((uint32_t)((uint64_t)pmm.low_end * PMM_FRAME_SIZE >> 20));
@@ -123,17 +141,30 @@ static int pmm_injected_oom(void)
 uintptr_t pmm_alloc_frame(void)
 {
     if (pmm_injected_oom()) return 0;
-    return (uintptr_t)pmmc_alloc_low(&pmm);
+    unsigned long fl = pmm_cierra(); uintptr_t f = (uintptr_t)pmmc_alloc_low(&pmm); pmm_abre(fl);
+    return f;
 }
 uintptr_t pmm_alloc_frame_high(void)
 {
     if (pmm_injected_oom()) return 0;
-    return (uintptr_t)pmmc_alloc_high(&pmm);
+    unsigned long fl = pmm_cierra(); uintptr_t f = (uintptr_t)pmmc_alloc_high(&pmm); pmm_abre(fl);
+    return f;
 }
-void pmm_free_frame(uintptr_t phys_addr) { pmmc_free(&pmm, phys_addr); }
+/* SOMA_1628_BSS_PEREZOSO: para perezosa.c, fuera de la prueba de memoria agotada: antes esta memoria estaba dada desde el arranque */
+uintptr_t pmm_alloc_frame_pz(void)
+{
+    unsigned long fl = pmm_cierra(); uintptr_t f = (uintptr_t)pmmc_alloc_high(&pmm); pmm_abre(fl);
+    return f;
+}
+uint64_t pmm_reserva_baja(void) { return PMM_RESERVED_LOWER; }
+void pmm_free_frame(uintptr_t phys_addr) { unsigned long fl = pmm_cierra(); pmmc_free(&pmm, phys_addr); pmm_abre(fl); }
 
 /* SOMA_PARCHE_020_AUDIO: contiguos para DMA (siempre en la reserva baja) */
-uintptr_t pmm_alloc_contig(size_t nframes) { return (uintptr_t)pmmc_alloc_contig(&pmm, nframes); }
+uintptr_t pmm_alloc_contig(size_t nframes)
+{
+    unsigned long fl = pmm_cierra(); uintptr_t f = (uintptr_t)pmmc_alloc_contig(&pmm, nframes); pmm_abre(fl);
+    return f;
+}
 
 void pmm_free_contig(uintptr_t phys_addr, size_t nframes)
 {
@@ -149,7 +180,7 @@ void pmm_get_stats(size_t *free_frames, size_t *used_frames, size_t *total_frame
 void pmm_get_pools(size_t *low_free, size_t *high_free)     /* SOMA_157: libres en cada reserva (orden hw mem) */
 {
     size_t lf = 0, hf = 0;
-    for (size_t f = (size_t)(PMMC_LOWER / PMM_FRAME_SIZE); f < pmm.frames; f++)
+    for (size_t f = pmm.lower; f < pmm.frames; f++)
         if (!pmmc_test(&pmm, f)) { if (f < pmm.low_end) lf++; else hf++; }
     if (low_free) *low_free = lf;
     if (high_free) *high_free = hf;

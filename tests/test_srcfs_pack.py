@@ -226,6 +226,9 @@ def fuentes_reales_arch(arch):
     fuera = [c for c in reales if c.relative_to(src).as_posix() not in (img or {})]
     print(f"  srcfs ({arch}): {len(img or {})} de {len(reales)} archivos en la region del disco (respaldo; {len(fuera)} solo en el modulo)")
     check(img is not None and "core/mem.c" in img, "core/mem.c esta en el respaldo")
+    # SOMA_1628_BSS_PEREZOSO: de lo que no son tablas de datos solo puede faltar apps/ (lo demas, el nucleo y los controladores, siempre)
+    sin = [n for n in (c.relative_to(src).as_posix() for c in fuera) if not n.startswith("apps/") and not n.startswith(ns["SRCFS_LOW_PRIORITY"])]
+    check(not sin, f"fuera de apps/ no falta nada en el respaldo: {sin[:4]}")
     raw = hdd.read_bytes(); L = ns["SRCFS_LBA"]
     _, nb, tl, ts = struct.unpack_from("<IIII", raw, L * SECTOR + 8)
     fin = max((struct.unpack_from("<II", raw, tl * SECTOR + i * 32)[0] + struct.unpack_from("<II", raw, tl * SECTOR + i * 32)[1] for i in range(nb)), default=0)

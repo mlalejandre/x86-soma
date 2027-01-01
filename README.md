@@ -951,6 +951,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Los colores del vídeo a pantalla completa, por la gráfica** ([1625](docs/PARCHE_1625_VIDEO_GRAFICA.md)). <!-- SOMA_1625_VIDEO_GRAFICA -->
 - **Modelado 3D más rápido**: la vista se pinta en varios núcleos ([1626](docs/PARCHE_1626_MODELADO_RAPIDO.md)). <!-- SOMA_1626_MODELADO_RAPIDO -->
 - **Preguntar al panel si sabe refrescarse solo**: `pantalla panel` ([1627](docs/PARCHE_1627_INTEL_PANEL.md)). <!-- SOMA_1627_INTEL_PANEL -->
+- **40 MiB menos al arrancar**: las tablas grandes de las aplicaciones solo ocupan memoria cuando se usan ([1628](docs/PARCHE_1628_BSS_PEREZOSO.md)). <!-- SOMA_1628_BSS_PEREZOSO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->
