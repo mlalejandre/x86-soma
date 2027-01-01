@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1615_TERMINAL_QUIETA -->
+### La Terminal y Dibujar, quietas con el ratón encima (1615)
+
+- Mover el ratón por la Terminal ya no recompone el escritorio. En QEMU, del 15 al 6 % de un núcleo, y del 29 al 7,5 % con transparencia.
+- Dibujar solo se repinta si hay un trazo en marcha o cambia el punto del lienzo.
+- Ver [docs/PARCHE_1615_TERMINAL_QUIETA.md](docs/PARCHE_1615_TERMINAL_QUIETA.md).
+
 <!-- SOMA_1614_INTEL_CAMBIO -->
 ### Cambio de búfer en la gráfica Intel, apagado hasta probarlo (1614)
 

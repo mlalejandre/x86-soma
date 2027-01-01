@@ -817,10 +817,23 @@ int term_mouse_down(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t u
     return 1;
 }
 
+/* SOMA_1615_TERMINAL_QUIETA: que queda resaltado con el puntero en (x, y); 0 = nada. Son las mismas zonas que miran term_render_window y
+ * draw_popup (si alli se resalta algo mas, hay que anadirlo aqui) */
+static int tu_resalta(int32_t x, int32_t y)
+{
+    if (popup == 1) { for (int i = 0; i < MENU_N; ++i) if (MENU_TXT[i][0] != '-' && in_rect(x, y, pop_x + 4, menu_item_y(i), pop_w - 8, menu_item_h(i))) return 100 + i; }
+    else if (popup == 2) {
+        for (int i = 0, n = slen(SYM); i < n; ++i) if (in_rect(x, y, pop_x + 8 + (i % SYM_COLS) * SYM_CELL, pop_y + 28 + (i / SYM_COLS) * SYM_CELL, SYM_CELL - 2, SYM_CELL - 2)) return 200 + i;
+    } else for (int i = 0; i < 5; ++i) if (in_rect(x, y, G.btn[i][0], G.btn[i][1], G.btn[i][2], G.btn[i][3])) return 1 + i;
+    if (in_rect(x, y, G.sbx, G.ty, SB_W, 16)) return 10;
+    if (in_rect(x, y, G.sbx, G.ty + G.sth - 16, SB_W, 16)) return 11;
+    int ty, th;
+    return tc_thumb(TC, G.rows, G.sbh, 24, &ty, &th) && in_rect(x, y, G.sbx, G.sby + ty, SB_W, th) ? 12 : 0;
+}
 int term_mouse_move(int32_t mx, int32_t my, int left_held)
 {
-    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
-    int redraw = (mx != hover_x || my != hover_y);
+    int redraw = tu_resalta(mx, my) != tu_resalta(hover_x, hover_y);      /* SOMA_1615: antes, cualquier movimiento */
+    if (redraw || left_held || drag) ++tu_ver;                    /* SOMA_547_TERMINAL_QUIETA */
     hover_x = mx; hover_y = my;
     if (!left_held) { if (drag) { drag = 0; redraw = 1; } return redraw; }
     if (drag == 2) {
@@ -846,9 +859,9 @@ int term_mouse_move(int32_t mx, int32_t my, int left_held)
 
 int term_mouse_up(int32_t mx, int32_t my)
 {
-    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     (void)mx; (void)my;
     int was = drag;
+    if (was) ++tu_ver;                                            /* SOMA_547_TERMINAL_QUIETA; SOMA_1615: el escritorio llama aqui en cada movimiento sin boton, no solo al soltarlo */
     drag = 0;
     return was != 0;
 }

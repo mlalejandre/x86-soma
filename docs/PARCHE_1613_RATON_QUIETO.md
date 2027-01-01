@@ -22,7 +22,7 @@ En QEMU, seis segundos de paseo dentro de una fila de Archivos:
 
 La escena 4 de `escritorio banco` no mejora: allí el puntero cruza las filas muy deprisa y el resaltado cambia de verdad en casi cada movimiento.
 
-La Terminal sigue pintándose al mover el ratón por encima. Queda para otro parche.
+La Terminal sigue pintándose al mover el ratón por encima: la arregla el [1615](PARCHE_1615_TERMINAL_QUIETA.md).
 
 ## El banco lee siempre la gráfica
 

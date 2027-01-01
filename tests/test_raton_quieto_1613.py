@@ -16,6 +16,13 @@ for f, (fn, ver) in APPS.items():
     ck(m and re.search(r"if \(raton_cambia\(r, .*\)\) \+\+%s;" % ver, m.group(1)) and "return r;" in m.group(1), "%s: %s no pasa por raton_cambia" % (f, fn))
     d = re.search(r"^static int %s_de\([^{]*\)\n\{(.*?)^\}" % fn, s, re.M | re.S)
     ck(d and not re.search(r"^    (\+\+%s|%s\+\+);" % (ver, ver), d.group(1).split("\n")[1] if d else "", re.M), "%s: sube la version nada mas entrar" % f)
+# SOMA_1615_TERMINAL_QUIETA: la Terminal y Dibujar, que no pasan por raton_cambia
+s = open(os.path.join(R, "src", "apps", "term_ui.c"), encoding="utf-8").read()
+ck("int redraw = tu_resalta(mx, my) != tu_resalta(hover_x, hover_y);" in s and "if (redraw || left_held || drag) ++tu_ver;" in s, "la Terminal: cualquier movimiento sube la version")
+ck("if (was) ++tu_ver;" in s, "la Terminal: el boton suelto sube la version en cada movimiento")
+ck(s.count("in_rect(hover_x, hover_y") == 10, "la Terminal resalta algo mas (%d sitios): hay que anadirlo a tu_resalta" % s.count("in_rect(hover_x, hover_y"))
+s = open(os.path.join(R, "src", "apps", "paint.c"), encoding="utf-8").read()
+ck("if (is_down || drag != D_NONE || (in && (cur_x != x || cur_y != y))) ++pt_ver;" in s, "Dibujar: cualquier movimiento sube la version")
 C = r'''
 #include <stdio.h>
 #include "raton_quieto.h"

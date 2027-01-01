@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1127 documentos.
+1128 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1615 | [la Terminal y Dibujar, quietas con el ratón encima](PARCHE_1615_TERMINAL_QUIETA.md) |
 | 1614 | [cambio de búfer en la gráfica Intel](PARCHE_1614_INTEL_CAMBIO.md) |
 | 1613 | [pasear el puntero no repinta la ventana](PARCHE_1613_RATON_QUIETO.md) |
 | 1612 | [la prueba de la rueda conoce la charla de Neo Geo](PARCHE_1612_RUEDA_CHARLA.md) |

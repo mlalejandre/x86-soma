@@ -778,10 +778,10 @@ int paint_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, u
 
 void paint_handle_mouse(int32_t mx, int32_t my, int is_down, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
-    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!cv) return;
     struct pl L; layout(&L, win_x, win_y, win_w, win_h);
     int x, y; int in = to_canvas(&L, mx, my, &x, &y);
+    if (is_down || drag != D_NONE || (in && (cur_x != x || cur_y != y))) ++pt_ver;   /* SOMA_546_APPS_QUIETAS; SOMA_1615: sin boton, solo si cambia el punto que dice la barra de estado */
     if (in) { cur_x = x; cur_y = y; }
     if (!is_down) {
         if (drag == D_SHAPE) {
