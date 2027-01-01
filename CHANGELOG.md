@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1622_INTEL_DE_SERIE -->
+### La gráfica del T480s, encendida de serie (1622)
+
+- Cambio de búfer, puntero por hardware y plano escalado para el vídeo y los juegos ya no hay que pedirlos en la UHD 620 del T480s, donde se han visto bien. En las demás Intel siguen apagados.
+- `pantalla cambio | puntero | plano off` los quita. Las medidas del portátil, en [docs/GRAFICA_T480S.md](docs/GRAFICA_T480S.md).
+- Ver [docs/PARCHE_1622_INTEL_DE_SERIE.md](docs/PARCHE_1622_INTEL_DE_SERIE.md).
+
 <!-- SOMA_1621_TRES_MEMORIAS -->
 ### Con la gráfica, arrastrar no cuesta más (1621)
 

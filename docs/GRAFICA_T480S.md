@@ -46,6 +46,28 @@ Aquí el trabajo del núcleo 0 es el de todo el sistema, medido por el procesado
 - El autor nota mejor el arrastre con `escritorio liso on` ([1610](PARCHE_1610_ARRASTRE_LISO.md)). A cambio se espera al panel, y de ahí los 13 ms. Con el cambio de búfer de la Intel no hace falta esperar.
 - Archivos se pintó 822 veces en seis segundos de puntero: ver el [1613](PARCHE_1613_RATON_QUIETO.md).
 
+## El escritorio con la gráfica
+
+El 1 de enero de 2027, con los parches 1613 a 1620 y `escritorio banco intel`: batería al 88 %, pantalla 1920x1080, puntero al 240 %. La misma serie sin la gráfica y con ella (cambio de búfer y puntero).
+
+| Escena | Consumo sin la gráfica | Con ella | Del ratón a la pantalla, sin y con |
+|---|---|---|---|
+| Escritorio vacío | 3,6 W | 3,3 W | |
+| Una ventana quieta | 3,4 W | 3,4 W | |
+| Cinco ventanas quietas | 3,4 W | 3,4 W | |
+| Puntero sobre la ventana de delante | 5,0 W | 5,4 W | Menos de 1 ms las dos |
+| Arrastrar una ventana | 5,7 W | **7,9 W** | 5 ms y **1 ms** |
+| Cinco ventanas translúcidas quietas | 3,55 W | 3,5 W | |
+| Arrastrar con transparencia | 7,0 W | **9,4 W** | 6 ms y **1 ms** |
+
+- **Cambio de búfer**: en uso, 5115 fotogramas, ninguna espera y ningún punto distinto del dibujo. Ningún fotograma de más de 16 ms.
+- **Puntero por hardware**: en uso. Al panel no le han faltado datos en ningún momento.
+- **Plano escalado**: 322 fotogramas de 640x360 estirados a 1920x1080. El autor ve el tablero sin cortes, la raya entera y el marco en los bordes.
+- **Motor de copias**: contesta en menos de 40 µs y pinta bien los 4096 puntos. **Motor 3D**: contesta en menos de 30 µs.
+- **Lo que salió mal**: arrastrar gastaba más. SOMA copiaba 320 millones de puntos por segundo en vez de 65. Arreglado en el [1621](PARCHE_1621_TRES_MEMORIAS.md); falta volver a medirlo.
+
+Con esto, lo que se ha visto bien se enciende de serie en esta gráfica desde el [1622](PARCHE_1622_INTEL_DE_SERIE.md).
+
 ## La gráfica
 
 Intel UHD 620 (`0x5917`, revisión 07), generación 9. Panel eDP de 1920x1080 a 59,98 Hz en la tubería A.

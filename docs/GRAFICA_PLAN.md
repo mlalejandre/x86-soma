@@ -129,11 +129,12 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | C. Arrastrar sin escalones, hasta que llegue el cambio de búfer de la Intel | [1610](PARCHE_1610_ARRASTRE_LISO.md) | Hecho y probado con un barrido simulado. Falta verlo en el T480s |
 | A. El banco y la sonda, corregidos; las medidas del T480s | [1611](PARCHE_1611_BANCO_PORTATIL.md) | Hecho y probado en QEMU. Hay que repetir en el T480s las escenas de arrastre |
 | C. Las aplicaciones avisan solo de los cambios de verdad: el ratón | [1613](PARCHE_1613_RATON_QUIETO.md) | Hecho y probado en QEMU |
-| E. Intel: cambio de búfer en el retrazado, con tres memorias | [1614](PARCHE_1614_INTEL_CAMBIO.md) | Hecho y probado con una gráfica simulada y en QEMU. Apagado hasta probarlo en el T480s |
+| E. Intel: cambio de búfer en el retrazado, con tres memorias | [1614](PARCHE_1614_INTEL_CAMBIO.md) | Hecho y pasado en el T480s: [medidas](GRAFICA_T480S.md). De serie desde el 1622 |
 | C. La Terminal y Dibujar también avisan solo de los cambios de verdad | [1615](PARCHE_1615_TERMINAL_QUIETA.md) | Hecho y probado en QEMU |
-| E. Intel: puntero por hardware | [1616](PARCHE_1616_INTEL_PUNTERO.md) | Hecho y probado con la gráfica simulada. Apagado hasta probarlo en el T480s |
-| F. Intel: un plano escalado para el vídeo y los juegos a pantalla completa | [1617](PARCHE_1617_INTEL_PLANO.md) | Hecho y probado con la gráfica simulada y en QEMU. Apagado hasta probarlo en el T480s |
-| E y F. La espera al refresco, durmiendo | [1618](PARCHE_1618_SIN_GIRAR.md) | Hecho y probado con el panel simulado. Cuenta cuando se enciendan el 1614 o el 1617 |
-| E y F. Una orden que lo prueba todo en el portátil | [1619](PARCHE_1619_BANCO_INTEL.md) | Hecho y probado en QEMU. Es lo siguiente que hay que pasar en el T480s |
-| G. Primer contacto con el motor de copias y el 3D | [1620](PARCHE_1620_INTEL_MOTOR.md) | Hecho y probado con una gráfica que interpreta las órdenes. Lo que sigue depende de lo que conteste el T480s |
+| E. Intel: puntero por hardware | [1616](PARCHE_1616_INTEL_PUNTERO.md) | Hecho y pasado en el T480s. De serie desde el 1622 |
+| F. Intel: un plano escalado para el vídeo y los juegos a pantalla completa | [1617](PARCHE_1617_INTEL_PLANO.md) | Hecho y pasado en el T480s. De serie desde el 1622 |
+| E y F. La espera al refresco, durmiendo | [1618](PARCHE_1618_SIN_GIRAR.md) | Hecho y probado con el panel simulado |
+| E y F. Una orden que lo prueba todo en el portátil | [1619](PARCHE_1619_BANCO_INTEL.md) | Hecho y pasado en el T480s |
+| G. Primer contacto con el motor de copias y el 3D | [1620](PARCHE_1620_INTEL_MOTOR.md) | Hecho y pasado en el T480s: contestan los dos |
 | E. Cambio de búfer: copiar solo lo que cambia con tres memorias | [1621](PARCHE_1621_TRES_MEMORIAS.md) | Hecho y probado en QEMU. Falta medir el consumo en el T480s |
+| E y F. Lo visto bien en el T480s, encendido de serie | [1622](PARCHE_1622_INTEL_DE_SERIE.md) | Hecho |

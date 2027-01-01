@@ -62,6 +62,7 @@ int main(void)
     NO("la tabla apunta a otro sitio", PI_TABLA, m.gtt[3000] = 0x12345001u); NO("en la ultima", PI_TABLA, m.gtt[FIN - 1] = 0x12345001u);
     t480s(&m, 2025); m.gtt[FIN] = 0x12345001u; *reg(&m, STOLEN_RESERVED) = 0x9C000001u; CK(prep(&m, &e) == 0 && m.gtt[FIN] == 0x12345001u, "lo de despues de la tercera no se mira ni se toca");
     CK(pi_prepara(&a, &e, 1920, 1080, 8192, FB) == PI_PLANO && pi_prepara(&a, &e, 0, 0, 0, FB) == PI_PLANO, "medidas raras");
+    CK(pi_probada(0x59178086u) && !pi_probada(0x59168086u) && !pi_probada(0x3EA08086u) && !pi_probada(0x59171002u), "de serie, solo la que se ha visto en un equipo de verdad (1622)");
     for (int r = -10; r <= 0; r++) CK(pi_motivo(r)[0] && strcmp(pi_motivo(r), "motivo sin nombre"), "motivo %d", r);
 
     /* tres memorias, un panel de 60 Hz y cuadros a cualquier ritmo */

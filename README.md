@@ -945,6 +945,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Probar la gráfica con una orden**: `escritorio banco intel` ([1619](docs/PARCHE_1619_BANCO_INTEL.md)). <!-- SOMA_1619_BANCO_INTEL -->
 - **Primer contacto con los motores de la gráfica Intel**: `pantalla motor` ([1620](docs/PARCHE_1620_INTEL_MOTOR.md)). <!-- SOMA_1620_INTEL_MOTOR -->
 - **Cambio de búfer sin copias de más** ([1621](docs/PARCHE_1621_TRES_MEMORIAS.md)). <!-- SOMA_1621_TRES_MEMORIAS -->
+- **La gráfica Intel del T480s, de serie**: sin cortes, puntero por hardware y vídeo y juegos estirados por ella ([1622](docs/PARCHE_1622_INTEL_DE_SERIE.md)). <!-- SOMA_1622_INTEL_DE_SERIE -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

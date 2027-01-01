@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1134 documentos.
+1135 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1622 | [la gráfica del T480s, encendida de serie](PARCHE_1622_INTEL_DE_SERIE.md) |
 | 1621 | [con la gráfica, arrastrar no cuesta más](PARCHE_1621_TRES_MEMORIAS.md) |
 | 1620 | [primer contacto con los motores de la gráfica](PARCHE_1620_INTEL_MOTOR.md) |
 | 1619 | [probar la gráfica con una sola orden](PARCHE_1619_BANCO_INTEL.md) |

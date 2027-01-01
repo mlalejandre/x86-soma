@@ -36,6 +36,10 @@ static int pi_gen9(uint32_t id)                                        /* las mi
     return (id & 0xFFFFu) == 0x8086u && (f == 0x1900u || f == 0x5900u || f == 0x3E00u || f == 0x9B00u || f == 0x8700u);
 }
 
+/* SOMA_1622_INTEL_DE_SERIE: las que se han visto bien en un equipo de verdad se usan sin pedirlo; las demas de la generacion, a mano. 5917: la
+ * UHD 620 del ThinkPad T480s (docs/GRAFICA_T480S.md, 1 de enero de 2027) */
+int pi_probada(uint32_t id) { return id == 0x59178086u; }
+
 int pi_prepara(const struct pi_acceso *a, struct pi_estado *e, uint32_t ancho, uint32_t alto, uint32_t paso, uint64_t fb_fis)
 {
     e->ok = 0; e->gtt_faltan = e->gtt_puestas = e->gtt_ya = 0;
@@ -589,10 +593,11 @@ int pc_intel_activa(void)
     const struct bootfb_info *f = bootfb_get();
     if ((g_r = mira(&k_solo_mira, f->width, f->height)) != 0) return g_r;   /* en el arranque no se escribe nada en la grafica */
     bootfb_vuelve = vuelve;
-    if (!bootinfo_disabled("puntero")) { fb_puntero_apagado(); fb_puntero_pon(&pctl); }   /* SOMA_1616_INTEL_PUNTERO: ofrecido y apagado: pantalla puntero on */
-    if (!bootinfo_disabled("plano")) { pla_proyecta(); fb_plano_pon(&lctl, 0); }        /* SOMA_1617_INTEL_PLANO: igual: pantalla plano on */
+    const int serie = pi_probada(pci_config_read32(0, 2, 0, 0x00));   /* SOMA_1622_INTEL_DE_SERIE: si no, ofrecido y apagado: pantalla cambio | puntero | plano on */
+    if (!bootinfo_disabled("puntero")) { if (!serie) fb_puntero_apagado(); fb_puntero_pon(&pctl); }   /* SOMA_1616_INTEL_PUNTERO */
+    if (!bootinfo_disabled("plano")) { pla_proyecta(); fb_plano_pon(&lctl, serie); }                  /* SOMA_1617_INTEL_PLANO */
     if (bootinfo_disabled("cambio")) return 1;
-    fb_cambio_apagado();                                              /* hasta que se vea bien en el portatil, se enciende a mano */
+    if (!serie) fb_cambio_apagado();
     fb_cambio_pon(&ctl);
     return 0;
 }

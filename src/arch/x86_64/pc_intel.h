@@ -27,6 +27,7 @@ void pi_ensena(const struct pi_acceso *a, struct pi_estado *e, int cual);
 int  pi_visible(const struct pi_acceso *a, const struct pi_estado *e);     /* la que ensena el panel; -1 si no es ninguna de las tres */
 int  pi_prueba(const struct pi_acceso *a, struct pi_estado *e);            /* segunda, tercera y primera; 0 si el panel obedece. Siempre acaba pidiendo la primera */
 const char *pi_motivo(int r);
+int  pi_probada(uint32_t id);      /* SOMA_1622_INTEL_DE_SERIE: 1 = vista bien en un equipo de verdad: se usa sin pedirlo. id: fabricante y modelo PCI (0xMMMM8086) */
 
 /* SOMA_1616_INTEL_PUNTERO: el puntero por hardware. Dos imagenes de 64x64 en el hueco que queda tras la primera pantalla */
 #define PI_PUN_LADO  64u
@@ -70,7 +71,7 @@ int  pi_pla_prueba(const struct pi_acceso *a, const struct pi_estado *e, struct 
 void pi_hambre_vigila(const struct pi_acceso *a, const struct pi_estado *e);
 int  pi_hambre(const struct pi_acceso *a, const struct pi_estado *e);  /* 1 = ha pasado desde la ultima vez que se pregunto */
 
-int  pc_intel_activa(void);           /* 0 = ofrecido a fb.c (apagado hasta que se pida); si no, por que no */
+int  pc_intel_activa(void);           /* 0 = ofrecido a fb.c (SOMA_1622: encendido en las de pi_probada; en las demas, apagado hasta que se pida); si no, por que no */
 int  pc_intel_motivo(void);           /* lo que dijo pc_intel_activa o la ultima preparacion */
 uint32_t pc_intel_texto(char *o, uint32_t cap);
 const struct pi_acceso *pc_intel_acceso(void);   /* SOMA_1620_INTEL_MOTOR: 0 si la grafica no es de las conocidas */
