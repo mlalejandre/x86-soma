@@ -163,6 +163,7 @@ static void remember(const char *name) { cpy(G.last, sizeof G.last, name); }
 /* ---- imagen ---- */
 int scrcap_shot(const char *path, char *used, uint32_t max)
 {
+    if (fb_plano_cede(1500)) thread_sleep(200);                       /* SOMA_1617_INTEL_PLANO: el video o el juego, pintados por SOMA para la captura */
     if (!perm_ok(PR_PANTALLA)) return PERM_DENEGADO;                 /* SOMA_604_PERMISOS */
     if (!fb_is_active()) return -19 - 1000;                                   /* -1019: sin pantalla grafica */
     if (__sync_lock_test_and_set(&busy_shot, 1)) return -16;
@@ -794,6 +795,7 @@ static void daemon_main(void *arg)
             setmsg("Guardando..."); gui_despierta(); int r = scrcap_stop(0, name, sizeof name);
             report((rec_mode & SC_VIDEO) ? "Video" : "Audio", r, name);
         }
+        if (rec_on == 1 && (rec_mode & SC_VIDEO)) (void)fb_plano_cede(1000);   /* SOMA_1617: grabando, tambien */
         if (rec_on == 1 && hd_on && hc_on) {
             /* SOMA_886_GRABAR_60: con la tuberia. Con una partida en marcha (fb_juego_activo) se captura justo despues de cada volcado
              * (el que trae el cuadro nuevo del juego), hasta rec_fps por segundo: cada cuadro del juego una vez, sin repetidos ni

@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1617_INTEL_PLANO -->
+### El vídeo y los juegos a pantalla completa los estira la gráfica, apagado hasta probarlo (1617)
+
+- A pantalla completa, SOMA copia la imagen pequeña y la gráfica del T480s la estira: 0,3 MB por fotograma en vez de 8,3 en un juego de 320x224. `pantalla plano on` lo enciende. Falta probarlo en el T480s.
+- En Consolas, con la imagen en Suave. Los demás modos siguen igual.
+- Las capturas y la grabación de pantalla siguen saliendo bien: mientras duran, lo pinta SOMA.
+- Ver [docs/PARCHE_1617_INTEL_PLANO.md](docs/PARCHE_1617_INTEL_PLANO.md).
+
 <!-- SOMA_1616_INTEL_PUNTERO -->
 ### El puntero, por hardware en la gráfica Intel, apagado hasta probarlo (1616)
 

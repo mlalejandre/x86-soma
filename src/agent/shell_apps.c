@@ -397,6 +397,14 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
                       : "pantalla puntero: lo pinta SOMA (pantalla controlador dice si la pantalla sabe hacerlo)\n";
         kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
     }
+    if (args && args[0] == 'p' && args[1] == 'l' && args[2] == 'a' && args[3] == 'n') {   /* SOMA_1617_INTEL_PLANO: "pantalla plano [on|off]" */
+        const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;
+        const char *t = fb_plano_orden(pide) ? "pantalla plano: encendido (el video, y los juegos en el modo Suave, a pantalla completa los estira la grafica)\n"
+                      : pide == 1 ? "pantalla plano: esta pantalla no sabe hacerlo (pantalla controlador dice lo que hay)\n"
+                      : "pantalla plano: apagado (los estira SOMA, como siempre)\n";
+        kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
+    }
     if (args && args[0] == 'c' && args[1] == 'a' && args[2] == 'm' && args[3] == 'b') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla cambio [on|off]" */
         const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         if (studio_pal(q, "comprueba")) {                               /* la memoria que se ve, contra el bufer de dibujo */

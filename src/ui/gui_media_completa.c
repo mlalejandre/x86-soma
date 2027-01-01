@@ -31,6 +31,15 @@ static void mc_imagen(uint32_t W, uint32_t H, int32_t *rx, int32_t *ry, int32_t 
     fb_blit_scale_suave(*rx, *ry, *rw, *rh, px, (int32_t)fw, (int32_t)fh, (int32_t)fw);
 }
 
+/* SOMA_1617_INTEL_PLANO: lo mismo, pero que la estire la grafica. 1 = hecho. */
+static int mc_plano(uint32_t W, uint32_t H)
+{
+    const uint32_t *px; uint32_t fw, fh;
+    if (fb_plano_orden(-1) != 1 || !media_frame(&px, &fw, &fh) || !fw || !fh) return 0;
+    uint32_t dw = W, dh = (uint32_t)((uint64_t)W * fh / fw);
+    if (dh > H) { dh = H; dw = (uint32_t)((uint64_t)H * fw / fh); }
+    return fb_plano_imagen(px, (int32_t)fw, (int32_t)fh, (int32_t)fw, (int32_t)(W - dw) / 2, (int32_t)(H - dh) / 2, (int32_t)dw, (int32_t)dh);
+}
 static void mc_barra(uint32_t W, uint32_t H, const struct media_info *mi)
 {
     int32_t y0 = (int32_t)H - MC_BARRA_H;
@@ -64,7 +73,7 @@ static void her_media_completa(uint32_t W, uint32_t H)
     kprint("[MEDIA] pantalla completa\n");
     uint64_t ult_mov = timer_get_uptime_ms(), ult_clic = 0;
     uint32_t seq_pintado = ~0u; int barra_pintada = -1, todo = 1, sale = 0;
-    int32_t ix = 0, iy = 0, iw = 0, ih = 0;
+    int32_t ix = 0, iy = 0, iw = 0, ih = 0; int mc_en_plano = 0;         /* SOMA_1617_INTEL_PLANO */
     while (!sale) {
         uint64_t now = timer_get_uptime_ms();
         media_keepalive();
@@ -103,7 +112,10 @@ static void her_media_completa(uint32_t W, uint32_t H)
         static uint64_t ult_barra_ms;
         int refresca_barra = barra && now - ult_barra_ms >= 500;          /* el tiempo de la barra corre aunque no haya fotogramas */
         if (todo || seq != seq_pintado || barra != barra_pintada || refresca_barra) {
-            if (todo || barra_pintada == 1) fb_fill_rect(0, 0, W, H, 0);
+            /* SOMA_1617_INTEL_PLANO: sin barra ni puntero encima, la imagen la estira la grafica y aqui no se pinta ni se vuelca nada. Debajo
+             * se queda el ultimo fotograma que pinto SOMA, tapado */
+            if (!barra && !todo && barra_pintada != 1 && mc_plano(W, H)) { mc_en_plano = 1; seq_pintado = seq; barra_pintada = barra; continue; }
+            if (todo || barra_pintada == 1 || mc_en_plano) fb_fill_rect(0, 0, W, H, 0);
             else if (iw) {                                                /* el fondo solo donde no llega la imagen */
                 if (iy > 0) { fb_fill_rect(0, 0, W, (uint32_t)iy, 0); fb_fill_rect(0, (uint32_t)(iy + ih), W, H - (uint32_t)(iy + ih), 0); }
                 if (ix > 0) { fb_fill_rect(0, 0, (uint32_t)ix, H, 0); fb_fill_rect((uint32_t)(ix + iw), 0, W - (uint32_t)(ix + iw), H, 0); }
@@ -111,11 +123,13 @@ static void her_media_completa(uint32_t W, uint32_t H)
             mc_imagen(W, H, &ix, &iy, &iw, &ih);
             if (barra) { mc_barra(W, H, &mi); ult_barra_ms = now; mouse_draw_cursor(mouse_x, mouse_y); }
             fb_present();
+            if (mc_en_plano) { fb_plano_quita(); mc_en_plano = 0; }          /* ya esta pintado debajo */
             if (barra) mouse_erase_cursor();
             seq_pintado = seq; barra_pintada = barra; todo = 0;
         }
         thread_sleep(8);
     }
+    fb_plano_quita();                                                     /* SOMA_1617 */
     fb_pantalla_sola(0);
     kprint("[MEDIA] fin de la pantalla completa\n");
     fb_clear_fondo(0x00000000);                                           /* SOMA_584: el fondo entero (el escritorio solo repone lo que cambia) */

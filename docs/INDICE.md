@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1129 documentos.
+1130 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1617 | [el vídeo y los juegos a pantalla completa los estira la gráfica](PARCHE_1617_INTEL_PLANO.md) |
 | 1616 | [el puntero, por hardware en la Intel](PARCHE_1616_INTEL_PUNTERO.md) |
 | 1615 | [la Terminal y Dibujar, quietas con el ratón encima](PARCHE_1615_TERMINAL_QUIETA.md) |
 | 1614 | [cambio de búfer en la gráfica Intel](PARCHE_1614_INTEL_CAMBIO.md) |

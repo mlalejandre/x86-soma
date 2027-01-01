@@ -84,9 +84,23 @@ static volatile uint32_t *t3_tercera(void)
 static int t3_prueba(void) { t3_antes = t3_pedida = 0; t3_cuadro = 0; return 0; }
 static const struct pantalla_cambio ctl3 = { "tarjeta Bochs, tres memorias que cambian en el retrazado (de prueba)", ctl_prepara, t3_ensena, 0, ctl_deja, t3_tercera, t3_visible, t3_prueba };
 
+/* SOMA_1617_INTEL_PLANO: un plano de mentira para probar en QEMU el camino del video y los juegos (-fw_cfg name=opt/soma/plano_prueba,string=1
+ * y sin_cambio): estira la imagen al vecino mas proximo sobre la memoria de la pantalla, sin tocar el dibujo, y al quitarlo se vuelca el dibujo */
+static int plp_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh)
+{
+    const uint32_t W = fb_get_width(), H = fb_get_height();
+    if (x < 0 || y < 0 || dw < w || dh < h || (uint32_t)(x + dw) > W || (uint32_t)(y + dh) > H) return -1;
+    for (int32_t j = 0; j < dh; j++) { volatile uint32_t *d = (volatile uint32_t *)(uintptr_t)FB_VIRT_ADDR + (uint32_t)(y + j) * W + (uint32_t)x; const uint32_t *s = px + (int32_t)((int64_t)j * h / dh) * paso;
+                                     for (int32_t i = 0; i < dw; i++) d[i] = s[(int64_t)i * w / dw]; }
+    return 0;
+}
+static void plp_quita(void) { fb_present_full(); }
+static const struct pantalla_plano plp = { "plano de mentira, para las pruebas", plp_imagen, plp_quita };
+
 int pc_bochs_activa(void)
 {
     char fx[4];
+    if (!bootfb_use_firmware() && fwcfg_read_file("opt/soma/plano_prueba", fx, sizeof fx)) fb_plano_pon(&plp, 0);
     if (bootfb_use_firmware() || bootinfo_disabled("cambio")) return 1;
     if (fwcfg_read_file("opt/soma/sin_cambio", fx, sizeof fx)) return 1;   /* lo mismo que soma.cambio=off, para las pruebas en QEMU (como opt/soma/x2apic) */
     if ((pt_lee(0, PB_ID) & 0xFFF0u) != 0xB0C0u) return 1;

@@ -47,6 +47,25 @@ int  pi_pun_mueve(const struct pi_acceso *a, const struct pi_estado *e, struct p
 void pi_pun_quita(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p);
 /* lo ensena un momento (con la imagen 0, que tiene que ser transparente) y mira que el panel lo toma y no se queda sin datos */
 int  pi_pun_prueba(const struct pi_acceso *a, const struct pi_estado *e, struct pi_puntero *p);
+/* SOMA_1617_INTEL_PLANO: el plano 2, estirado por el escalador 2, encima de la pantalla. La imagen va en memoria normal (tres, para no
+ * esperar), que la grafica ve a traves de su tabla a partir de PI_PLA_GGTT */
+#define PI_PLA_GGTT   (64u * 1024u * 1024u)                            /* lejos de la memoria reservada, y dentro de la ventana de 256 MiB */
+#define PI_PLA_TOPE   (30u * 1024u * 1024u)
+struct pi_plano {
+    int ok, puesto, cual;                                              /* cual: la ultima pedida */
+    uint32_t bl_de, bl_a;                                              /* los bloques del bufer de la pantalla que se le dan: [de, a) */
+    uint32_t hueco, paginas;                                           /* de una imagen a otra; paginas puestas en la tabla */
+    uint32_t esc1[3]; int esc1_fuera;                                  /* el escalador 1, como lo dejo el firmware */
+    uint32_t cuadros;
+};
+int  pi_pla_prepara(const struct pi_acceso *a, const struct pi_estado *e, struct pi_plano *p);      /* mira; no escribe */
+int  pi_pla_tabla(const struct pi_acceso *a, struct pi_plano *p, uint32_t bytes, uint64_t (*pagina)(void *c, uint32_t i), void *c);   /* tres imagenes de bytes */
+void pi_pla_suelta_tabla(const struct pi_acceso *a, struct pi_plano *p);
+int  pi_pla_libre(const struct pi_acceso *a, const struct pi_estado *e, const struct pi_plano *p);  /* en cual se puede copiar */
+int  pi_pla_ensena(const struct pi_acceso *a, const struct pi_estado *e, struct pi_plano *p, int cual, int32_t w, int32_t h, uint32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);
+void pi_pla_quita(const struct pi_acceso *a, const struct pi_estado *e, struct pi_plano *p);
+void pi_pla_deja(const struct pi_acceso *a, const struct pi_estado *e, struct pi_plano *p);         /* y el escalador 1, como estaba */
+int  pi_pla_prueba(const struct pi_acceso *a, const struct pi_estado *e, struct pi_plano *p);       /* con la imagen 0 de 16x16 ya copiada */
 /* el aviso de la grafica de que el panel se ha quedado sin datos (FIFO underrun) */
 void pi_hambre_vigila(const struct pi_acceso *a, const struct pi_estado *e);
 int  pi_hambre(const struct pi_acceso *a, const struct pi_estado *e);  /* 1 = ha pasado desde la ultima vez que se pregunto */

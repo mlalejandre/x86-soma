@@ -25,7 +25,7 @@ static void her_md_completa(uint32_t W, uint32_t H)
     g_completa_dentro = 1;
     kprint("[CONSOLAS] pantalla completa\n");
     uint64_t ult_mov = timer_get_uptime_ms();
-    uint32_t cuadro_pintado = ~0u; int aviso_pintado = -1, todo = 1, sale = 0, pausa_ant = -1;
+    uint32_t cuadro_pintado = ~0u; int mdc_en_plano = 0, aviso_pintado = -1, todo = 1, sale = 0, pausa_ant = -1;
     while (!sale) {
         uint64_t now = timer_get_uptime_ms();
         int cambia = md_app_tick();                                       /* el mando, F5/F8/Tab y el cuadro nuevo, como en la ventana */
@@ -56,10 +56,14 @@ static void her_md_completa(uint32_t W, uint32_t H)
         uint32_t cu = md_app_cuadro();
         if (todo || cambia || cu != cuadro_pintado || aviso != aviso_pintado || pausa != pausa_ant) {
             if (todo || aviso_pintado == 1 || pausa != pausa_ant) fb_fill_rect(0, 0, W, H, 0);   /* sin restos del aviso o del menu */
+            md_app_plano_puede(!aviso && !pausa && !todo);                /* SOMA_1617_INTEL_PLANO: sin nada que pintar encima */
             md_app_pinta_completa(W, H);
+            if (md_app_en_plano()) { mdc_en_plano = 1; goto pintado; }
             if (aviso) { mdc_aviso(W); mouse_draw_cursor(mouse_x, mouse_y); }
             fb_present();
+            if (mdc_en_plano) { fb_plano_quita(); mdc_en_plano = 0; }
             if (aviso) mouse_erase_cursor();
+        pintado:
             cuadro_pintado = cu; aviso_pintado = aviso; pausa_ant = pausa; todo = 0;
             if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); int hubo = fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0);
                                    /* SOMA_1404_COMPLETA_TURNO: la espera vuelve en el acto si ya es el retrazado o si no se puede leer. Con una orden pendiente para el juego
@@ -68,6 +72,7 @@ static void her_md_completa(uint32_t W, uint32_t H)
             else thread_sleep(4);
         } else thread_sleep(2);
     }
+    md_app_plano_puede(0); fb_plano_quita();                              /* SOMA_1617 */
     g_completa_dentro = 0;
     fb_pantalla_sola(0);
     kprint("[CONSOLAS] fin de la pantalla completa\n");

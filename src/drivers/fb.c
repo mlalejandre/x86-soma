@@ -1436,6 +1436,22 @@ static const struct pantalla_salida *sal_ctl; static int sal_on; static uint32_t
 static struct pc_zona sal_z[FB_MAX_DIRTY_RECTS + 2 + 4 * FB_HALOS]; static int sal_n;
 void fb_salida_pon(const struct pantalla_salida *s) { if (!sal_on) sal_ctl = s; }
 static const char *sal_nombre(void) { return sal_on && sal_ctl ? (sal_ctl->nombre ? sal_ctl->nombre : "?") : 0; }
+/* SOMA_1617_INTEL_PLANO: el plano de video y juegos (pantalla_ctl.h) */
+static const struct pantalla_plano *pla_ctl; static int pla_quiere, pla_on; static uint32_t pla_cuadros, pla_malas;
+void fb_plano_pon(const struct pantalla_plano *c, int encendido) { pla_ctl = c; pla_quiere = encendido; }
+static uint64_t pla_cede;
+/* una captura de pantalla lee el dibujo de SOMA, y ahi no esta lo que ensena el plano: durante ms lo pinta SOMA. 1 = estaba puesto */
+int fb_plano_cede(uint32_t ms) { pla_cede = timer_get_uptime_ms() + ms; return pla_on; }
+void fb_plano_quita(void) { if (pla_on && pla_ctl) pla_ctl->quita(); pla_on = 0; }
+int fb_plano_orden(int on) { if (on == 0 || on == 1) { pla_quiere = on; if (!on) fb_plano_quita(); } return pla_ctl && pla_quiere; }
+int fb_plano_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh)
+{
+    if (!pla_ctl || !pla_quiere || timer_get_uptime_ms() < pla_cede || !px || fb_sc_on || fb_user_owned || fb_acc_filtro || fb_acc_lupa || !FB_HW_NATIVE() || w <= 0 || h <= 0 || paso < w) return 0;
+    if (pla_ctl->imagen(px, w, h, paso, x, y, dw, dh) != 0) { pla_malas++; return 0; }
+    pla_on = 1; pla_cuadros++;
+    if (fb_cuadro_pend && fb_sincro_n > 0 && fb_barrido_med) { fb_cuadro_pend = 0; fb_barrido_med->ini(0, 1); fb_barrido_med->fin(); fb_barrido_med->cuadro(); }   /* para megadrive medir (903) */
+    return 1;
+}
 /* SOMA_1604_PUNTERO: puntero por hardware (pantalla_ctl.h). pun_on = ahora mismo el puntero lo pinta el controlador y SOMA no lo
  * pinta en la memoria de la pantalla. Con la escala de Ajustes, los filtros o la lupa de accesibilidad (que tambien cambian el puntero)
  * y con el logo del arranque, lo pinta SOMA como siempre. */
@@ -1575,7 +1591,7 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
 {
     static const char *const nom[PC_N] = { "volcar zonas por CPU", "esperar al barrido", "cambio de bufer", "puntero por hardware", "aviso de retrazado",
                                            "planos con escala", "escala de salida", "ahorro con la pantalla quieta", "componer superficies", "salida propia con envio por zonas" };
-    uint32_t p = 0, caps = PC_VOLCAR | (fb_barrido_espera ? PC_RETRAZADO : 0u) | (cb_ctl && !sal_on ? PC_CAMBIO : 0u) | (sal_on ? PC_ENVIO : 0u) | (pun_ctl ? PC_PUNTERO : 0u);
+    uint32_t p = 0, caps = PC_VOLCAR | (fb_barrido_espera ? PC_RETRAZADO : 0u) | (cb_ctl && !sal_on ? PC_CAMBIO : 0u) | (sal_on ? PC_ENVIO : 0u) | (pun_ctl ? PC_PUNTERO : 0u) | (pla_ctl ? PC_PLANOS : 0u);
     struct fb_info fi; fb_get_info(&fi);
     if (!cap) return 0;
     ct_s(o, cap, &p, "pantalla controlador: "); ct_s(o, cap, &p, fi.driver ? fi.driver : "?"); ct_s(o, cap, &p, ", "); ct_n(o, cap, &p, fi.w); ct_s(o, cap, &p, "x"); ct_n(o, cap, &p, fi.h); ct_s(o, cap, &p, "\n");
@@ -1584,6 +1600,10 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
         if ((1u << i) == PC_PUNTERO && pun_ctl) {
             ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, pun_ctl->nombre ? pun_ctl->nombre : "?"); ct_s(o, cap, &p, !pun_quiere ? "): apagado (pantalla puntero on); " : pun_on ? "): en uso; " : "): ahora lo pinta SOMA; ");
             ct_n(o, cap, &p, pun_mov); ct_s(o, cap, &p, " movimientos, "); ct_n(o, cap, &p, pun_formas); ct_s(o, cap, &p, " formas, "); ct_n(o, cap, &p, pun_soma); ct_s(o, cap, &p, " veces no pudo");
+        }
+        if ((1u << i) == PC_PLANOS && pla_ctl) {                      /* SOMA_1617_INTEL_PLANO */
+            ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, pla_ctl->nombre ? pla_ctl->nombre : "?"); ct_s(o, cap, &p, !pla_quiere ? "): apagado (pantalla plano on); " : pla_on ? "): en uso; " : "): para el video y los juegos a pantalla completa; ");
+            ct_n(o, cap, &p, pla_cuadros); ct_s(o, cap, &p, " cuadros, "); ct_n(o, cap, &p, pla_malas); ct_s(o, cap, &p, " veces no pudo; SOMA ha volcado "); ct_n(o, cap, &p, fb_presents); ct_s(o, cap, &p, " cuadros");
         }
         if ((1u << i) == PC_ENVIO && sal_on) { ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, sal_ctl->nombre ? sal_ctl->nombre : "?"); ct_s(o, cap, &p, "): "); ct_n(o, cap, &p, sal_envios); ct_s(o, cap, &p, " envios"); }
         if ((1u << i) == PC_CAMBIO && cb_ctl && !sal_on) {

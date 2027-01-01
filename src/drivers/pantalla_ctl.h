@@ -56,4 +56,13 @@ struct pantalla_puntero {
     int (*forma)(const uint32_t *argb, int32_t ancho, int32_t alto, int32_t punta_x, int32_t punta_y);   /* 0 = puesta */
     int (*mueve)(int32_t x, int32_t y, int visible);                                                       /* 0 = hecho */
 };
+
+/* SOMA_1617_INTEL_PLANO: un plano que el controlador ensena encima de la pantalla y debajo del puntero, estirado por la grafica. Para el
+ * video y los juegos a pantalla completa: se copia la imagen pequena y la estira ella. px: w x h puntos de 32 bits, paso en puntos. Lo de
+ * debajo no cambia: al quitarlo se vuelve a ver. Si dice que no puede, lo pinta SOMA como siempre. */
+struct pantalla_plano {
+    const char *nombre;
+    int  (*imagen)(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);   /* 0 = pedida (se ve en el retrazado) */
+    void (*quita)(void);
+};
 #endif

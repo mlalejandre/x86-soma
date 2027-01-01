@@ -320,6 +320,7 @@ static char g_msg[200]; static volatile uint64_t g_msg_t; static volatile int g_
 static uint32_t *g_frente; static volatile uint32_t g_seq; static volatile int g_fw = 320, g_fh = 224, g_ftv = 320;
 /* SOMA_695_FILTROS: el modo de imagen, el tamano con el que se ve el juego (lo apunta la ventana al pintar) y la imagen ya filtrada que
  * hay en g_frente (0 = g_frente tiene el cuadro tal cual, con FW de ancho de fila) */
+static int g_plano;                                                    /* SOMA_1617_INTEL_PLANO (mas abajo) */
 static volatile int g_filtro, g_dest_w, g_dest_h, g_filw, g_filh;
 #define CONF_IMG "/etc/consolas.conf"
 static void avisa(const char *m);
@@ -1289,7 +1290,7 @@ static int x_cuadro(int dibuja)
     g_rctl->a[5] = extra_ventana();                                       /* SOMA_691_ATARI_MANDOS */
     if (S->teclado) { uint8_t k[32]; teclas_pc(k); for (int i = 0; i < 32; i++) g_rctl->teclas[i] = k[i]; }   /* SOMA_705_MSX */
     uint32_t fl = g_multinucleo ? 0 : EMU_F_SIN_HILOS;                 /* SOMA_695_FILTROS: el modo y el tamano */
-    if (g_filtro && g_dest_w > 0 && g_dest_h > 0 && g_dest_w <= (int)EMU_FIL_W && g_dest_h <= (int)EMU_FIL_H) fl |= EMU_F_PON(g_filtro, g_dest_w, g_dest_h);
+    if (g_filtro && !g_plano && g_dest_w > 0 && g_dest_h > 0 && g_dest_w <= (int)EMU_FIL_W && g_dest_h <= (int)EMU_FIL_H) fl |= EMU_F_PON(g_filtro, g_dest_w, g_dest_h);
     int insp = g_insp && S == &EMU_NG; if (insp) fl |= EMU_F_MIDE;        /* SOMA_1401 */
     uint32_t b0 = g_botones | g_pad[0] | botones_ventana(), b1 = g_pad[1]; nj_antes(&b0, &b1);   /* SOMA_1411_NEOGEO_ESTUDIO: se apuntan, para volver atras */
     if (r_orden(EMU_C_CUADRO, b0, b1, (uint32_t)g_seis, (uint32_t)dibuja, fl)) return -1;
@@ -2258,8 +2259,26 @@ int  md_app_completa_pedida(void)
 /* SOMA_903_MEDIR_VOLCADO: la imagen del juego en la ventana (fb_blit_scale), midiendo lo que cuesta, y avisando al volcado de que
  * este cuadro es nuevo (para contar si cae en un retrazado propio) */
 static uint32_t g_seq_pintado;
+/* SOMA_1617_INTEL_PLANO: a pantalla completa y en el modo Suave, el juego sale de su proceso sin estirar y lo estira la grafica. g_plano:
+ * 0 no; 1 se ha pedido sin estirar y aun llegan cuadros ya estirados (se pintan como siempre); 2 lo ensena la grafica. g_plano_puede: lo
+ * dice el escritorio en cada vuelta (sin avisos ni puntero encima) */
+static int g_plano_puede;
+static int plano_juego(int dx, int dy, int dw, int dh)
+{
+    const int quiere = g_completa && g_plano_puede && g_filtro == EF_SUAVE && !g_pausa && !guia_activa() && fb_plano_orden(-1) == 1;
+    if (!quiere) { g_plano = 0; return 0; }
+    if (!g_plano) g_plano = 1;
+    if (g_filw > 0 && g_filh > 0) return 0;
+    if (g_seq != g_seq_pintado) fb_juego_cuadro();                     /* antes: lo cuenta al pedirlo */
+    uint64_t c0 = MED_CICLOS();
+    if (!fb_plano_imagen(g_frente, g_fw, g_fh, FW, dx, dy, dw, dh)) { g_plano_puede = 0; g_plano = 0; return 0; }
+    if (g_med.activa) em_pinta(&g_med, us_de(MED_CICLOS() - c0), dw, dh, g_fw, g_fh);
+    g_seq_pintado = g_seq; g_plano = 2;
+    return 1;
+}
 static void blit_juego(int dx, int dy, int dw, int dh)
 {
+    if (plano_juego(dx, dy, dw, dh)) return;
     uint64_t c0 = MED_CICLOS();
     int fiw = g_filw, fih = g_filh;
     if (fiw > 0 && fih > 0) fb_blit_scale(dx, dy, dw, dh, g_frente, fiw, fih, fiw);   /* ya filtrada: casi siempre, 1:1 */
@@ -2315,6 +2334,8 @@ void md_app_pinta_completa(uint32_t W, uint32_t H)
 }
 uint32_t md_app_cuadro(void) { return g_seq; }
 int md_app_pausada(void) { return g_pausa; }
+int md_app_en_plano(void) { return g_plano == 2; }                        /* SOMA_1617: 1 = lo ultimo pintado lo ensena la grafica: no hay nada que volcar */
+void md_app_plano_puede(int si) { g_plano_puede = si; if (!si) g_plano = 0; }
 void md_app_completa_raton(int32_t mx, int held)                         /* los paddles siguen al raton tambien asi */
 {
     if (g_paddles && g_img_w > 0) { int p = (mx - g_img_x) * 255 / g_img_w; g_paddle_pos = p < 0 ? 0 : p > 255 ? 255 : p; g_raton_fuego = held != 0; }

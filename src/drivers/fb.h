@@ -213,6 +213,14 @@ void fb_salida_pon(const struct pantalla_salida *s);
 struct pantalla_puntero;
 void fb_puntero_pon(const struct pantalla_puntero *c);
 void fb_puntero_apagado(void);         /* SOMA_1616_INTEL_PUNTERO */
+/* SOMA_1617_INTEL_PLANO: la imagen de un video o un juego a pantalla completa, estirada por la grafica. fb_plano_imagen: 1 = la ensena ella
+ * (no hay que pintar ni volcar nada); 0 = no puede, o esta apagado: pintala como siempre, vuelca y llama a fb_plano_quita */
+struct pantalla_plano;
+void fb_plano_pon(const struct pantalla_plano *p, int encendido);
+int  fb_plano_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh);
+void fb_plano_quita(void);
+int  fb_plano_cede(uint32_t ms);       /* para las capturas de pantalla */
+int  fb_plano_orden(int on);           /* 0 o 1 lo apaga o lo enciende; otro valor solo consulta. 1 = encendido y con quien */
 int  fb_puntero_orden(int on);
 void fb_juego_cuadro(void);
 int32_t fb_linea_fisica(int32_t y);                /* SOMA_905_ATAR_RETRAZADO: y del escritorio -> linea del panel (si Ajustes lo estira) */

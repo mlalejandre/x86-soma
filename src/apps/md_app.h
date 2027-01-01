@@ -32,6 +32,7 @@ void md_app_pide_completa(void);
 int  md_app_completa_pedida(void);              /* 1 (y la consume) si se pidio y el juego esta en marcha */
 int  md_app_en_juego(void);
 void md_app_pinta_completa(uint32_t W, uint32_t H);   /* el juego (y el menu de pausa o la guia) en toda la pantalla */
+int  md_app_en_plano(void); void md_app_plano_puede(int si);              /* SOMA_1617_INTEL_PLANO */
 uint32_t md_app_cuadro(void);                   /* sube con cada cuadro del juego */
 int  md_app_pausada(void);
 void md_app_completa_raton(int32_t mx, int held);
