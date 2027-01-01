@@ -37,6 +37,9 @@ void m3d_cam_ejes(const struct m3d_cam *C, int32_t der[3], int32_t arriba[3], in
 
 int  m3d_vista_tam(struct m3d_vista *V, int ancho, int alto);           /* 0 bien (reserva si hace falta) */
 void m3d_vista_libera(struct m3d_vista *V);
+/* SOMA_1626_MODELADO_RAPIDO: para pintar en varios nucleos. Llama a f(parte, de, arg) con parte de 0 a de - 1 y vuelve cuando han acabado todas. 0 (como
+ * empieza): todo en este hilo */
+extern void (*m3d_reparte)(void (*f)(int parte, int de, void *arg), void *arg);
 /* dibuja la escena. sel: el objeto elegido (-1 ninguno) */
 void m3d_vista_pinta(struct m3d_vista *V, const struct m3d_escena *E, const struct m3d_cam *C, int sel, int modo);
 int  m3d_vista_objeto(const struct m3d_vista *V, int x, int y);         /* el objeto en ese pixel o -1 */

@@ -44,6 +44,8 @@ void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 30, 1 << 30); }
 void fb_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t c) { fb_fill_rrect_aa(x, y, w, h, r, 0xFF000000u | c); }
 void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb) { (void)r; fb_fill_rect_alpha(x, y, w, 1, argb); fb_fill_rect_alpha(x, y + h - 1, w, 1, argb); fb_fill_rect_alpha(x, y, 1, h, argb); fb_fill_rect_alpha(x + w - 1, y, 1, h, argb); }
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
+void smp_parallel(void (*f)(int, int, void *), void *a) { for (int i = 0; i < 3; i++) f(i, 3, a); }   /* SOMA_1626 */
+static void parte7(void (*f)(int, int, void *), void *a) { for (int i = 6; i >= 0; i--) f(i, 7, a); }
 #include "../src/apps/m3d_gui.c"
 void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
@@ -200,6 +202,16 @@ static void prueba_vista(void)
     /* el cubo rojo: sus caras con luz distinta (sombreado) */
     { uint32_t c1 = 0, c2 = 0; for (int i = 0; i < 640 * 400; i++) if (V.id[i] == 1) { if (!c1) c1 = V.px[i]; else if (V.px[i] != c1 && V.px[i] != 0xFFA033u) c2 = V.px[i]; }
       CHECK(c1 && c2 && c1 != c2); }
+    {   /* SOMA_1626_MODELADO_RAPIDO: en uno o en varios nucleos sale lo mismo, tambien con mas triangulos de los que caben en una tanda */
+        struct m3d_escena *M = m3d_nueva(); struct m3d_vista A, B; memset(&A, 0, sizeof A); memset(&B, 0, sizeof B); CHECK(m3d_vista_tam(&A, 501, 333) == 0 && m3d_vista_tam(&B, 501, 333) == 0);
+        for (int i = 0; i < 90; i++) m3d_anade(M, i % 7, (i % 9) * 900 - 3600, (i / 9) * 900 - 4000);
+        struct m3d_cam K; m3d_cam_inicial(&K); int mal = 0; uint32_t mas = 0;
+        for (int k = 0; k < 24; k++) {
+            K.giro = k * 31; K.altura = k * 17 % 180 - 90; K.dist = 300 + k * 700; const int sel = k * 7 % 91 - 1, modo = k == 20 ? M3D_V_ALAMBRE : M3D_V_SOLIDO;
+            m3d_reparte = 0; m3d_vista_pinta(&A, M, &K, sel, modo); m3d_reparte = k & 1 ? parte7 : smp_parallel; m3d_vista_pinta(&B, M, &K, sel, modo); if (A.tris > mas) mas = A.tris;
+            mal += memcmp(A.px, B.px, 501 * 333 * 4) || memcmp(A.z, B.z, 501 * 333 * 4) || memcmp(A.id, B.id, 501 * 333 * 2);
+        }
+        CHECK_EQ_INT(mal, 0); CHECK(mas > 4000); m3d_reparte = 0; m3d_vista_libera(&A); m3d_vista_libera(&B); m3d_libera(M); }
     /* desde arriba, el plano tapa la rejilla; de lado no se ve (no tiene grosor) */
     m3d_cam_orbita(&C, 0, 90); m3d_vista_pinta(&V, E, &C, -1, M3D_V_SOLIDO); CHECK(V.id[200 * 640 + 320] != 0);
     m3d_vista_pinta(&V, E, &C, -1, M3D_V_ALAMBRE);

@@ -11,6 +11,7 @@
 #include "textfield.h"
 #include "clipboard.h"
 #include "mem.h"
+#include "smp.h"
 #include "fs.h"
 #include "acceso.h"
 #include "unidades.h"
@@ -211,6 +212,7 @@ static int abre_archivo(const char *ruta)
 /* ================================================================ lo que se hace */
 void m3d_gui_init(void)
 {
+    m3d_reparte = smp_parallel;                                        /* SOMA_1626_MODELADO_RAPIDO: la vista, en varios nucleos */
     if (g_init) return;
     g_E = m3d_nueva();
     if (!g_E) return;

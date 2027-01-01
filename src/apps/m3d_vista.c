@@ -138,8 +138,44 @@ static int recorta(const struct sv *in, int n, struct sv *out, int k, int64_t l,
 }
 
 /* ---------------------------------------------------------------- triangulos */
-static void raster(struct m3d_vista *V, struct sv a, struct sv b, struct sv c, uint32_t col, uint16_t id)
+/* SOMA_1626_MODELADO_RAPIDO: el triangulo se prepara una vez (tri_prepara) y se pinta despues, junto con los demas y en varios nucleos: cada uno, sus
+ * filas, de 16 en 16 (tri_filas). En cada punto se miran en el mismo orden que antes: sale lo mismo */
+struct tri { int32_t x0, x1, y0, y1; int64_t e0[3], ex[3], ey[3], w0, wx, wy; uint32_t col; uint16_t id; };
+#define TRIS_MAX 6000
+#define FAJA 16
+struct lote { struct m3d_vista *V; struct tri *t; int n; int cy0, cy1, cx0, cx1, marca; };   /* c*: la caja de lo elegido (marca: su numero) */
+void (*m3d_reparte)(void (*f)(int parte, int de, void *arg), void *arg);
+static void en_partes(void (*f)(int, int, void *), void *arg) { if (m3d_reparte) m3d_reparte(f, arg); else f(0, 1, arg); }
+static void tri_filas(const struct m3d_vista *V, const struct tri *t, int ya, int yb)
 {
+    if (ya < t->y0) ya = t->y0;
+    if (yb > t->y1 + 1) yb = t->y1 + 1;
+    if (ya >= yb) return;
+    const int64_t d = ya - t->y0, ex0 = t->ex[0], ex1 = t->ex[1], ex2 = t->ex[2], wx = t->wx; const int ini = t->x0, fin = t->x1; const uint32_t col = t->col; const uint16_t id = t->id;
+    int64_t a0 = t->e0[0] + d * t->ey[0], a1 = t->e0[1] + d * t->ey[1], a2 = t->e0[2] + d * t->ey[2], w0 = t->w0 + d * t->wy;
+    for (int y = ya; y < yb; y++) {
+        int64_t E0 = a0, E1 = a1, E2 = a2, W = w0;
+        uint32_t *pp = V->px + y * V->ancho, *zz = V->z + y * V->ancho; uint16_t *ii = V->id + y * V->ancho;
+        for (int x = ini; x <= fin; x++) {
+            if ((E0 | E1 | E2) >= 0) {
+                int64_t wz = W >> 8;
+                uint32_t z = wz <= 0 ? 1u : wz > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)wz;
+                if (z > zz[x]) { zz[x] = z; pp[x] = col; ii[x] = id; }
+            }
+            E0 += ex0; E1 += ex1; E2 += ex2; W += wx;
+        }
+        a0 += t->ey[0]; a1 += t->ey[1]; a2 += t->ey[2]; w0 += t->wy;
+    }
+}
+static void lote_parte(int parte, int de, void *arg)
+{
+    const struct lote *L = (const struct lote *)arg;
+    for (int y = parte * FAJA; y < L->V->alto; y += de * FAJA) for (int i = 0; i < L->n; i++) tri_filas(L->V, &L->t[i], y, y + FAJA);
+}
+static void lote_pinta(struct lote *L) { if (L->n) en_partes(lote_parte, L); L->n = 0; }
+static void raster(struct lote *L, struct sv a, struct sv b, struct sv c, uint32_t col, uint16_t id)
+{
+    const struct m3d_vista *V = L->V;
     int64_t area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     if (area == 0) return;
     if (area < 0) { struct sv t = b; b = c; c = t; area = -area; }
@@ -171,19 +207,12 @@ static void raster(struct m3d_vista *V, struct sv a, struct sv b, struct sv c, u
     }
     int64_t w0 = ((int64_t)a.w << 16) + gx * (px0 - a.x) + gy * (py0 - a.y);
     int64_t wx = gx * SUB, wy = gy * SUB;
-    for (int y = y0; y <= y1; y++) {
-        int64_t E0 = e0[0], E1 = e0[1], E2 = e0[2], W = w0;
-        uint32_t *pp = V->px + y * V->ancho, *zz = V->z + y * V->ancho; uint16_t *ii = V->id + y * V->ancho;
-        for (int x = x0; x <= x1; x++) {
-            if ((E0 | E1 | E2) >= 0) {
-                int64_t wz = W >> 8;
-                uint32_t z = wz <= 0 ? 1u : wz > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)wz;
-                if (z > zz[x]) { zz[x] = z; pp[x] = col; ii[x] = id; }
-            }
-            E0 += ex[0]; E1 += ex[1]; E2 += ex[2]; W += wx;
-        }
-        e0[0] += ey[0]; e0[1] += ey[1]; e0[2] += ey[2]; w0 += wy;
-    }
+    struct tri uno, *t = L->t ? &L->t[L->n] : &uno;
+    t->x0 = x0; t->x1 = x1; t->y0 = y0; t->y1 = y1; t->w0 = w0; t->wx = wx; t->wy = wy; t->col = col; t->id = id;
+    for (int k = 0; k < 3; k++) { t->e0[k] = e0[k]; t->ex[k] = ex[k]; t->ey[k] = ey[k]; }
+    if (id == L->marca) { if (x0 < L->cx0) L->cx0 = x0; if (x1 > L->cx1) L->cx1 = x1; if (y0 < L->cy0) L->cy0 = y0; if (y1 > L->cy1) L->cy1 = y1; }
+    if (!L->t) { tri_filas(V, t, 0, V->alto); return; }                /* sin memoria para la lista: como antes, uno a uno */
+    if (++L->n >= TRIS_MAX) lote_pinta(L);
 }
 static int poligono_pantalla(const struct q *Q, const int64_t c[][3], int n, struct sv *out)
 {
@@ -212,7 +241,7 @@ static int cerca(const int64_t in[][3], int n, int64_t out[][3])
     }
     return m;
 }
-struct ctx { struct m3d_vista *V; const struct q *Q; uint32_t col; uint16_t id; int dos_caras, alambre; uint32_t col_alambre; };
+struct ctx { struct lote *L; struct m3d_vista *V; const struct q *Q; uint32_t col; uint16_t id; int dos_caras, alambre; uint32_t col_alambre; };
 static void linea_pant(struct m3d_vista *V, struct sv a, struct sv b, uint32_t col, int prof);
 static uint32_t sombrea(uint32_t c, int i) { if (i > 255) i = 255; if (i < 0) i = 0; uint32_t r = ((c >> 16) & 255u) * (uint32_t)i / 255u, g = ((c >> 8) & 255u) * (uint32_t)i / 255u, b = (c & 255u) * (uint32_t)i / 255u; return r << 16 | g << 8 | b; }
 static const int32_t LUZ[3] = { 22938, -36045, 49807 };     /* (0.35, -0.55, 0.76) normalizado */
@@ -255,7 +284,7 @@ static void tri_mundo(void *arg, const int32_t t[9])
     int64_t dc = -((qx * Q->F[0] + qy * Q->F[1] + qz * Q->F[2]) >> 16);
     int I = 62 + (int)((dl > 0 ? dl : 0) * 150 >> 16) + (int)((dc > 0 ? dc : 0) * 70 >> 16);
     uint32_t col = sombrea(X->col, I);
-    for (int i = 1; i + 1 < m; i++) raster(X->V, s[0], s[i], s[i + 1], col, X->id);
+    for (int i = 1; i + 1 < m; i++) raster(X->L, s[0], s[i], s[i + 1], col, X->id);
     X->V->tris++;
 }
 
@@ -357,20 +386,46 @@ static void ejes_esquina(struct m3d_vista *V, const struct q *Q)
 }
 
 /* ---------------------------------------------------------------- todo */
-void m3d_vista_pinta(struct m3d_vista *V, const struct m3d_escena *E, const struct m3d_cam *C, int sel, int modo)
+static void fondo_parte(int parte, int de, void *arg)
 {
-    if (!V->px) return;
-    int W = V->ancho, Hh = V->alto;
-    for (int y = 0; y < Hh; y++) {
+    struct m3d_vista *V = (struct m3d_vista *)arg; const int W = V->ancho, Hh = V->alto, a = Hh * parte / de, b = Hh * (parte + 1) / de;
+    for (int y = a; y < b; y++) {
         uint32_t c = mezcla(FONDO_ARRIBA, FONDO_ABAJO, Hh > 1 ? y * 256 / (Hh - 1) : 0);
         uint32_t *p = V->px + y * W;
         for (int x = 0; x < W; x++) p[x] = c;
     }
-    __builtin_memset(V->z, 0, (size_t)W * Hh * 4u);
-    __builtin_memset(V->id, 0, (size_t)W * Hh * 2u);
+    __builtin_memset(V->z + a * W, 0, (size_t)W * (size_t)(b - a) * 4u);
+    __builtin_memset(V->id + a * W, 0, (size_t)W * (size_t)(b - a) * 2u);
+}
+/* el contorno del elegido: los pixeles de fuera que tocan los suyos (2 px). Solo alrededor de el */
+static void contorno_parte(int parte, int de, void *arg)
+{
+    const struct lote *L = (const struct lote *)arg; struct m3d_vista *V = L->V; const int W = V->ancho, Hh = V->alto; const uint16_t s = (uint16_t)L->marca;
+    const int xa = L->cx0 > 2 ? L->cx0 - 2 : 0, xb = L->cx1 + 3 < W ? L->cx1 + 3 : W, ya = L->cy0 > 2 ? L->cy0 - 2 : 0, yb = L->cy1 + 3 < Hh ? L->cy1 + 3 : Hh, n = yb - ya;
+    if (n <= 0) return;
+    for (int y = ya + n * parte / de; y < ya + n * (parte + 1) / de; y++) for (int x = xa; x < xb; x++) {
+        int o = y * W + x;
+        if (V->id[o] == s) continue;
+        int toca = 0;
+        for (int d = 1; d <= 2 && !toca; d++) {
+            if (x >= d && V->id[o - d] == s) toca = 1;
+            else if (x + d < W && V->id[o + d] == s) toca = 1;
+            else if (y >= d && V->id[o - d * W] == s) toca = 1;
+            else if (y + d < Hh && V->id[o + d * W] == s) toca = 1;
+        }
+        if (toca) V->px[o] = 0xFFA033u;
+    }
+}
+void m3d_vista_pinta(struct m3d_vista *V, const struct m3d_escena *E, const struct m3d_cam *C, int sel, int modo)
+{
+    if (!V->px) return;
+    int W = V->ancho, Hh = V->alto;
+    en_partes(fondo_parte, V);
     V->tris = 0;
     struct q Q; prepara(&Q, V, C);
-    struct ctx X; X.V = V; X.Q = &Q; X.alambre = modo == M3D_V_ALAMBRE;
+    struct lote L = { V, 0, 0, Hh, -1, W, -1, sel >= 0 ? sel + 1 : 0 };
+    if (modo != M3D_V_ALAMBRE) L.t = (struct tri *)kmalloc(TRIS_MAX * sizeof(struct tri));
+    struct ctx X; X.L = &L; X.V = V; X.Q = &Q; X.alambre = modo == M3D_V_ALAMBRE;
     if (X.alambre) rejilla(V, &Q, C);                       /* en alambre, debajo de todo (no hay caras que la tapen) */
     for (int i = 0; i < E->n; i++) {
         const struct m3d_obj *o = &E->o[i];
@@ -379,22 +434,9 @@ void m3d_vista_pinta(struct m3d_vista *V, const struct m3d_escena *E, const stru
         X.col_alambre = i == sel ? 0xFFA033u : mezcla(o->color, 0xFFFFFFu, 96);
         m3d_mundo(o, tri_mundo, &X);
     }
+    lote_pinta(&L);
     if (!X.alambre) rejilla(V, &Q, C);                      /* despues de los objetos: la tapan */
-    /* el contorno del elegido: los pixeles de fuera que tocan los suyos (2 px) */
-    if (sel >= 0 && sel < E->n && !X.alambre) {
-        uint16_t s = (uint16_t)(sel + 1);
-        for (int y = 0; y < Hh; y++) for (int x = 0; x < W; x++) {
-            int o = y * W + x;
-            if (V->id[o] == s) continue;
-            int toca = 0;
-            for (int d = 1; d <= 2 && !toca; d++) {
-                if (x >= d && V->id[o - d] == s) toca = 1;
-                else if (x + d < W && V->id[o + d] == s) toca = 1;
-                else if (y >= d && V->id[o - d * W] == s) toca = 1;
-                else if (y + d < Hh && V->id[o + d * W] == s) toca = 1;
-            }
-            if (toca) V->px[o] = 0xFFA033u;
-        }
-    }
+    if (sel >= 0 && sel < E->n && !X.alambre) en_partes(contorno_parte, &L);
+    if (L.t) kfree(L.t);
     ejes_esquina(V, &Q);
 }

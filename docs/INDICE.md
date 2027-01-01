@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1138 documentos.
+1139 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1626 | [la vista de Modelado 3D, en varios núcleos](PARCHE_1626_MODELADO_RAPIDO.md) |
 | 1625 | [los colores del vídeo, por la gráfica](PARCHE_1625_VIDEO_GRAFICA.md) |
 | 1624 | [los modos de imagen de Consolas, por la gráfica](PARCHE_1624_FILTRO_GRAFICA.md) |
 | 1623 | [programas propios en los núcleos de la gráfica](PARCHE_1623_INTEL_CALCULO.md) |

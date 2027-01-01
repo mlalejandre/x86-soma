@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1626_MODELADO_RAPIDO -->
+### La vista de Modelado 3D, en varios núcleos (1626)
+
+- Girar y mover la cámara en Modelado 3D cuesta mucho menos: 12,8 ms por fotograma antes, 7,8 con un solo núcleo ahora, y repartido entre los que haya. La imagen es la misma, punto a punto.
+- Llevarlo a la gráfica no compensaba: la ventana necesita de vuelta la profundidad y los objetos.
+- Ver [docs/PARCHE_1626_MODELADO_RAPIDO.md](docs/PARCHE_1626_MODELADO_RAPIDO.md).
+
 <!-- SOMA_1625_VIDEO_GRAFICA -->
 ### Los colores del vídeo, por la gráfica (1625)
 
