@@ -107,6 +107,9 @@ static int mem_read64(uint64_t addr, uint64_t *out)
     return 1;
 }
 
+/* SOMA_1634_QR_PANICO: las direcciones de vuelta de la pila, sin imprimirlas */
+int panic_pila(uint64_t fp, uint64_t sp, uint64_t *ret, int max) { return panic_walk_frames(fp, sp, mem_read64, ret, max); }
+
 void panic_print_context(uint64_t pc, uint64_t lr, uint64_t fp, uint64_t sp)
 {
     panic_print_context_with(mem_read64, pc, lr, fp, sp);

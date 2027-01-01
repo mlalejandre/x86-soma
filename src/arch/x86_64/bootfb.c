@@ -415,6 +415,20 @@ void bootfb_console_panic(void)
     if (!con_on) { con_on = 1; con_attr = 15; con_clear(); }
 }
 
+/* SOMA_1634_QR_PANICO: un dibujo de lado x lado cuadros arriba a la derecha, con su borde blanco (4 cuadros: lo pide el lector) */
+void bootfb_qr(int lado, int (*negro)(int x, int y))
+{
+    if (!g_fb.valid || !con_on || lado <= 0) return;
+    uint32_t t = (uint32_t)lado + 8, e = g_fb.height * 3 / 5 / t; if (e > 8) e = 8;
+    if (e < 2) e = 2;
+    if (t * e + 8 > g_fb.width || t * e + 8 > g_fb.height) return;
+    uint32_t x0 = g_fb.width - t * e - 8;
+    for (uint32_t y = 0; y < t * e; y++) {
+        volatile uint8_t *fila = fbp() + (uint64_t)(y + 8) * g_fb.pitch;
+        for (uint32_t x = 0; x < t * e; x++) px_put(fila, x0 + x, negro((int)(x / e) - 4, (int)(y / e) - 4) ? 0x000000 : 0xFFFFFF);
+    }
+}
+
 static void pdec(uint64_t v) { char t[21]; int n = 0; if (!v) t[n++] = '0'; while (v) { t[n++] = (char)('0' + v % 10); v /= 10; } while (n) { char o[2] = { t[--n], 0 }; kprint(o); } }
 static void phex(uint64_t v) { kprint("0x"); for (int s = 60; s >= 0; s -= 4) { char o[2] = { "0123456789ABCDEF"[(v >> s) & 15], 0 }; kprint(o); } }
 void bootfb_print_info(void)

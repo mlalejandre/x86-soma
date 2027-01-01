@@ -5,9 +5,10 @@ sobrevive a los reinicios, como en un reinicio en caliente de verdad).
      arranca a prueba de fallos, llega al escritorio y INFORME.TXT lleva el registro del arranque que se colgo. GRUB vuelve a lo normal.
   B. Se cuelga en la etapa 9, con disco: ARRANQUE.TXT ya tiene el registro hasta esa etapa aunque se corte la corriente.
   C. Un arranque normal: no toca ARRANQUE.TXT, deja el apunte de GRUB a cero y el siguiente es otra vez normal.
-    make ARCH=x86_64 && make ARCH=x86_64 PLATFORM=qemu_virt t480s-usb && python3 tests/prueba_diag_1633.py [A B C] [--guarda DIR]
-Codigos de salida: 0 = bien, 1 = algo falla, 2 = no se puede probar. Tarda unos cuatro minutos."""
-import os, re, shutil, socket, subprocess, sys, tempfile, time
+  D. Un panico: el codigo QR de la pantalla se lee y lleva la etapa y la direccion (si hay lector de QR: pyzbar).
+    make ARCH=x86_64 && make ARCH=x86_64 PLATFORM=qemu_virt t480s-usb && python3 tests/prueba_diag_1633.py [A B C D] [--guarda DIR]
+Codigos de salida: 0 = bien, 1 = algo falla, 2 = no se puede probar. Tarda unos siete minutos."""
+import os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.parse
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(R, "tools"))
 import soma_disco as sd   # noqa: E402
@@ -16,7 +17,7 @@ CODE, VARS = "/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd
 if not shutil.which("qemu-system-x86_64") or not shutil.which("grub-mkstandalone") or not all(os.path.isfile(p) for p in (EFI, CODE, VARS)):
     print("no se puede probar: falta QEMU, grub-mkstandalone, OVMF o BOOTX64.EFI (make ARCH=x86_64 PLATFORM=qemu_virt t480s-usb)"); sys.exit(2)
 args = sys.argv[1:]; guarda = args[args.index("--guarda") + 1] if "--guarda" in args else None
-casos = [a for a in args if a in "ABC" and len(a) == 1] or list("ABC")
+casos = [a for a in args if a in "ABCD" and len(a) == 1] or list("ABCD")
 mal = 0
 def ck(c, que):
     global mal
@@ -93,4 +94,16 @@ with tempfile.TemporaryDirectory(prefix="soma_diag1633_") as td:
         ck(all("soma.diag" not in x and "A PRUEBA DE FALLOS" not in x for x in a) and len(a) >= 2, "los dos, normales")
         ck(len(a) > 1 and "CAJA NEGRA" not in a[1], "un reinicio pedido no es un fallo")
         ck(r["ARRANQUE.TXT"].startswith("SOMA - ARRANQUE.TXT\r\n\r\nVacio"), "ARRANQUE.TXT sin tocar"); ck("soma_arranque=0" in r["EFI/SOMA/GRUBENV"], "apunte de GRUB a cero")
+    if "D" in casos:
+        print("D. panico con codigo QR")
+        m = Maquina(td, "d", "", ["@3000", "crash"])
+        ck(m.espera(r"codigo QR abre un aviso", 150), "el panico dice que hay un codigo"); time.sleep(2); f = os.path.join(guarda or td, "panico.ppm"); m.manda("screendump " + f); time.sleep(1); r = m.fin()
+        try:
+            from pyzbar import pyzbar
+            from PIL import Image
+        except ImportError: print("  (sin lector de QR: no se lee)")
+        else:
+            q = pyzbar.decode(Image.open(f)); u = q[0].data.decode() if q else ""; v = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
+            ck(u.startswith("https://github.com/mlalejandre/x86-soma/issues/new?") and "Page Fault" in v.get("title", [""])[0], "se lee en la pantalla y abre un aviso en GitHub")
+            b = v.get("body", [""])[0]; ck("RIP 0x" in b and "escritorio" in b and "crash" in b, "lleva la direccion, el momento y lo ultimo del registro"); print("\n".join("      | " + x for x in b.split("\n")))
 print("prueba_diag_1633: %s" % ("TODO BIEN" if not mal else "%d fallos" % mal)); sys.exit(1 if mal else 0)

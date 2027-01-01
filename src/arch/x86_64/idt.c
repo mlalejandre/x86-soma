@@ -16,6 +16,7 @@ int gui_hang_tick(uint64_t *rip, uint64_t *rsp);
 #include "i8042.h"
 #include "apic.h"     /* SOMA_562_RELOJ_SIN_TIC */
 #include "netif.h"    /* SOMA_575_RED_AVISA */
+#include "panico_qr.h"    /* SOMA_1634_QR_PANICO */
 #include "caja.h"         /* SOMA_1632_CAJA_NEGRA */
 #include "perezosa.h"     /* SOMA_1628_BSS_PEREZOSO */
 
@@ -496,6 +497,7 @@ void isr_exception_handler(struct trap_frame *tf)
             for (;;) __asm__ volatile ("cli; hlt");
         }
     }
+    panico_qr_marca();              /* SOMA_1634_QR_PANICO */
     console_muted = 0; /* un panic dentro de una redireccion '>' debe ser visible */
     console_capture_abort(); /* PARCHE 116: ni dentro de una captura de pruebas */
     uint64_t cr2 = read_cr2();
@@ -550,6 +552,7 @@ void isr_exception_handler(struct trap_frame *tf)
 
     kprint("========================================================================\n");
     kprint("Sistema detenido por proteccion (HLT).\n");
+    panico_qr(tf->vector < 32 ? exception_names[tf->vector] : "interrupcion desconocida", tf->rip, tf->vector == 14 ? cr2 : 0, tf->error_code, tf->rbp, tf->rsp);   /* SOMA_1634 */
     if (boot_gate_active) {
         kprint("[PUERTA DE ARRANQUE] Fallo critico durante prueba canaria. Abortando QEMU...\n");
         qemu_exit(0x22);

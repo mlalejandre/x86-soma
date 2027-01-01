@@ -128,6 +128,7 @@ OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
 OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
+OBJS_ARCH += $(BUILD)/panico_qr.o $(BUILD)/qr.o   # SOMA_1634_QR_PANICO: el codigo QR de la pantalla de panico
 OBJS_ARCH += $(BUILD)/caja.o        # SOMA_1632_CAJA_NEGRA: el registro del nucleo, donde sobreviva a un reinicio
 OBJS_ARCH += $(BUILD)/perezosa.o    # SOMA_1628_BSS_PEREZOSO: los arrays grandes de las aplicaciones, con memoria solo cuando se usan
 OBJS_ARCH += $(BUILD)/kpti.o        # SOMA_940_KPTI: la vista de usuario de las tablas de paginas (contra Meltdown)
@@ -1479,6 +1480,7 @@ test:
 	@echo "[prueba] test_capa_1606"; python3 tests/test_capa_1606.py   # SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras
 	@echo "[prueba] test_ritmo_1607"; python3 tests/test_ritmo_1607.py   # SOMA_1607_RITMO: el ritmo del latido y la barra por franjas
 	@echo "[prueba] test_informes_1608"; python3 tests/test_informes_1608.py   # SOMA_1608_INFORMES: los informes tienen su hueco en la imagen del pendrive
+	@echo "[prueba] test_qr_1634"; $(HOST_CC) $(TEST_CFLAGS) tests/test_qr_1634.c src/core/qr.c -o build/tests/test_qr_1634 && ./build/tests/test_qr_1634 && python3 tests/test_qr_1634.py ./build/tests/test_qr_1634   # SOMA_1634_QR_PANICO
 	@echo "[prueba] test_diag_1633"; $(HOST_CC) $(TEST_CFLAGS) tests/test_diag_1633.c -o build/tests/test_diag_1633 && ./build/tests/test_diag_1633 && python3 tests/test_diag_1633.py ./build/tests/test_diag_1633   # SOMA_1633_DIAGNOSTICO
 	@echo "[prueba] test_caja_1632"; $(HOST_CC) $(TEST_CFLAGS) tests/test_caja_1632.c -o build/tests/test_caja_1632 && ./build/tests/test_caja_1632   # SOMA_1632_CAJA_NEGRA
 	@echo "[prueba] test_informe_1631"; $(HOST_CC) $(TEST_CFLAGS) tests/test_informe_1631.c -o build/tests/test_informe_1631 && ./build/tests/test_informe_1631   # SOMA_1631_INFORME

@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1634_QR_PANICO -->
+### El pánico, en un código QR (1634)
+
+- La pantalla de pánico lleva un código QR: la cámara del móvil abre un aviso en GitHub con la excepción, la etapa, la pila y lo último del registro.
+- Ver [docs/PARCHE_1634_QR_PANICO.md](docs/PARCHE_1634_QR_PANICO.md).
+
 <!-- SOMA_1633_DIAGNOSTICO -->
 ### Modo diagnóstico del arranque (1633)
 

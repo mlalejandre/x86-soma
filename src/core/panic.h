@@ -26,6 +26,8 @@ void panic_print_context_with(panic_read64_fn rd, uint64_t pc, uint64_t lr,
                               uint64_t fp, uint64_t sp);
 void panic_print_context(uint64_t pc, uint64_t lr, uint64_t fp, uint64_t sp);
 
+int  panic_pila(uint64_t fp, uint64_t sp, uint64_t *ret, int max);   /* SOMA_1634_QR_PANICO */
+
 /* ---- Vigilante ---- */
 struct wd_state {
     uint64_t last_beat_seen;   /* ultimo latido observado */

@@ -163,6 +163,16 @@ void bootdiag_complete(void)
     kprint("[ARRANQUE] completo en "); kprint_dec(g_boot_ms); kprint(" ms\n");
     persist(2);
 }
+/* SOMA_1634_QR_PANICO: "Arranque, etapa 5/13: ACPI..." o "Con el escritorio en marcha" */
+const char *bootdiag_etapa_texto(void)
+{
+    static char b[96]; if (g_done || !g_n) return g_done ? "Con el escritorio en marcha" : "Antes de la primera etapa";
+    uint32_t k = 0; const char *s = "Arranque, etapa "; while (*s) b[k++] = *s++;
+    if (g_n >= 10) b[k++] = (char)('0' + g_n / 10);
+    b[k++] = (char)('0' + g_n % 10); s = "/13: "; while (*s) b[k++] = *s++;
+    for (s = g_name[g_n - 1]; *s && k + 1 < sizeof b; s++) b[k++] = *s;
+    b[k] = 0; return b;
+}
 int bootdiag_in_boot(void) { return !g_done; }
 const char *bootdiag_prev_failure(void) { return g_prev; }
 uint32_t bootdiag_boot_ms(void) { return g_boot_ms; }

@@ -17,6 +17,7 @@ void bootdiag_complete(void);                /* el escritorio esta en marcha: el
 int  bootdiag_diag(void);                     /* SOMA_1633_DIAGNOSTICO: 1 = modo diagnostico (soma.diag=1) */
 void bootdiag_tic(uint64_t rip, uint64_t rbp, uint64_t rsp);   /* cada tic del reloj mientras se arranca: una etapa parada */
 int  bootdiag_in_boot(void);                 /* 1 mientras el arranque no ha terminado */
+const char *bootdiag_etapa_texto(void);       /* SOMA_1634_QR_PANICO */
 void bootdiag_panic_hint(void);              /* desde el panico: etapa y consejo (sin memoria dinamica ni cerrojos) */
 const char *bootdiag_prev_failure(void);     /* "" o la etapa en la que se quedo el arranque anterior */
 uint32_t bootdiag_boot_ms(void);             /* duracion del arranque (0 si no ha terminado) */

@@ -43,7 +43,8 @@ int  bootfb_swap_rb(void);                          /* 1 si el rojo esta en los 
 void bootfb_console_start(void);                    /* tras vmm_init: pinta lo acumulado desde el arranque */
 void bootfb_console_stop(void);                     /* la GUI toma la pantalla */
 void bootfb_console_resume(void);                   /* la GUI la devuelve */
-void bootfb_console_panic(void);                    /* panico: volver a mostrar texto aunque la GUI estuviera */
+void bootfb_console_panic(void);
+void bootfb_qr(int lado, int (*negro)(int x, int y));      /* SOMA_1634_QR_PANICO */                    /* panico: volver a mostrar texto aunque la GUI estuviera */
 void bootfb_splash_quita(void);                     /* SOMA_923_SPLASH: quitar el logo y ensenar el texto (la terminal de SOMA) */
 int bootfb_splash_puesto(void);
 int bootfb_splash_a_bufer(uint32_t *dst, uint32_t W, uint32_t H);   /* SOMA_929_TRANSICION: el mismo logo en un bufer (0x00RRGGBB) */                     /* 1 = el logo de arranque esta en pantalla (el texto se guarda sin pintar) */
