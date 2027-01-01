@@ -29,8 +29,10 @@ static uint64_t vt;
 #define ACT 1080
 #define CUADRO_NS 16662000ull                         /* el T480s: 60,02 Hz y 1112 lineas */
 static int parado; static uint32_t linea_parada;
-void thread_sleep(uint32_t ms) { vt += (uint64_t)ms * 1000000ull; }
-uint64_t barrido_prueba_tsc(void); uint64_t barrido_prueba_tsc(void) { vt += 100; return vt; }
+static int g_durmiendo; static int *durmio_p;
+void thread_sleep(uint32_t ms) { vt += (uint64_t)ms * 1000000ull; g_durmiendo = 1; if (durmio_p) *durmio_p = 1; }
+static uint64_t girado, t_ant; static int durmio;    /* SOMA_1618: lo que se pasa girando (entre dos miradas al reloj sin haber dormido) */
+uint64_t barrido_prueba_tsc(void); uint64_t barrido_prueba_tsc(void) { vt += 100; if (!durmio && vt - t_ant < 2000) girado += vt - t_ant; durmio = 0; t_ant = vt; return vt; }
 static uint32_t linea(void) { return parado ? linea_parada : (uint32_t)((vt % CUADRO_NS) * T / CUADRO_NS); }
 uint32_t barrido_prueba_linea_p(int p); uint32_t barrido_prueba_linea_p(int p) { return p == 0 ? linea() : 0; }
 
@@ -101,6 +103,27 @@ int main(void)
     barrido_medida_lee(&m);
     if (getenv("VER")) printf("  reloj: %u cuadros, %u bien, %u repetidos, %u perdidos\n", m.cuadros, m.retr1, m.retr2, m.retr0);
     CK(m.retr2 + m.retr0 > 20, "por reloj se repiten o se pierden (%u y %u)", m.retr2, m.retr0);
+
+    /* ---- 5. SOMA_1618_SIN_GIRAR: el cambio lo hace la grafica al empezar el retrazado. El hilo casi no gira, y cada cuadro del panel sigue
+     * ensenando un cuadro nuevo del juego */
+    durmio_p = &durmio;
+    uint64_t gira[2] = { 0, 0 }; int saltos = 0;
+    for (int h = 0; h < 2; h++) {
+        barrido_med_ops.holgado(h); girado = 0; uint64_t ult = 0;
+        for (int i = 0; i < 1200; i++) {
+            barrido_espera_cruce(y0);
+            if (h) { const uint32_t l = linea(); if (l < ACT && l > 130) saltos++; }   /* como mucho 2 ms despues de empezar el retrazado */
+            vt += 2000000ull + aleat(12000000) + 600000ull;      /* emular, despertar y copiar en la que no se ve */
+            const uint64_t visto = (vt + (T - ACT) * (CUADRO_NS / T)) / CUADRO_NS;   /* el retrazado en el que se ensena */
+            if (h && i > 1 && visto != ult + 1) saltos++;
+            ult = visto;
+        }
+        gira[h] = girado / 1200;
+    }
+    barrido_med_ops.holgado(0); durmio_p = 0;
+    if (getenv("VER")) printf("  girando por cuadro: %llu us antes, %llu us ahora; %d saltos\n", (unsigned long long)gira[0] / 1000, (unsigned long long)gira[1] / 1000, saltos);
+    CK(gira[0] > 800000 && gira[1] < 50000, "girando por cuadro: %llu us y %llu us", (unsigned long long)gira[0] / 1000, (unsigned long long)gira[1] / 1000);
+    CK(saltos == 0, "%d cuadros repetidos, perdidos o tarde", saltos);
 
     printf("%s  atar al retrazado (905): %d comprobaciones, %d fallos\n", fallos ? "MAL" : "ok ", total, fallos);
     return fallos ? 1 : 0;

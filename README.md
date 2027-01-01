@@ -941,6 +941,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **La Terminal, quieta con el ratón encima**: solo se repinta si cambia lo que se resalta ([1615](docs/PARCHE_1615_TERMINAL_QUIETA.md)). <!-- SOMA_1615_TERMINAL_QUIETA -->
 - **Puntero por hardware en la Intel** (apagado hasta probarlo: `pantalla puntero on`) ([1616](docs/PARCHE_1616_INTEL_PUNTERO.md)). <!-- SOMA_1616_INTEL_PUNTERO -->
 - **Vídeo y juegos estirados por la gráfica** a pantalla completa (apagado hasta probarlo: `pantalla plano on`) ([1617](docs/PARCHE_1617_INTEL_PLANO.md)). <!-- SOMA_1617_INTEL_PLANO -->
+- **Jugar gasta menos**: con el cambio de imagen en la gráfica, la partida duerme hasta el refresco ([1618](docs/PARCHE_1618_SIN_GIRAR.md)). <!-- SOMA_1618_SIN_GIRAR -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

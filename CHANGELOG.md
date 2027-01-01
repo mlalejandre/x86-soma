@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1618_SIN_GIRAR -->
+### Jugar sin girar en vacío (1618)
+
+- Cuando la gráfica hace el cambio de imagen, la partida duerme hasta el refresco en vez de dar vueltas: 2 ms menos por cuadro, un 12 % de un núcleo. Solo cuenta con `pantalla cambio on` o `pantalla plano on`.
+- Ver [docs/PARCHE_1618_SIN_GIRAR.md](docs/PARCHE_1618_SIN_GIRAR.md).
+
 <!-- SOMA_1617_INTEL_PLANO -->
 ### El vídeo y los juegos a pantalla completa los estira la gráfica, apagado hasta probarlo (1617)
 

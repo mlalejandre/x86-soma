@@ -1444,11 +1444,13 @@ static uint64_t pla_cede;
 int fb_plano_cede(uint32_t ms) { pla_cede = timer_get_uptime_ms() + ms; return pla_on; }
 void fb_plano_quita(void) { if (pla_on && pla_ctl) pla_ctl->quita(); pla_on = 0; }
 int fb_plano_orden(int on) { if (on == 0 || on == 1) { pla_quiere = on; if (!on) fb_plano_quita(); } return pla_ctl && pla_quiere; }
+/* SOMA_1618_SIN_GIRAR: si cada cuadro lo ensena la grafica, la partida no tiene que clavar el retrazado (barrido.c) */
+static void fb_holgado(int si) { static int hay = -1; if (fb_barrido_med && fb_barrido_med->holgado && hay != si) { hay = si; fb_barrido_med->holgado(si); } }
 int fb_plano_imagen(const uint32_t *px, int32_t w, int32_t h, int32_t paso, int32_t x, int32_t y, int32_t dw, int32_t dh)
 {
     if (!pla_ctl || !pla_quiere || timer_get_uptime_ms() < pla_cede || !px || fb_sc_on || fb_user_owned || fb_acc_filtro || fb_acc_lupa || !FB_HW_NATIVE() || w <= 0 || h <= 0 || paso < w) return 0;
     if (pla_ctl->imagen(px, w, h, paso, x, y, dw, dh) != 0) { pla_malas++; return 0; }
-    pla_on = 1; pla_cuadros++;
+    pla_on = 1; pla_cuadros++; fb_holgado(1);
     if (fb_cuadro_pend && fb_sincro_n > 0 && fb_barrido_med) { fb_cuadro_pend = 0; fb_barrido_med->ini(0, 1); fb_barrido_med->fin(); fb_barrido_med->cuadro(); }   /* para megadrive medir (903) */
     return 1;
 }
@@ -1686,6 +1688,7 @@ static void fb_present_real(void)
             fb_vram = cb_mem[cb_atras];
         } else if (cb_modo > 0) { cb_directo(&cb_e); cb_directos++; }
         fb_cb_cuadro = cb_atras >= 0;
+        fb_holgado((cb_atras >= 0 && cb_e.n == 3) || pla_on);         /* SOMA_1618: con dos memorias o directo, hay que clavarlo */
         sal_n = 0;                                                    /* SOMA_1603_VIRTIO_GPU: las zonas que se van a copiar */
         if (sal_on) for (int i = 0; i < dirty_count; i++) sal_mas(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1 - dirty_rects[i].x0, dirty_rects[i].y1 - dirty_rects[i].y0);
 #endif

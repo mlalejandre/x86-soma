@@ -30,6 +30,7 @@ static inline uint32_t dsl_p(int p) { return r70[(uint32_t)p * 0x400u] & 0x1FFFu
 #endif
 static inline uint32_t dsl(void) { return dsl_p(g.tuberia); }
 #ifdef BARRIDO_PRUEBA
+#define arch_puede_ceder() 1                              /* SOMA_1618: en la prueba tambien se duerme (thread_sleep adelanta el reloj) */
 uint64_t barrido_prueba_tsc(void);                      /* SOMA_903: el contador tambien lo pone la prueba (reloj virtual) */
 static inline uint64_t tsc(void) { return barrido_prueba_tsc(); }
 #else
@@ -320,11 +321,17 @@ void barrido_medida_lee(struct barrido_medida *o)
  * asi cada cuadro llega al volcado con casi un cuadro del panel de margen, siempre en la misma fase (uno por retrazado). Se duerme
  * mientras falte mucho y se espera girando el ultimo milisegundo y medio. El cruce se ve porque lo que lleva pasado de la linea
  * (dist) se hace mas pequeno: dio la vuelta. Nunca mas de 1,5 cuadros (si el barrido se para, vencida). */
+/* SOMA_1618_SIN_GIRAR: clavarlo solo hace falta si hay que copiar por delante del barrido. Cuando la grafica ensena cada cuadro entero en el
+ * retrazado (1614) o lo lleva en su plano (1617), da igual empezar un milisegundo despues: se duerme hasta el final en vez de girar, que
+ * eran de 1,5 a 2,5 ms por cuadro, un 12 % de un nucleo mientras se juega */
+static int g_holgado;
+void barrido_holgado(int si) { g_holgado = si; }
 static uint32_t dist_de(uint32_t l, uint32_t L) { return (l + g.totales - L) % g.totales; }
 uint32_t barrido_espera_cruce(int32_t linea)
 {
     if (!g.ok || !g.totales) return 0;
     if (linea < 0) linea = 0;
+    if (g_holgado) linea = (int32_t)g.activas;                       /* el cambio es al empezar el retrazado: desde ahi hay un cuadro entero para emular */
     uint32_t L = (uint32_t)linea % g.totales;
     uint64_t t_us = tsc_freq_mhz ? tsc_freq_mhz : 1000, t0 = tsc(), lim = t0 + (uint64_t)g.cuadro_us * 3u / 2u * t_us;
     uint32_t prev = dsl(), dprev = dist_de(prev % g.totales, L);
@@ -336,6 +343,7 @@ uint32_t barrido_espera_cruce(int32_t linea)
         if (ahora > lim) { g.vencidas++; break; }
         uint64_t falta_ns = (uint64_t)(g.totales - d) * g.linea_ns;
         if (falta_ns > 2500000ull && arch_puede_ceder()) thread_sleep((uint32_t)((falta_ns - 1500000ull) / 1000000ull));
+        else if (g_holgado && arch_puede_ceder()) thread_sleep(1);   /* SOMA_1618 */
         else __asm__ volatile ("pause");
     }
     return (uint32_t)((tsc() - t0) / t_us);
@@ -343,4 +351,4 @@ uint32_t barrido_espera_cruce(int32_t linea)
 uint32_t barrido_panel_us(void) { return g.ok ? g.cuadro_us : 0; }
 
 const struct barrido_med_ops barrido_med_ops = { barrido_copia_empieza, barrido_copia_acaba, barrido_cuadro_visto, barrido_medida_cero, barrido_medida_lee,
-                                                 barrido_espera_cruce, barrido_panel_us };
+                                                 barrido_espera_cruce, barrido_panel_us, barrido_holgado };

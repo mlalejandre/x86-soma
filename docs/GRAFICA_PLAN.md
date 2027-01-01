@@ -133,3 +133,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | C. La Terminal y Dibujar también avisan solo de los cambios de verdad | [1615](PARCHE_1615_TERMINAL_QUIETA.md) | Hecho y probado en QEMU |
 | E. Intel: puntero por hardware | [1616](PARCHE_1616_INTEL_PUNTERO.md) | Hecho y probado con la gráfica simulada. Apagado hasta probarlo en el T480s |
 | F. Intel: un plano escalado para el vídeo y los juegos a pantalla completa | [1617](PARCHE_1617_INTEL_PLANO.md) | Hecho y probado con la gráfica simulada y en QEMU. Apagado hasta probarlo en el T480s |
+| E y F. La espera al refresco, durmiendo | [1618](PARCHE_1618_SIN_GIRAR.md) | Hecho y probado con el panel simulado. Cuenta cuando se enciendan el 1614 o el 1617 |

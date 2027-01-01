@@ -34,5 +34,6 @@ struct barrido_med_ops {
     /* SOMA_905_ATAR_RETRAZADO: para emular un cuadro por retrazado del panel */
     uint32_t (*cruce)(int32_t linea);                      /* espera a que el barrido pase por esa linea; us esperados */
     uint32_t (*panel_us)(void);                            /* lo que dura un cuadro del panel (0 = sin barrido) */
+    void (*holgado)(int si);                               /* SOMA_1618_SIN_GIRAR: 1 = el cambio lo hace la grafica: el cruce no tiene que clavarse */
 };
 #endif
