@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1148 documentos.
+1149 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1636 | [la transparencia, a la medida de la ventana](PARCHE_1636_CAPAS_JUSTAS.md) |
 | 1635 | [las mezclas del escritorio, de ocho en ocho puntos](PARCHE_1635_DIBUJO_SIMD.md) |
 | 1634 | [el pánico, en un código QR](PARCHE_1634_QR_PANICO.md) |
 | 1633 | [modo diagnóstico del arranque](PARCHE_1633_DIAGNOSTICO.md) |

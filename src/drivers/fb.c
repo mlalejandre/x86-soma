@@ -666,7 +666,7 @@ uint64_t fb_parallel_rects(void) { return fb_par_rects; }
 
 /* ================================================================== PARCHE 085: ventanas translucidas
  * La ventana activa se repinta sola muchas veces (cada app dibuja directamente en el backbuffer). Para mezclarla con lo que tiene debajo
- * sin "desteñir" lo ya mezclado se guardan dos capas del tamano de la pantalla: lo que habia debajo (tr_under, capturado justo antes de
+ * sin "desteñir" lo ya mezclado se guardan dos capas del tamano de la ventana (SOMA_1636_CAPAS_JUSTAS; antes, de la pantalla: 16 MiB a 1920x1080): lo que habia debajo (tr_under, capturado justo antes de
  * dibujar la ventana) y el ultimo resultado mezclado (tr_last). En cada fb_present, dentro de la ventana y de los rectangulos sucios, un
  * pixel distinto de tr_last es nuevo (lo acaba de pintar la app): se mezcla con tr_under y se apunta en tr_last; uno igual ya estaba
  * mezclado y se deja. Las zonas excluidas (menus emergentes) quedan opacas. */
@@ -716,12 +716,15 @@ int fb_tr_fuerza(int32_t x, int32_t y, int32_t w, int32_t h)
 int fb_tr_fuerza_ok(void) { return !tr_fz_lleno; }
 void fb_tr_no_cabe(void) { if (tr_alpha < 255 && tr_under) tr_fz_lleno = 1; }
 static int32_t tr_ex_x, tr_ex_y, tr_ex_w, tr_ex_h;
-static int tr_alloc(void)
+/* SOMA_1636_CAPAS_JUSTAS: las dos capas, para una ventana de w x h, con un octavo de mas: al estirarla no se piden otra vez en cada fotograma.
+ * Si sobra mas de la mitad (la ventana activa es ahora otra mas pequena), se cambian por unas justas */
+static int tr_alloc(int32_t w, int32_t h)
 {
-    uint32_t need = fb_cur_w * fb_cur_h;
-    if (tr_under && tr_cap >= need) return 1;
+    uint32_t need = (uint32_t)w * (uint32_t)h;
+    if (tr_under && tr_cap >= need && (tr_cap <= 65536u || tr_cap / 2 <= need)) return 1;
     if (tr_under) kfree(tr_under);
     if (tr_last) kfree(tr_last);
+    need += need / 8;
     { uint8_t ow = kheap_owner; kheap_owner = 2; tr_under = (uint32_t *)kmalloc((size_t)need * 4); tr_last = (uint32_t *)kmalloc((size_t)need * 4); kheap_owner = ow; }
     if (!tr_under || !tr_last) { if (tr_under) kfree(tr_under); if (tr_last) kfree(tr_last); tr_under = tr_last = 0; tr_cap = 0; return 0; }
     tr_cap = need;
@@ -759,16 +762,16 @@ void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)
         if (a >= 255 || !fb_backbuffer || !tr_clip(&x2, &y2, &w2, &h2) || a != tr_alpha || x2 != tr_x || y2 != tr_y || w2 != tr_w || h2 != tr_h || !tr_under) { zona_fallo = 1; return; }
         int32_t zx0 = x2 > zona_x0 ? x2 : zona_x0, zy0 = y2 > zona_y0 ? y2 : zona_y0, zx1 = x2 + w2 < zona_x1 ? x2 + w2 : zona_x1, zy1 = y2 + h2 < zona_y1 ? y2 + h2 : zona_y1;
         if (zx1 <= zx0 || zy1 <= zy0) return;
-        struct cp_ctx k = { tr_under + (uint32_t)zy0 * fb_cur_w, fb_cur_w, (uint32_t)zx0, zx0, zx1 - zx0, zy0 };
+        struct cp_ctx k = { tr_under + (uint32_t)(zy0 - tr_y) * (uint32_t)tr_w, (uint32_t)tr_w, (uint32_t)(zx0 - tr_x), zx0, zx1 - zx0, zy0 };   /* SOMA_1636 */
         fb_rows_run(copy_rows, &k, zy0, zy1, (int64_t)(zx1 - zx0) * (zy1 - zy0));
         tr_fz_pon(zx0, zy0, zx1, zy1);                                /* SOMA_808: se mezcla siempre al volcar */
         if (tr_fz_lleno) zona_fallo = 1;
         return;
     }
     tr_alpha = alpha > 255 ? 255 : alpha;
-    if (tr_alpha >= 255 || !fb_backbuffer || !tr_clip(&x, &y, &w, &h) || !tr_alloc()) { tr_alpha = 255; return; }
+    if (tr_alpha >= 255 || !fb_backbuffer || !tr_clip(&x, &y, &w, &h) || !tr_alloc(w, h)) { tr_alpha = 255; return; }
     tr_x = x; tr_y = y; tr_w = w; tr_h = h; tr_fresh = 1;
-    struct cp_ctx k = { tr_under + (uint32_t)y * fb_cur_w, fb_cur_w, (uint32_t)x, x, w, y };
+    struct cp_ctx k = { tr_under, (uint32_t)w, 0, x, w, y };
     fb_rows_run(copy_rows, &k, y, y + h, (int64_t)w * h);
 }
 void fb_tr_off(void) { if (zona_on) { if (tr_alpha < 255) zona_fallo = 1; return; } tr_alpha = 255; }   /* SOMA_807: en una zona no cambia */
@@ -861,14 +864,14 @@ static void tr_process_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
     uint32_t a = tr_alpha; const struct fb_simd *v = simd();
     for (int32_t y = y0; y < y1; y++) {
         int ey = tr_ex_w > 0 && y >= tr_ex_y && y < tr_ex_y + tr_ex_h;
-        uint32_t o = (uint32_t)y * fb_cur_w;
-        if (v && !ey) { v->translucida(fb_backbuffer + o + x0, tr_last + o + x0, tr_under + o + x0, x1 - x0, a, tr_fresh || tr_forzar); continue; }   /* SOMA_1635 */
+        uint32_t o = (uint32_t)y * fb_cur_w, *ul = tr_last + (uint32_t)(y - tr_y) * (uint32_t)tr_w; const uint32_t *de = tr_under + (uint32_t)(y - tr_y) * (uint32_t)tr_w;   /* SOMA_1636: su fila en las capas */
+        if (v && !ey) { v->translucida(fb_backbuffer + o + x0, ul + (x0 - tr_x), de + (x0 - tr_x), x1 - x0, a, tr_fresh || tr_forzar); continue; }   /* SOMA_1635 */
         for (int32_t x = x0; x < x1; x++) {
             uint32_t c = fb_backbuffer[o + (uint32_t)x];
-            if (!tr_fresh && !tr_forzar && c == tr_last[o + (uint32_t)x]) continue;   /* SOMA_808: lo apuntado, siempre */
-            if (ey && x >= tr_ex_x && x < tr_ex_x + tr_ex_w) { tr_last[o + (uint32_t)x] = c; continue; }
-            uint32_t m = tr_mix(c, tr_under[o + (uint32_t)x], a);
-            fb_backbuffer[o + (uint32_t)x] = m; tr_last[o + (uint32_t)x] = m;
+            if (!tr_fresh && !tr_forzar && c == ul[x - tr_x]) continue;   /* SOMA_808: lo apuntado, siempre */
+            if (ey && x >= tr_ex_x && x < tr_ex_x + tr_ex_w) { ul[x - tr_x] = c; continue; }
+            uint32_t m = tr_mix(c, de[x - tr_x], a);
+            fb_backbuffer[o + (uint32_t)x] = m; ul[x - tr_x] = m;
         }
     }
 }

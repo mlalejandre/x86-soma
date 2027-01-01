@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1636_CAPAS_JUSTAS -->
+### La transparencia, a la medida de la ventana (1636)
+
+- Las dos capas de la ventana translúcida ocupan lo que la ventana, no la pantalla entera (eran 16 MiB a 1920x1080). Lo que se ve es idéntico.
+- Ver [docs/PARCHE_1636_CAPAS_JUSTAS.md](docs/PARCHE_1636_CAPAS_JUSTAS.md).
+
 <!-- SOMA_1635_DIBUJO_SIMD -->
 ### Las mezclas del escritorio, de ocho en ocho puntos (1635)
 

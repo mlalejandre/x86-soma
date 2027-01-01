@@ -38,7 +38,7 @@ ck("menos lo que ya esta" in pon and "tr_fz_lleno = 1" in pon, "lo apuntado no s
 pr = funcion(fb, "static void tr_present(void)\n{")
 ck(pr.find("tr_forzar = 1;") >= 0 and pr.find("tr_forzar = 1;") < pr.find("dirty_rects[i].x0"), "al volcar, primero lo recien pintado y despues lo sucio")
 ck("tr_fzn = 0; tr_fz_lleno = 0;" in pr, "y la lista se vacia en cada volcado")
-ck("!tr_forzar && c == tr_last" in fb, "lo recien pintado no se salta aunque coincida con lo ya mezclado")
+ck("!tr_forzar && c == ul[" in fb, "lo recien pintado no se salta aunque coincida con lo ya mezclado")
 tb = funcion(fb, "void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)\n{")
 ck("tr_fz_pon(zx0, zy0, zx1, zy1)" in tb, "la zona del 807 usa la misma lista")
 g = lee("src/ui/gui.c")

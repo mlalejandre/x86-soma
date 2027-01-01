@@ -959,6 +959,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Diagnóstico del arranque**: en el menú, y solo cuando el arranque anterior no llegó al escritorio ([1633](docs/PARCHE_1633_DIAGNOSTICO.md)). <!-- SOMA_1633_DIAGNOSTICO -->
 - **Un código QR en la pantalla de pánico** abre el aviso en GitHub ya escrito ([1634](docs/PARCHE_1634_QR_PANICO.md)). <!-- SOMA_1634_QR_PANICO -->
 - **Las mezclas del escritorio, de ocho en ocho puntos**: ventanas translúcidas, sombras, fundidos y texto con AVX2 o SSE2, idénticos punto por punto ([1635](docs/PARCHE_1635_DIBUJO_SIMD.md)). <!-- SOMA_1635_DIBUJO_SIMD -->
+- **La transparencia, a la medida de la ventana**: sus dos capas ya no ocupan la pantalla entera (16 MiB) ([1636](docs/PARCHE_1636_CAPAS_JUSTAS.md)). <!-- SOMA_1636_CAPAS_JUSTAS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->
