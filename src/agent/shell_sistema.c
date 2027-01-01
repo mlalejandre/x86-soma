@@ -1155,6 +1155,10 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
         uint32_t oo, du, fr, cn, ws, sk; tcp_get_stats2(&oo, &du, &fr, &cn, &ws, &sk);
         kprint("  TCP: "); kprint_dec(cn); kprint(" conexiones, "); kprint_dec(ws); kprint(" con ventana de 1 MiB, "); kprint_dec(sk); kprint(" con SACK");
         kprint(" | segmentos fuera de orden "); kprint_dec(oo); kprint(", repetidos "); kprint_dec(du); kprint(", reenvios rapidos "); kprint_dec(fr); kprint("\n");
+        {   /* SOMA_1629_ANILLOS */
+            uint32_t dv, cog = tcp_anillos(&dv);
+            kprint("  TCP: anillos de las conexiones, "); kprint_dec(cog >> 10); kprint(" KiB ahora; "); kprint_dec(dv); kprint(" devueltos desde el arranque\n");
+        }
     }
 #ifdef __x86_64__
     { uint32_t sw, ok, fl; netmgr_counts(&sw, &ok, &fl); kprint("  cambios de interfaz "); kprint_dec(sw); kprint(", DHCP bien "); kprint_dec(ok); kprint(", fallidos "); kprint_dec(fl); kprint("\n"); }

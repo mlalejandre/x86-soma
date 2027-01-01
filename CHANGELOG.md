@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1629_ANILLOS -->
+### Los anillos de las conexiones se devuelven (1629)
+
+- Después de navegar, la memoria de las conexiones cerradas (hasta 54 MiB) vuelve al sistema a los diez segundos. Antes se quedaba cogida hasta apagar.
+- Las conexiones atascadas caducan también con la red en calma.
+- `red` dice cuánto ocupan.
+- Ver [docs/PARCHE_1629_ANILLOS.md](docs/PARCHE_1629_ANILLOS.md).
+
 <!-- SOMA_1628_BSS_PEREZOSO -->
 ### Las tablas grandes no gastan memoria hasta que se usan (1628)
 

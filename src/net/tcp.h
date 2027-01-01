@@ -32,6 +32,7 @@ int tcp_accept_listo(int listen_h);                 /* SOMA_522_RED_REPOSO: sin 
 int tcp_peer_ip(int h, uint8_t ip[4]);                             /* SOMA_197: direccion del otro extremo; 0 = bien */
 void tcp_cleanup_for_thread(uint32_t tid);
 int  tcp_reap(void);                 /* PARCHE 133: descarta conexiones atascadas; devuelve cuantas */
+uint32_t tcp_anillos(uint32_t *devueltos);   /* SOMA_1629_ANILLOS: memoria de los anillos de las conexiones */
 void tcp_reap_tick(void);            /* idem, como mucho cada 500 ms */
 void tcp_get_stats(uint32_t *reaped, uint32_t *syn_dropped, int *halfopen, int *in_use);
 void tcp_get_stats2(uint32_t *ooo, uint32_t *dup, uint32_t *fastrx, uint32_t *conns, uint32_t *ws, uint32_t *sack);   /* SOMA_446_RED_RAPIDA */

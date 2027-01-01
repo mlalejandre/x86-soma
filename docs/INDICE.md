@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1141 documentos.
+1142 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1629 | [los anillos de las conexiones se devuelven](PARCHE_1629_ANILLOS.md) |
 | 1628 | [las tablas grandes no gastan memoria hasta que se usan](PARCHE_1628_BSS_PEREZOSO.md) |
 | 1627 | [preguntar al panel qué sabe hacer](PARCHE_1627_INTEL_PANEL.md) |
 | 1626 | [la vista de Modelado 3D, en varios núcleos](PARCHE_1626_MODELADO_RAPIDO.md) |

@@ -314,6 +314,7 @@ static void netd_avisa_tx(void) { netd_tx = 1; despertador_avisa(&netd_desp); }
 int apic_system_active(void);
 #endif
 __attribute__((weak)) int tcp_pendiente(void) { return 0; }      /* SOMA_1102_RED_MAC: el bueno es el de tcp.c; este, para las pruebas del anfitrion sin la pila de red */
+__attribute__((weak)) void tcp_reap_tick(void) { }                 /* SOMA_1629_ANILLOS: idem */
 static void netd_thread_func(void *arg)
 {
     (void)arg;
@@ -326,6 +327,9 @@ static void netd_thread_func(void *arg)
         while (net_poll()) got = 1;                     /* vaciar la cola de recepcion */
         net_unlock();
         { extern void vpn_tick(void); vpn_tick(); }     /* SOMA_371_VPN: saludos, keepalive y caducidad del tunel */
+        /* SOMA_1629_ANILLOS: con la red en calma nadie mas pasa por aqui: las conexiones atascadas no caducaban y los anillos de las ranuras
+         * libres no se devolvian hasta la siguiente peticion (solo trabaja cada 500 ms) */
+        tcp_reap_tick();
         uint64_t now = timer_get_uptime_ms();
         if (got) ultimo = now;
         /* SOMA_522_RED_REPOSO: tras 3 s sin recibir nada, cada 25 ms (antes 10: 100 despertares por segundo con la red parada).

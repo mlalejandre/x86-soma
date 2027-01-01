@@ -310,7 +310,8 @@ TEMAS = {
                 "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md", "docs/PARCHE_758_*.md",   # SOMA_757_CI_MAC_ENLAZA
                 "docs/PARCHE_861_*.md"],   # SOMA_861_CI_GITHUB
                "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
-    "arranque": (["docs/PARCHE_1628_BSS_PEREZOSO.md", "src/arch/x86_64/perezosa.[ch]", "linker_x86_64.ld", "tests/test_perezosa_1628.*", "tests/prueba_perezosa_1628.py",
+    "arranque": (["docs/PARCHE_1629_ANILLOS.md", "src/net/tcp.c", "tests/test_tcp_anillos_1629.c",
+                 "docs/PARCHE_1628_BSS_PEREZOSO.md", "src/arch/x86_64/perezosa.[ch]", "linker_x86_64.ld", "tests/test_perezosa_1628.*", "tests/prueba_perezosa_1628.py",
                  "src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
                   "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "docs/PARCHE_923_SPLASH.md", "tests/test_splash_923.py", "tools/splash_soma.py", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],
                  "el nucleo x86_64: zona baja de 96 MiB y los programas grandes en el modulo de arranque programas.mod (641, 643)"),

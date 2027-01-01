@@ -1080,6 +1080,7 @@ test:
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_send.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_send
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_rx.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_rx
 	$(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_tcp_446.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_446      # SOMA_446_RED_RAPIDA
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_tcp_anillos_1629.c -o build/tests/test_tcp_anillos_1629      # SOMA_1629_ANILLOS
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_red_1101.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c src/net/dns.c -o build/tests/test_red_1101      # SOMA_1101_RED_SIN_ESPERAS
 	$(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_aire_1110.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c src/net/dns.c src/drivers/wifi_cola.c -o build/tests/test_aire_1110      # SOMA_1110_COLA_WIFI
 	$(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_wifi_ht_447.c src/drivers/wifi_ht.c -o build/tests/test_wifi_ht_447      # SOMA_447_WIFI_HT
@@ -1648,6 +1649,7 @@ test:
 	./build/tests/test_tcp_send
 	./build/tests/test_tcp_rx
 	./build/tests/test_tcp_446
+	./build/tests/test_tcp_anillos_1629
 	./build/tests/test_red_1101
 	./build/tests/test_aire_1110
 	./build/tests/test_wifi_ht_447

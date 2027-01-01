@@ -123,6 +123,40 @@ static uint32_t stat_ooo, stat_dup, stat_fastrx;  /* SOMA_446: segmentos fuera d
 static uint32_t stat_syn_rep, stat_dat_rep;           /* SOMA_1108: saludos y datos que hubo que repetir (se perdieron o tardaron) */
 void tcp_perdidas(uint32_t *syn, uint32_t *datos) { *syn = stat_syn_rep; *datos = stat_dat_rep; }
 static uint32_t stat_conns, stat_ws, stat_sack;    /* SOMA_446: conexiones abiertas, y cuantas con escala de ventana y con SACK */
+/* SOMA_1629_ANILLOS: los anillos de una ranura que nadie usa se devuelven. Con 48 ranuras, una pagina pesada del navegador dejaba hasta
+ * 54 MiB cogidos para siempre. Se espera TCP_ANILLO_MS para no pedirlos y soltarlos en cada recurso de una pagina. */
+#define TCP_ANILLO_MS    10000u
+static uint8_t  libre_ya[TCP_MAX_CONN];            /* ya se vio libre (libre_t vale) */
+static uint32_t libre_t[TCP_MAX_CONN];             /* cuando se vio libre por primera vez */
+static uint32_t stat_anillos;                      /* anillos devueltos desde el arranque */
+static void anillos_sueltan(uint32_t now)
+{
+    for (int i = 0; i < TCP_MAX_CONN; ++i) {
+        struct tcp_conn *c = &conns[i];
+        if (c->used || (!rx_big[i] && !tx_big[i])) { libre_ya[i] = 0; continue; }
+        if (!libre_ya[i]) { libre_ya[i] = 1; libre_t[i] = now; continue; }
+        if ((uint32_t)(now - libre_t[i]) < TCP_ANILLO_MS) continue;
+        uint8_t *r = rx_big[i], *t = tx_big[i];
+        rx_big[i] = tx_big[i] = 0; libre_ya[i] = 0;
+        c->rxb = c->rx; c->rx_cap = TCP_RX_BUFFER; c->rx_head = 0; c->rx_count = 0;      /* que no quede nada apuntando a ellos */
+        c->txb = 0; c->tx_n = c->tx_env = c->tx_ini = 0; c->tx_async = 0;
+        if (r) { kfree(r); stat_anillos++; }
+        if (t) { kfree(t); stat_anillos++; }
+    }
+}
+uint32_t tcp_anillos(uint32_t *devueltos)          /* octetos que tienen cogidos ahora */
+{
+    uint32_t n = 0; for (int i = 0; i < TCP_MAX_CONN; ++i) n += (rx_big[i] ? TCP_RX_BIG : 0u) + (tx_big[i] ? 128u * 1024u : 0u);
+    if (devueltos) *devueltos = stat_anillos;
+    return n;
+}
+/* una ranura para una conexion nueva: todo a cero menos el anillo de reserva (rx), que no se lee hasta que se escribe: eran 64 KiB de
+ * ceros por conexion, y le daban memoria aunque no se usara (1628) */
+static void conn_cero(struct tcp_conn *c)
+{
+    libre_ya[c - conns] = 0;                       /* si kmalloc cede la CPU, nadie le quita el anillo que va a usar */
+    memset(c, 0, __builtin_offsetof(struct tcp_conn, rx));
+}
 /* el anillo de una conexion recien puesta a cero */
 static void conn_bufs(struct tcp_conn *c)
 {
@@ -370,7 +404,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
             if ((unsigned)halfopen >= TCPP_HALFOPEN_MAX) { stat_syn_dropped++; return; }     /* PARCHE 133: limite de semiabiertas; el cliente reintenta el SYN */
             if (free_idx >= 0) {
                 struct tcp_conn *nc = &conns[free_idx];
-                memset(nc, 0, sizeof(*nc));
+                conn_cero(nc);                                                  /* SOMA_1629_ANILLOS */
                 conn_bufs(nc);                                                  /* SOMA_446 */
                 { int ws, sp; parse_opts(tcp, hlen, &ws, &sp); if (ws >= 0) { nc->snd_ws = (uint8_t)ws; nc->rcv_ws = TCP_WSCALE; stat_ws++; } nc->sack_ok = (uint8_t)sp; stat_conns++; if (sp) stat_sack++; }
                 nc->used = 1;
@@ -504,7 +538,7 @@ int tcp_connect_start(const uint8_t *dst_ip, uint16_t dst_port)
     }
     if (h < 0) return -1;
     struct tcp_conn *c = &conns[h];
-    memset(c, 0, sizeof(*c));
+    conn_cero(c);                                                      /* SOMA_1629_ANILLOS */
     conn_bufs(c);                                                      /* SOMA_446 */
     c->used = 1; memcpy(c->remote_ip, dst_ip, 4); c->remote_port = dst_port;
     c->local_port = next_port++;
@@ -548,7 +582,7 @@ int tcp_connect(const uint8_t *dst_ip, uint16_t dst_port, uint32_t timeout_ms)
     if (h < 0) return -1;
 
     struct tcp_conn *c = &conns[h];
-    memset(c, 0, sizeof(*c));
+    conn_cero(c);                                                      /* SOMA_1629_ANILLOS */
     conn_bufs(c);                                                      /* SOMA_446 */
     c->used = 1; memcpy(c->remote_ip, dst_ip, 4); c->remote_port = dst_port;
     c->local_port = next_port++;
@@ -878,7 +912,7 @@ int tcp_listen(uint16_t port)
     for (int i = 0; i < TCP_MAX_CONN; ++i) if (!conns[i].used) { h = i; break; }
     if (h < 0) return -1;
     struct tcp_conn *c = &conns[h];
-    memset(c, 0, sizeof(*c));
+    conn_cero(c);                                                      /* SOMA_1629_ANILLOS */
     c->used = 1; c->state = TCP_LISTEN; c->local_port = port;
     struct tcb *cur = thread_current();
     c->owner_tid = cur ? cur->tid : 0;
@@ -947,6 +981,7 @@ void tcp_reap_tick(void)
     if ((uint32_t)(now - last) < 500) return;
     last = now;
     tcp_reap();
+    anillos_sueltan(now);                          /* SOMA_1629_ANILLOS */
 }
 
 /* SOMA_446: lo de la recepcion rapida (para "red"), desde el arranque: segmentos fuera de orden, repetidos, reenvios rapidos, y de las
