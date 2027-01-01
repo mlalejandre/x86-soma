@@ -6,6 +6,11 @@
 #include <stddef.h>
 
 void chacha20_xor(const uint8_t key[32], uint32_t contador, const uint8_t nonce[12], const uint8_t *in, uint8_t *out, size_t n);
+/* SOMA_1639_CIFRADO_AGIL: quien tiene SIMD (x86_64: cifra_simd.c) pone aqui los bloques enteros: cifra los que puede de n y dice cuantos. chacha_puede dice si ahora se
+ * puede usar (0: siempre). Sin ellos, los bucles de siempre */
+extern size_t (*chacha_bloques)(const uint32_t estado[16], const uint8_t *in, uint8_t *out, size_t n);
+extern int (*chacha_puede)(void);
+void chacha_simd_pon(int avx2, int (*puede)(void));
 void poly1305(uint8_t mac[16], const uint8_t *m, size_t n, const uint8_t key[32]);
 void aead_sella(const uint8_t key[32], const uint8_t nonce[12], const uint8_t *ad, size_t adn, const uint8_t *in, size_t n, uint8_t *out, uint8_t tag[16]);
 int  aead_abre(const uint8_t key[32], const uint8_t nonce[12], const uint8_t *ad, size_t adn, const uint8_t *in, size_t n, const uint8_t tag[16], uint8_t *out);   /* 0 = bien */

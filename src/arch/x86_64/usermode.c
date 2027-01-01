@@ -24,6 +24,7 @@
 #include "audio_sys.h"
 #include "fb.h"
 #include "fb_simd.h"     /* SOMA_1635 */
+#include "../../core/wgcrypto.h"   /* SOMA_1639 */
 #include "mem.h"
 #include "tcp.h"        /* PARCHE 142 */
 #include "dns.h"
@@ -238,10 +239,12 @@ void usermode_fpu_init(void)
 }
 int usermode_avx2_ok(void) { return xsave_on && avx2_ok; }
 /* SOMA_1635_DIBUJO_SIMD: fb.c mezcla con SIMD mientras el hilo no sea de un proceso (usermode_cur). soma.simd=off: los bucles de siempre */
+static int simd_libre(void) { return !usermode_cur; }
 void usermode_dibujo_simd(void)
 {
     if (bootinfo_has_option("soma.simd=off")) { kprint("PANTALLA: dibujo sin SIMD (soma.simd=off)\n"); return; }
     fb_simd_pon(usermode_avx2_ok(), (void *const volatile *)(uintptr_t)&usermode_cur);
+    chacha_simd_pon(usermode_avx2_ok(), simd_libre);      /* SOMA_1639_CIFRADO_AGIL: la VPN (el hilo netd) */
 }
 
 /* SOMA_PARCHE_017_AS: SMEP (el kernel no ejecuta paginas de usuario) y SMAP (no las lee/escribe salvo

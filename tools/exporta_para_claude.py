@@ -334,7 +334,8 @@ TEMAS = {
                "docs/PARCHE_912_PRUEBAS_QUIETAS.md", "tests/test_pruebas_quietas_912.py", "tools/fault_check.py"],   # SOMA_912_PRUEBAS_QUIETAS
               "el reproductor de video aislado: MP4/MKV/WebM, H.264, H.265, VP9, audio, rutinas SSE4.2/AVX2 y H.265 y VP9 en varios nucleos (252, 580-583, 863-865)"),
     # SOMA_862_NUCLEOS: el reparto entre los nucleos (modelo asimetrico: el 0 lleva el sistema, los demas calculan)
-    "nucleos": (["docs/PARCHE_1637_BLOQUES_GRANDES.md", "src/arch/x86_64/mem_grande.*", "tests/test_bloques_grandes_1637.c",
+    "nucleos": (["docs/PARCHE_1639_CIFRADO_AGIL.md", "src/arch/x86_64/cifra_simd.c", "tests/test_cifra_simd_1639.c",
+                 "docs/PARCHE_1637_BLOQUES_GRANDES.md", "src/arch/x86_64/mem_grande.*", "tests/test_bloques_grandes_1637.c",
                  "docs/PARCHE_1636_CAPAS_JUSTAS.md", "tests/test_capas_1636.c",
                  "docs/PARCHE_1635_DIBUJO_SIMD.md", "src/drivers/fb_simd.h", "src/arch/x86_64/fb_simd.*", "tests/test_fb_simd_1635.c",
                  "src/core/smp.h", "src/core/smp_reparto.h", "src/arch/x86_64/smp.c", "src/arch/aarch64/smp.c", "src/arch/x86_64/cpupower.[ch]",

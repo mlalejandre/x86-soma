@@ -55,9 +55,10 @@ static uint32_t espera_orden(uint32_t ms)
 }
 static struct ssh S;
 
+int web_aes_pon(void);
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
-    out->status = 0;
+    out->status = 0; (void)web_aes_pon();                                  /* SOMA_1639_CIFRADO_AGIL: AES-GCM con las instrucciones, si las hay */
     if (in->len < sizeof(struct ssht_req)) return 1;
     static struct ssht_req q; memcpy(&q, data, sizeof q);
     q.host[sizeof q.host - 1] = 0; q.usuario[sizeof q.usuario - 1] = 0; q.clave[sizeof q.clave - 1] = 0;

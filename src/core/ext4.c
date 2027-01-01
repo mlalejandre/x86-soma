@@ -62,6 +62,16 @@ uint32_t ext4_crc32c(uint32_t c, const void *p, uint32_t n)
             crc_tab[i] = x;
         }
     const uint8_t *b = p;
+#if defined(__x86_64__)
+    /* SOMA_1639_CIFRADO_AGIL: la instruccion CRC32 (SSE4.2, pero va en registros normales: vale en el nucleo), de 8 en 8 octetos */
+    static int8_t hay = -1;
+    if (hay < 0) { uint32_t a = 1, bx, cx = 0, dx; __asm__ volatile ("cpuid" : "+a"(a), "=b"(bx), "+c"(cx), "=d"(dx)); hay = (int8_t)(cx >> 20 & 1); }
+    if (hay) {
+        uint64_t v = c, w;
+        for (; n >= 8; n -= 8, b += 8) { __builtin_memcpy(&w, b, 8); __asm__ ("crc32q %1, %0" : "+r"(v) : "rm"(w)); }
+        c = (uint32_t)v;
+    }
+#endif
     while (n--) c = crc_tab[(c ^ *b++) & 255u] ^ (c >> 8);
     return c;
 }

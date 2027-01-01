@@ -21,9 +21,17 @@ static void bloque(const uint8_t key[32], uint32_t ctr, const uint8_t nonce[12],
     }
     for (int i = 0; i < 16; i++) ple32(out + 4 * i, x[i] + s[i]);
 }
+size_t (*chacha_bloques)(const uint32_t estado[16], const uint8_t *in, uint8_t *out, size_t n);
+int (*chacha_puede)(void);
 void chacha20_xor(const uint8_t key[32], uint32_t ctr, const uint8_t nonce[12], const uint8_t *in, uint8_t *out, size_t n)
 {
     uint8_t ks[64];
+    if (n >= 256 && chacha_bloques && (!chacha_puede || chacha_puede())) {                     /* SOMA_1639_CIFRADO_AGIL */
+        uint32_t s[16] = { 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574 };
+        for (int i = 0; i < 8; i++) s[4 + i] = le32(key + 4 * i);
+        s[12] = ctr; s[13] = le32(nonce); s[14] = le32(nonce + 4); s[15] = le32(nonce + 8);
+        size_t k = chacha_bloques(s, in, out, n / 64); ctr += (uint32_t)k; in += 64 * k; out += 64 * k; n -= 64 * k; cero(s, sizeof s);
+    }
     while (n) {
         bloque(key, ctr++, nonce, ks);
         size_t k = n < 64 ? n : 64;

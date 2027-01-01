@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1639_CIFRADO_AGIL -->
+### Cifrar cuesta menos (1639)
+
+- La VPN cifra casi el doble de rápido (ChaCha20 con AVX2 o SSE2).
+- Los túneles TLS y SSH usan las instrucciones AES del procesador, como el navegador.
+- La suma de los discos ext4, con la instrucción CRC32.
+- Ver [docs/PARCHE_1639_CIFRADO_AGIL.md](docs/PARCHE_1639_CIFRADO_AGIL.md).
+
 <!-- SOMA_1638_FOTOS_SIMD -->
 ### Las fotos se abren en la mitad de tiempo (1638)
 

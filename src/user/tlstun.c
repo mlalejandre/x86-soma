@@ -68,9 +68,10 @@ static int recibe(uint8_t *b, uint32_t max, uint32_t ms)       /* > 0, 0 nada au
     return r == TCP_EOF ? -1 : r == TCP_ERR ? -2 : r;
 }
 
+int web_aes_pon(void);
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
-    out->status = 0;
+    out->status = 0; (void)web_aes_pon();                                  /* SOMA_1639_CIFRADO_AGIL: AES-GCM con las instrucciones, si las hay */
     if (in->len < sizeof(struct tun_req)) return 1;
     const struct tun_req *q = (const struct tun_req *)data;
     if (q->anclas_len > TUN_ANCLAS_MAX || sizeof *q + (uint64_t)q->anclas_len > in->len) return 1;
