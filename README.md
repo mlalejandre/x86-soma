@@ -88,7 +88,7 @@ Intel 8265 con 802.11n/ac, audio, cámara, batería y brillo); en otros PC x86_6
 hardware puede ser parcial. En sobremesa: el Ethernet Intel I219 de las generaciones nuevas (Comet Lake a Lunar Lake, probado en
 un Dell OptiPlex 5090), la rueda de los ratones USB y el apagado por ACPI aunque falle el intérprete.  <!-- SOMA_441_I219 --> <!-- SOMA_442_I219_TX --> <!-- SOMA_443_I219_RESCATE --> <!-- SOMA_434_RATON_APAGADO -->
 
-**Qué necesitas:** un pendrive de **8 GB o más** (32 GB o más para que MODELOS tenga sus 16 GiB), un PC x86_64 con **UEFI** y, para compilar,
+**Qué necesitas:** un pendrive de **8 GB o más** (32 GB o más para que MODELOS tenga sus 16 GiB), un PC de 64 bits con **UEFI** o con BIOS antigua (1643) y, para compilar,
 **Docker** (Docker Desktop en Windows y Mac) y **Python 3**.
 
 Al actualizar, la versión de antes se guarda en el pendrive y la nueva **arranca a prueba**: si no llega al escritorio, el
@@ -966,6 +966,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **El USB avisa**: con teclado y ratón USB, de 574 despertares por segundo en reposo a 37 ([1640](docs/PARCHE_1640_USB_AVISA.md)). <!-- SOMA_1640_USB_AVISA -->
 - **Los discos avisan**: con NVMe y SATA el procesador descansa mientras el disco trabaja ([1641](docs/PARCHE_1641_DISCO_AVISA.md)). <!-- SOMA_1641_DISCO_AVISA -->
 - **Ahorro a prueba**: `ahorro mide` compara en el T480s seis mejoras de consumo, apagadas de serie ([1642](docs/PARCHE_1642_AHORRO_A_PRUEBA.md)). <!-- SOMA_1642_AHORRO_A_PRUEBA -->
+- **Arranque sin UEFI**: el mismo pendrive arranca también en equipos con BIOS antigua ([1643](docs/PARCHE_1643_BIOS_ANTIGUA.md)). <!-- SOMA_1643_BIOS_ANTIGUA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

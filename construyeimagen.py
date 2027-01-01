@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""construyeimagen.py - SOMA_227_IMAGEN / SOMA_267_DISCOS: el pendrive de SOMA para PC x86_64 (UEFI).
+"""construyeimagen.py - SOMA_227_IMAGEN / SOMA_267_DISCOS: el pendrive de SOMA para PC x86_64 (UEFI, y desde el 1643 también BIOS antigua).
 
 Uso (desde la raiz del proyecto):
     python3 construyeimagen.py                 menu
@@ -11,6 +11,7 @@ Opciones:
     --disco DISCO     (con --grabar) pendrive de destino sin preguntar: /dev/sdb en Linux, disk4 en macOS
     --formatear       (con --grabar) borra el pendrive entero aunque ya sea de SOMA (pide escribir BORRAR)
     --temporal DIR    (con --grabar) carpeta del equipo para la copia temporal al migrar un pendrive antiguo
+    --sin-bios        solo arranque UEFI (sin el de equipos antiguos, SOMA_1643)
     --si              no pregunta (para scripts): acepta migrar y, con --formatear, borrar
 
 SOMA_267_DISCOS: el pendrive tiene CUATRO particiones (tools/soma_disco.py):
@@ -37,6 +38,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import soma_disco as sd                     # SOMA_267_DISCOS
 EFI = ROOT / "build" / "usb" / "EFI" / "BOOT" / "BOOTX64.EFI"
+BIOS = ROOT / "build" / "usb" / "BIOS"                       # SOMA_1643_BIOS_ANTIGUA
+SIN_BIOS = False
 DOCKER_IMAGE = "soma-toolchain"
 OUT_DIR = ROOT / "imagen"
 SECTOR = 512
@@ -121,6 +124,20 @@ fat32 = sd.fat32_regiones
 P1_LBA, P1_SECT = sd.P1_LBA, sd.SISTEMA_SECT          # la particion del sistema (nombres de antes)
 
 
+def arranque_bios():
+    """SOMA_1643_BIOS_ANTIGUA: lo que anade el arranque en equipos sin UEFI, o None"""
+    if SIN_BIOS:
+        return None
+    try:
+        b = sd.lee_bios(BIOS, EFI.read_bytes())
+    except sd.ErrorDisco as e:
+        print(f"AVISO: {e}. El pendrive solo arrancara por UEFI.")
+        return None
+    if b is None:
+        print("AVISO: no esta build/usb/BIOS (falta grub-pc-bin al compilar): el pendrive solo arrancara por UEFI.")
+    return b
+
+
 def leeme_sistema():
     return ("SOMA " + version() + "\r\nParticion de arranque (sistema). Tus archivos estan en la unidad USUARIO y los modelos de IA en\r\n"
             "MODELOS. La configuracion y la memoria de SOMA estan en la particion DATOS (se lee con tools/datos.py).\r\n" + REPO + "\r\n").encode()
@@ -141,13 +158,13 @@ def escribir_imagen(ruta):
         f.truncate(TOTAL_SECT * SECTOR)
     with open(ruta, "r+b") as f:
         dev = sd.Disco(f, TOTAL_SECT)
-        sd.grabar(dev, EFI.read_bytes(), leeme_sistema(), informe_vacio(), log=lambda m: print(" ", m.strip()), imagen=True)
+        sd.grabar(dev, EFI.read_bytes(), leeme_sistema(), informe_vacio(), log=lambda m: print(" ", m.strip()), imagen=True, bios=arranque_bios())
 
 
 def comprimir(img, xz):
     """xz por bloques: los tramos de ceros (casi todo) cuestan muy poco."""
     tam = img.stat().st_size; hecho = 0; t0 = time.time(); ult = -1
-    with open(img, "rb") as f, lzma.open(xz, "wb", preset=6) as z:
+    with open(img, "rb") as f, lzma.open(xz, "wb", filters=[{"id": lzma.FILTER_LZMA2, "preset": 6, "dict_size": 64 << 20}]) as z:   # SOMA_1643: 64 MiB para que la copia de boot/ no ocupe
         for b in iter(lambda: f.read(8 << 20), b""):
             z.write(b); hecho += len(b)
             pc = hecho * 100 // tam
@@ -175,7 +192,7 @@ USUARIO se ven desde cualquier ordenador (exFAT). En un pendrive de más de 8 GB
 
 Generada el {fecha} a partir del código de este repositorio con `python3 construyeimagen.py --carpeta`.
 
-**Qué necesitas:** un pendrive de **8 GB o más** (se borra entero; con 32 GB o más, MODELOS tiene sus 16 GiB) y un PC x86_64 con **UEFI**. Probado en un Lenovo ThinkPad T480s.
+**Qué necesitas:** un pendrive de **8 GB o más** (se borra entero; con 32 GB o más, MODELOS tiene sus 16 GiB) y un PC de 64 bits con **UEFI** o con BIOS antigua. Probado en un Lenovo ThinkPad T480s.
 
 > ⚠️ Grabar la imagen **borra el pendrive entero**. Comprueba dos veces que eliges el pendrive y no el disco del ordenador.
 
@@ -232,7 +249,7 @@ El resultado tiene que coincidir con el de `{img}.sha256`.
 
 ¿Tu teclado no es español? Elige **SOMA - otro PC con teclado inglés (US)** en el menú de GRUB.
 
-¿No arranca? Prueba otro puerto USB y comprueba que el PC está en modo **UEFI** (no «Legacy/CSM»).
+¿No arranca? Prueba otro puerto USB y comprueba que el PC está en modo **UEFI**. En los que solo tienen BIOS antigua, sin USB 3.0 SOMA arranca pero no guarda nada.
 
 ## ¿Algo no funciona en tu equipo? Comparte el informe
 
@@ -345,6 +362,8 @@ def opcion_grabar(args):
     for op, val in (("--formatear", args.formatear), ("--si", args.si)):
         if val:
             cmd.append(op)
+    if args.sin_bios:
+        cmd.append("--sin-bios")
     if args.temporal:
         cmd += ["--temporal", args.temporal]
     if getattr(args, "ia_txt", None):                         # SOMA_410_IA_EQUIPO: la configuracion de la IA para el primer arranque
@@ -401,7 +420,7 @@ def _grabar_dispositivo(a):
             print("  Con IA.TXT: Ajustes > IA del portatil queda configurado con el servidor de la red local.")
         t0 = time.time()
         res = sd.grabar(disco, EFI.read_bytes(), leeme_sistema(), informe_vacio(), modelos_equipo=modelos_proyecto(), formatear=a.formatear,
-                        temporal=a.temporal, log=lambda m: print(m), confirmar=_confirmar_borrar(a.si))
+                        temporal=a.temporal, log=lambda m: print(m), confirmar=_confirmar_borrar(a.si), bios=arranque_bios())
         disco.vacia()
     except sd.ErrorDisco as e:
         sys.exit(f"\nERROR: {e}")
@@ -426,6 +445,7 @@ def main():
     g.add_argument("--grabar", action="store_true", help="1) generar la imagen y grabarla en un pendrive")
     g.add_argument("--carpeta", action="store_true", help="2) generar la carpeta imagen/ para el repositorio")
     ap.add_argument("--sin-compilar", action="store_true", help="usar el BOOTX64.EFI ya compilado")
+    ap.add_argument("--sin-bios", action="store_true", help="solo arranque UEFI, sin el de equipos antiguos")
     ap.add_argument("--local", action="store_true", help="compilar sin Docker (make y grub-mkstandalone del equipo)")
     ap.add_argument("--disco", help="pendrive de destino sin preguntar (/dev/sdb en Linux, disk4 en macOS)")
     ap.add_argument("--formatear", action="store_true", help="borrar el pendrive entero aunque ya sea de SOMA")
@@ -435,12 +455,14 @@ def main():
     ap.add_argument("--_grabar-dispositivo", dest="dispositivo", help=argparse.SUPPRESS)
     ap.add_argument("--_tamano", dest="tamano", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    global SIN_BIOS
+    SIN_BIOS = a.sin_bios                               # SOMA_1643_BIOS_ANTIGUA
     if a.dispositivo:                                   # segunda llamada, ya con sudo
         if not EFI.is_file():
             sys.exit("Falta " + str(EFI))
         _grabar_dispositivo(a)
         return
-    print(f"SOMA {version()} - imagen de pendrive para PC x86_64 (UEFI)")
+    print(f"SOMA {version()} - imagen de pendrive para PC x86_64 (UEFI y BIOS)")
     if not (a.grabar or a.carpeta):
         print("\n  1) Generar la imagen y grabarla en un pendrive conectado")
         print("  2) Generar la carpeta imagen/ (imagen comprimida + instrucciones) para subirla al repositorio")

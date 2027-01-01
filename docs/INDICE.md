@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1155 documentos.
+1156 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1643 | [el pendrive arranca también sin UEFI](PARCHE_1643_BIOS_ANTIGUA.md) |
 | 1642 | [lo que solo se puede juzgar en el T480s](PARCHE_1642_AHORRO_A_PRUEBA.md) |
 | 1641 | [los discos avisan](PARCHE_1641_DISCO_AVISA.md) |
 | 1640 | [el USB avisa](PARCHE_1640_USB_AVISA.md) |

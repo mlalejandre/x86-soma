@@ -911,6 +911,10 @@ run-t480s-bios:
 # SOMA_155_T480S: memoria USB en FAT32 (lo mas compatible con el firmware de Lenovo). Un unico archivo EFI/BOOT/BOOTX64.EFI
 # con GRUB, el menu y el nucleo dentro. Copia build/usb/EFI en la raiz de un pendrive formateado en FAT32 (ver docs).
 GRUB_MKSTANDALONE ?= $(firstword $(shell command -v grub-mkstandalone x86_64-elf-grub-mkstandalone 2>/dev/null) grub-mkstandalone)
+# SOMA_1643_BIOS_ANTIGUA
+GRUB_PC_DIR ?= $(firstword $(wildcard /usr/lib/grub/i386-pc /opt/homebrew/opt/i686-elf-grub/lib/i686-elf/grub/i386-pc /usr/local/opt/i686-elf-grub/lib/i686-elf/grub/i386-pc))
+GRUB_MKIMAGE ?= $(firstword $(shell command -v grub-mkimage i686-elf-grub-mkimage 2>/dev/null) grub-mkimage)
+GRUB_PC_MODULOS = biosdisk part_msdos fat multiboot2 all_video vbe gfxterm normal configfile test search search_fs_file loadenv chain echo sleep gfxterm_background tga
 t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	mkdir -p build/usb/EFI/BOOT
 	@# SOMA_175B: el firmware de la WiFi tambien va dentro del BOOTX64.EFI (antes solo iba en la ISO y el pendrive no lo tenia)
@@ -921,6 +925,13 @@ t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	  $$(if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "boot/firmware/iwlwifi-8265-36.ucode=firmware/iwlwifi-8265-36.ucode"; fi) \
 	  $$(if [ -f firmware/ibt-12-16.sfi ]; then echo "boot/firmware/ibt-12-16.sfi=firmware/ibt-12-16.sfi boot/firmware/ibt-12-16.ddc=firmware/ibt-12-16.ddc"; fi)
 	@if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "BOOTX64.EFI: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: el pendrive no tendra WiFi (python3 tools/firmware_wifi.py)"; fi
+	@# SOMA_1643_BIOS_ANTIGUA: aparte, lo que hace falta para arrancar el mismo pendrive en equipos sin UEFI (tools/soma_disco.py lo coloca). El BOOTX64.EFI no cambia
+	@rm -rf build/usb/BIOS; if [ -n "$(GRUB_PC_DIR)" ]; then mkdir -p build/usb/BIOS/boot/grub && \
+	  $(GRUB_MKIMAGE) -O i386-pc -d $(GRUB_PC_DIR) -p '(,msdos1)/boot/grub' -o build/usb/BIOS/core.img $(GRUB_PC_MODULOS) && cp $(GRUB_PC_DIR)/boot.img build/usb/BIOS/ && \
+	  cp grub/grub-t480s.cfg build/usb/BIOS/boot/grub/grub.cfg && cp grub/soma_splash.tga build/usb/BIOS/boot/grub/ && cp $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod build/usb/BIOS/boot/ && \
+	  for f in iwlwifi-8265-36.ucode ibt-12-16.sfi ibt-12-16.ddc; do if [ -f firmware/$$f ]; then mkdir -p build/usb/BIOS/boot/firmware && cp firmware/$$f build/usb/BIOS/boot/firmware/; fi; done && \
+	  echo "build/usb/BIOS listo: el pendrive arrancara tambien en equipos sin UEFI"; \
+	else echo "AVISO: sin grub i386-pc (grub-pc-bin): el pendrive solo arrancara por UEFI"; fi
 	@echo "build/usb/EFI/BOOT/BOOTX64.EFI listo: copia la carpeta build/usb/EFI a la raiz de un pendrive FAT32"
 .PHONY: t480s t480s-usb run-t480s-uefi run-t480s-bios comprueba-mac comprueba-arm
 
@@ -1508,6 +1519,7 @@ test:
 	@echo "[prueba] test_orbe_1605"; python3 tests/test_orbe_1605.py   # SOMA_1605_LATIDO_TRANSLUCIDO: con transparencia, el latido del orbe recompone su boton
 	@echo "[prueba] test_capa_1606"; python3 tests/test_capa_1606.py   # SOMA_1606_CAPA_ARRASTRE: arrastrar una ventana no repinta lo de detras
 	@echo "[prueba] test_ritmo_1607"; python3 tests/test_ritmo_1607.py   # SOMA_1607_RITMO: el ritmo del latido y la barra por franjas
+	@echo "[prueba] test_bios_1643"; python3 tests/test_bios_1643.py   # SOMA_1643_BIOS_ANTIGUA: el arranque sin UEFI, y que con UEFI no cambia nada
 	@echo "[prueba] test_informes_1608"; python3 tests/test_informes_1608.py   # SOMA_1608_INFORMES: los informes tienen su hueco en la imagen del pendrive
 	@echo "[prueba] test_qr_1634"; $(HOST_CC) $(TEST_CFLAGS) tests/test_qr_1634.c src/core/qr.c -o build/tests/test_qr_1634 && ./build/tests/test_qr_1634 && python3 tests/test_qr_1634.py ./build/tests/test_qr_1634   # SOMA_1634_QR_PANICO
 	@echo "[prueba] test_diag_1633"; $(HOST_CC) $(TEST_CFLAGS) tests/test_diag_1633.c -o build/tests/test_diag_1633 && ./build/tests/test_diag_1633 && python3 tests/test_diag_1633.py ./build/tests/test_diag_1633   # SOMA_1633_DIAGNOSTICO

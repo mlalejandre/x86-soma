@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1643_BIOS_ANTIGUA -->
+### El pendrive arranca también sin UEFI (1643)
+
+- El mismo pendrive arranca en equipos con BIOS antigua, con el mismo menú y el mismo SOMA. Con UEFI no cambia nada: el `BOOTX64.EFI` y las particiones son los de siempre.
+- Para guardar archivos en esos equipos hace falta USB 3.0. `--sin-bios` en `construyeimagen.py` lo deja solo con UEFI.
+- Ver [docs/PARCHE_1643_BIOS_ANTIGUA.md](docs/PARCHE_1643_BIOS_ANTIGUA.md).
+
 <!-- SOMA_1642_AHORRO_A_PRUEBA -->
 ### Ahorro a prueba, para medir en el T480s (1642)
 

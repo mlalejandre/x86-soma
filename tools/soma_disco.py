@@ -281,7 +281,8 @@ def fat32_regiones(part_lba, nsec, etiqueta, archivos, volid):
         return base + (fds + (c - 2) * spc) * SECTOR
 
     dirs = {"": []}
-    for ruta in sorted(archivos):
+    # SOMA_1643_BIOS_ANTIGUA: lo de boot/ va al final y en el orden en que esta dentro del BOOTX64.EFI: asi la imagen comprimida no crece (xz ve la copia)
+    for ruta in sorted(archivos, key=lambda r: (BIOS_ORDEN.get(r, 9) if r.startswith("boot/") else 0, r)):
         partes = ruta.split("/")
         for i in range(1, len(partes)):
             d = "/".join(partes[:i])
@@ -1279,7 +1280,7 @@ def _escribe_region(dev, lba, f, n):
 
 
 def grabar(dev, efi, leeme=b"", informe_vacio=b"", modelos_equipo=(), formatear=False, temporal=None, log=print,
-           confirmar=lambda msg: True, imagen=False):
+           confirmar=lambda msg: True, imagen=False, bios=None):
     """Deja `dev` con las cuatro particiones.
 
     - Pendrive ya nuevo (4 particiones): SOLO se rehace SISTEMA (con el INFORME.TXT que tuviera). DATOS, MODELOS y USUARIO no se
@@ -1290,6 +1291,7 @@ def grabar(dev, efi, leeme=b"", informe_vacio=b"", modelos_equipo=(), formatear=
       SOMADATA se queda en su sitio y con su tamano como DATOS (mismo inicio, se cambia el tipo), MODELOS y USUARIO se crean y se
       rellenan con lo copiado.
     - Cualquier otro pendrive (o formatear=True): se borra entero (confirmar() debe devolver True).
+    SOMA_1643_BIOS_ANTIGUA: `bios` (lee_bios) anade lo necesario para arrancar tambien sin UEFI; None = solo UEFI, como siempre.
     Devuelve un resumen (dict)."""
     info = analizar(dev)
     log(f"Pendrive: {describe(info)}")
@@ -1299,17 +1301,17 @@ def grabar(dev, efi, leeme=b"", informe_vacio=b"", modelos_equipo=(), formatear=
     res = {"modo": None, "migrado": [], "conservado": []}
     if info["tipo"] == "nuevo" and not formatear:
         res["modo"] = "actualizar"
-        return _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res)
+        return _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res, bios)
     if info["tipo"] == "antiguo" and not formatear:
         res["modo"] = "migrar"
-        return _migrar(dev, info, efi, leeme, informe_vacio, modelos_equipo, temporal, log, res)
+        return _migrar(dev, info, efi, leeme, informe_vacio, modelos_equipo, temporal, log, res, bios)
     if info["tipo"] in ("ajeno", "antiguo", "nuevo") and not imagen:
         if not confirmar(f"Se BORRARA TODO el pendrive ({dev.sectores * SECTOR / 1e9:.1f} GB)."):
             raise ErrorDisco("cancelado: no se ha tocado el pendrive")
     res["modo"] = "nuevo"
     sig = int.from_bytes(os.urandom(4), "little") or 1
     plan = plan_particiones(dev.sectores)
-    _crea(dev, plan, sig, efi, leeme, informe_vacio, None, log, imagen=imagen)
+    _crea(dev, plan, sig, efi, leeme, informe_vacio, None, log, imagen=imagen, bios=bios)
     if modelos_equipo:
         _modelos(dev, plan[2], modelos_equipo, log)
     return res
@@ -1342,24 +1344,72 @@ def grubenv(prueba):
     return b + b"#" * (GRUBENV_TAM - len(b))
 
 
-def _sistema(dev, p, efi, leeme, informe, anterior=None, prueba=0):
+# ====================================================================== SOMA_1643_BIOS_ANTIGUA: arrancar tambien en equipos sin UEFI
+# La UEFI solo lee la tabla de particiones y /EFI/BOOT/BOOTX64.EFI, y nada de eso cambia. Un equipo sin UEFI ejecuta los primeros 440 octetos del sector 0; ahi va el arranque de
+# GRUB, que carga su nucleo del hueco que hay antes de la primera particion (sectores 1 a 2047) y este, /boot/grub/grub.cfg y SOMA de la particion SISTEMA. Es lo que hace
+# grub-bios-setup, pero sin montar nada ni pedir permisos: sirve tambien para una imagen y en macOS.
+BIOS_ORDEN = {"boot/soma.elf": 1, "boot/fuentes.srcfs": 2, "boot/programas.mod": 3}
+BIOS_CODIGO = 440                                            # desde ahi, la firma del disco y la tabla de particiones
+
+
+def lee_bios(carpeta, efi=None):
+    """lo que deja `make t480s-usb` en build/usb/BIOS, o None si no esta (sin grub i386-pc no se hace). Con `efi`, se comprueba que los dos arranques llevan el mismo SOMA."""
+    c = Path(carpeta)
+    if not (c / "boot.img").is_file() or not (c / "core.img").is_file() or not (c / "boot" / "soma.elf").is_file():
+        return None
+    boot, core = (c / "boot.img").read_bytes(), (c / "core.img").read_bytes()
+    if len(boot) != SECTOR or boot[510:512] != b"\x55\xAA" or b"GRUB" not in boot[:BIOS_CODIGO] or boot[0x5C:0x64] != struct.pack("<Q", 1):
+        raise ErrorDisco("boot.img de GRUB no es el esperado")
+    n = (len(core) + SECTOR - 1) // SECTOR
+    if n < 2 or n > P1_LBA - 1:
+        raise ErrorDisco(f"core.img de GRUB no cabe antes de la primera particion ({n} sectores)")
+    archivos = {str(p.relative_to(c).as_posix()): p.read_bytes() for p in sorted((c / "boot").rglob("*")) if p.is_file()}
+    if efi is not None and archivos["boot/soma.elf"] not in efi:
+        raise ErrorDisco("build/usb/BIOS y BOOTX64.EFI no llevan el mismo SOMA: compila otra vez")
+    boot = bytearray(boot)
+    boot[0x66:0x68] = b"\x90\x90"                            # grub-bios-setup: hay BIOS que no dicen bien desde que disco arrancan
+    core = bytearray(core.ljust(n * SECTOR, b"\0"))
+    struct.pack_into("<QHH", core, SECTOR - 12, 2, n - 1, 0x820)   # su primer sector carga los demas: desde el 2, n - 1 sectores, en 0x8200
+    return {"codigo": bytes(boot[:BIOS_CODIGO]), "core": bytes(core), "archivos": archivos}
+
+
+def pon_bios(dev, bios, log=print):
+    """el sector 0 (solo su codigo: ni la firma ni la tabla) y el hueco de antes de la primera particion. Sin `bios`, quita el arranque que hubiera: ya no tendria SOMA que cargar"""
+    m = dev.leer(0, 1)
+    if dev.leer(1, 1)[:8] == b"EFI PART":                     # un disco con GPT: ahi no hay hueco
+        if bios:
+            log("  (con GPT no se pone el arranque para equipos sin UEFI)")
+        return False
+    if not bios:
+        if b"GRUB" in m[:BIOS_CODIGO]:
+            dev.escribir(0, bytes(BIOS_CODIGO) + m[BIOS_CODIGO:])
+        return False
+    dev.escribir(1, bios["core"])
+    dev.escribir(0, bios["codigo"] + m[BIOS_CODIGO:])
+    log("  arranque tambien en equipos sin UEFI (BIOS)")
+    return True
+
+
+def _sistema(dev, p, efi, leeme, informe, anterior=None, prueba=0, bios=None):
     archivos = {"EFI/BOOT/BOOTX64.EFI": efi, "LEEME.TXT": leeme, "INFORME.TXT": informe,
                 "EFI/SOMA/GRUBENV": grubenv(prueba)}                  # SOMA_586_ACTUALIZA_SEGURA
     archivos.update(huecos_informes())                                  # SOMA_1608_INFORMES
     if anterior:
         archivos["EFI/SOMA/ANTERIOR.EFI"] = anterior
     archivos.update(SISTEMA_EXTRA)                                      # SOMA_410_IA_EQUIPO
+    if bios:
+        archivos.update(bios["archivos"])                               # SOMA_1643_BIOS_ANTIGUA
     escribir_regiones(dev, fat32_regiones(p.lba, p.n, "SOMA", archivos, 0x50AA0001))
 
 
-def _crea(dev, plan, sig, efi, leeme, informe, datos_previo, log, imagen=False):
+def _crea(dev, plan, sig, efi, leeme, informe, datos_previo, log, imagen=False, bios=None):
     """MBR + SISTEMA + (DATOS si no se conserva) + MODELOS y USUARIO formateadas con sus carpetas"""
     mbr0 = dev.leer(0, 1)
     dev.ceros(1, P1_LBA - 1)                                   # restos de GPT u otros cargadores
     if dev.sectores > plan[-1].fin + MIB:
         dev.ceros(dev.sectores - MIB, MIB)                     # la copia de GPT del final
     log("  SISTEMA (FAT32, arranque)...")
-    _sistema(dev, plan[0], efi, leeme, informe)
+    _sistema(dev, plan[0], efi, leeme, informe, bios=bios)
     if datos_previo is None:
         log("  DATOS (formato de SOMA)...")
         preparar_datos(dev, plan[1], sig)
@@ -1377,6 +1427,7 @@ def _crea(dev, plan, sig, efi, leeme, informe, datos_previo, log, imagen=False):
         ex.mkdir("/" + c)
     ex.cierra()
     dev.escribir(0, mbr_bytes(plan, sig, mbr0))               # la tabla, lo ultimo
+    pon_bios(dev, bios, log)                                   # SOMA_1643_BIOS_ANTIGUA
     dev.vacia()
 
 
@@ -1408,7 +1459,7 @@ def _modelos(dev, p, modelos_equipo, log, ya=None):
     ex.cierra()
 
 
-def _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res):
+def _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res, bios=None):
     log("Solo se actualiza SISTEMA: DATOS, MODELOS y USUARIO se conservan tal cual.")
     informe = _informe(dev, info, informe_vacio)
     p = info["sistema"]
@@ -1431,7 +1482,8 @@ def _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res):
             anterior = ant_vieja
     except ErrorDisco as e:
         log(f"  (no se pudo leer la version anterior: {e})")
-    _sistema(dev, p, efi, leeme, informe, anterior, prueba)
+    _sistema(dev, p, efi, leeme, informe, anterior, prueba, bios)
+    pon_bios(dev, bios, log)                                   # SOMA_1643_BIOS_ANTIGUA
     res["conservado"] = ["DATOS", "MODELOS", "USUARIO"]
     if info.get("modelos"):                                    # SOMA_385_ROMS_MODELOS: las carpetas de MODELOS que falten (roms/)
         try:
@@ -1449,7 +1501,7 @@ def _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res):
     return res
 
 
-def _migrar(dev, info, efi, leeme, informe_vacio, modelos_equipo, temporal, log, res):
+def _migrar(dev, info, efi, leeme, informe_vacio, modelos_equipo, temporal, log, res, bios=None):
     """pendrive antiguo -> cuatro particiones conservando todo (ver grabar)"""
     sig = info["sig"] or (int.from_bytes(os.urandom(4), "little") or 1)
     p2_std = P1_LBA + SISTEMA_SECT
@@ -1528,7 +1580,7 @@ def _migrar(dev, info, efi, leeme, informe_vacio, modelos_equipo, temporal, log,
             res["conservado"].append("DATOS (en su sitio)")
             if lee_marca(dev, datos.lba) and lee_marca(dev, datos.lba)[1] != datos.n:
                 dev.escribir(datos.lba, marca_datos(datos.lba, datos.n, sig))
-        _crea(dev, plan, sig, efi, leeme, informe, datos if en_sitio else ("copia" if copiar_datos else None), log)
+        _crea(dev, plan, sig, efi, leeme, informe, datos if en_sitio else ("copia" if copiar_datos else None), log, bios=bios)
         if copiar_datos:
             with open(tmp / "datos.raw", "rb") as f:
                 f.seek(UD_DATA_OFF * SECTOR)

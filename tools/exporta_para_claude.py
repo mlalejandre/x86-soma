@@ -311,7 +311,8 @@ TEMAS = {
                 "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md", "docs/PARCHE_758_*.md",   # SOMA_757_CI_MAC_ENLAZA
                 "docs/PARCHE_861_*.md"],   # SOMA_861_CI_GITHUB
                "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
-    "arranque": (["docs/PARCHE_1634_QR_PANICO.md", "src/core/qr.[ch]", "src/arch/x86_64/panico_qr.[ch]", "tests/test_qr_1634.*",
+    "arranque": (["docs/PARCHE_1643_BIOS_ANTIGUA.md", "tests/test_bios_1643.py", "tests/prueba_bios_1643.py",
+                 "docs/PARCHE_1634_QR_PANICO.md", "src/core/qr.[ch]", "src/arch/x86_64/panico_qr.[ch]", "tests/test_qr_1634.*",
                  "docs/PARCHE_1633_DIAGNOSTICO.md", "src/arch/x86_64/grubenv.h", "src/arch/x86_64/actualiza.c", "tests/test_diag_1633.*", "tests/prueba_diag_1633.py",
                  "docs/PARCHE_1632_CAJA_NEGRA.md", "src/arch/x86_64/caja*.[ch]", "tests/test_caja_1632.c",
                  "docs/PARCHE_1631_INFORME.md", "src/arch/x86_64/bootdiag.[ch]", "src/core/informe_tapa.h", "tests/test_informe_1631.c",
