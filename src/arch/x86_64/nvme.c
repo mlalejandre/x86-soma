@@ -8,6 +8,8 @@
 #include "idt.h"
 #include "arch.h"       /* SOMA_882_DISCO_FLUIDO */
 #include "thread.h"
+#include "irq_espera.h"  /* SOMA_1641_DISCO_AVISA */
+#include "bootfb.h"
 
 #define PTE_PWT (1ULL << 3)
 #define PTE_PCD (1ULL << 4)
@@ -79,17 +81,27 @@ static int toma(void)
     }
 }
 static void suelta(void) { g_cede = 0; __sync_lock_release(&g_cerrojo); }
+/* SOMA_1641_DISCO_AVISA: el SSD avisa por MSI al acabar cada orden. Tras unas vueltas (muchas ordenes cortas acaban antes), el hilo duerme hasta el aviso en vez de dar vueltas
+ * con el procesador al maximo. irq_espera.h cuenta cuando se fia */
+static struct irq_espera g_av;
+void nvme_irq(void) { irq_espera_avisa(&g_av); }
+int nvme_avisa_estado(void) { return g_ready ? irq_espera_estado(&g_av) : -1; }
+uint32_t nvme_avisos(void) { return g_av.n; }
 static int run(struct nvme_q *q, uint16_t *sqhd, struct nvme_sqe *e, struct nvme_cqe *c)
 {
+    uint32_t n0 = g_av.n;                                         /* SOMA_1641: antes de dar la orden, que puede acabar enseguida */
     int cid = nvme_submit(q, e, *sqhd);
     if (cid < 0) return E_TIMEOUT;
     uint64_t t0 = timer_ticks; unsigned long guard = 300000000UL;
+    uint32_t vueltas = 0; int dormido = 0;
     for (;;) {
         if (nvme_poll(q, c)) break;
         if (!--guard || timer_ticks - t0 > 3000) return E_TIMEOUT;
+        if (g_cede && q == &ioq && g_av.ok && ++vueltas > 200) { (void)irq_espera_duerme(&g_av, 2); dormido = 1; continue; }   /* SOMA_1641 */
         if (g_cede && q == &ioq) thread_preempt_point();          /* SOMA_882_DISCO_FLUIDO */
         __asm__ volatile ("pause");
     }
+    if (g_av.ok) irq_espera_juzga(&g_av, n0, dormido, "NVMe"); else irq_espera_prueba(&g_av, n0, arch_puede_ceder(), "NVMe");
     *sqhd = c->sqhd;
     if (c->cid != (uint16_t)cid) return E_ADMIN;
     return nvme_status_ok(c) ? 0 : (q == &aq ? E_ADMIN : E_IO);
@@ -143,6 +155,7 @@ int nvme_probe(struct nvme_info *o)
         nvme_q_init(&aq, (struct nvme_sqe *)(dma + OFF_ADMIN_SQ), (struct nvme_cqe *)(dma + OFF_ADMIN_CQ),
                     (volatile uint32_t *)(regs + 0x1000), (volatile uint32_t *)(regs + 0x1000 + stride), QDEPTH);
         aq_sqhd = 0;
+        g_av.msi = !bootinfo_has_option("soma.disco_avisa=off") && pci_msi_pon(o->bus, o->slot, o->fn, 69, 0) != 0;      /* SOMA_1641_DISCO_AVISA */
         w32(0x24, (QDEPTH - 1u) | ((QDEPTH - 1u) << 16));                    /* AQA */
         w32(0x28, (uint32_t)(uintptr_t)(dma + OFF_ADMIN_SQ)); w32(0x2C, 0);  /* ASQ */
         w32(0x30, (uint32_t)(uintptr_t)(dma + OFF_ADMIN_CQ)); w32(0x34, 0);  /* ACQ */
@@ -171,7 +184,7 @@ int nvme_probe(struct nvme_info *o)
     if (!g_ready) {
         /* colas de E/S: primero la de finalizacion y luego la de envio */
         for (unsigned i = 0; i < sizeof e; i++) ((uint8_t *)&e)[i] = 0;
-        e.cdw0 = NVME_ADMIN_CREATE_CQ; e.prp1 = (uint64_t)(uintptr_t)(dma + OFF_IO_CQ); e.cdw10 = ((QDEPTH - 1u) << 16) | 1u; e.cdw11 = 1u;
+        e.cdw0 = NVME_ADMIN_CREATE_CQ; e.prp1 = (uint64_t)(uintptr_t)(dma + OFF_IO_CQ); e.cdw10 = ((QDEPTH - 1u) << 16) | 1u; e.cdw11 = 1u | (g_av.msi ? 2u : 0u);   /* SOMA_1641: IEN, vector 0 */
         if ((r = run(&aq, &aq_sqhd, &e, &c)) != 0) return o->err = r;
         for (unsigned i = 0; i < sizeof e; i++) ((uint8_t *)&e)[i] = 0;
         e.cdw0 = NVME_ADMIN_CREATE_SQ; e.prp1 = (uint64_t)(uintptr_t)(dma + OFF_IO_SQ); e.cdw10 = ((QDEPTH - 1u) << 16) | 1u; e.cdw11 = (1u << 16) | 1u;

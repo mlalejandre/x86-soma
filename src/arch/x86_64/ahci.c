@@ -6,6 +6,8 @@
 #include "idt.h"
 #include "arch.h"       /* SOMA_882_DISCO_FLUIDO */
 #include "thread.h"
+#include "irq_espera.h"  /* SOMA_1641_DISCO_AVISA */
+#include "bootfb.h"
 
 #define PTE_PWT (1ULL << 3)
 #define PTE_PCD (1ULL << 4)
@@ -84,6 +86,15 @@ static int toma(void)
     }
 }
 static void suelta(void) { g_cede = 0; __sync_lock_release(&g_cerrojo); }
+/* SOMA_1641_DISCO_AVISA: como en nvme.c. La interrupcion borra PxIS (si no, no habria otra) y guarda en g_is lo que habia: ahi esta el error de la orden */
+static struct irq_espera g_av; static volatile uint32_t g_is; static int g_av_port = -1;
+void ahci_irq(void)
+{
+    if (hba && g_av_port >= 0) { uint32_t is = P(g_av_port, 0x10); g_is |= is; P(g_av_port, 0x10) = is; H(0x08) = 1u << g_av_port; }
+    irq_espera_avisa(&g_av);
+}
+int ahci_avisa_estado(void) { return g_av_port >= 0 ? irq_espera_estado(&g_av) : -1; }
+uint32_t ahci_avisos(void) { return g_av.n; }
 static int issue(int n, uint8_t cmd, uint64_t lba, uint32_t count, int lba_mode48, int write, int has_data)
 {
     volatile uint32_t *clb = (volatile uint32_t *)dma_pg;
@@ -101,16 +112,19 @@ static int issue(int n, uint8_t cmd, uint64_t lba, uint32_t count, int lba_mode4
     clb[1] = 0; clb[2] = (uint32_t)(uintptr_t)ct; clb[3] = 0;
     P(n, 0x10) = 0xFFFFFFFFu; P(n, 0x30) = 0xFFFFFFFFu;                         /* limpia IS y SERR */
     if (wait_clear(&P(n, 0x20), 0x80u | 0x08u, 1000) != 0) return E_BUSY;       /* TFD.BSY / DRQ */
+    g_is = 0; uint32_t n0 = g_av.n, vueltas = 0; int dormido = 0;               /* SOMA_1641 */
     P(n, 0x38) = 1u;                                                            /* CI: ranura 0 */
     uint64_t t0 = timer_ticks; unsigned long guard = 400000000UL;
     while ((P(n, 0x38) & 1u) && --guard) {
-        if (P(n, 0x10) & (1u << 30)) return E_TFES;
+        if ((P(n, 0x10) | g_is) & (1u << 30)) return E_TFES;
         if (timer_ticks - t0 > 3000) return E_TIMEOUT;
+        if (g_cede && g_av.ok && ++vueltas > 200) { (void)irq_espera_duerme(&g_av, 2); dormido = 1; continue; }   /* SOMA_1641 */
         if (g_cede) thread_preempt_point();                       /* SOMA_882_DISCO_FLUIDO */
         __asm__ volatile ("pause");
     }
     if (!guard) return E_TIMEOUT;
-    if (P(n, 0x10) & (1u << 30) || (P(n, 0x20) & 1u)) return E_TFES;
+    if ((P(n, 0x10) | g_is) & (1u << 30) || (P(n, 0x20) & 1u)) return E_TFES;
+    if (g_av.ok) irq_espera_juzga(&g_av, n0, dormido, "SATA"); else irq_espera_prueba(&g_av, n0, arch_puede_ceder(), "SATA");
     return 0;
 }
 
@@ -156,8 +170,12 @@ int ahci_probe(struct ahci_info *o)
         if (port_stop(n) != 0) { pmm_free_contig(pg, DMA_FRAMES); return o->err = E_STOP; }
         P(n, 0x00) = (uint32_t)pg; P(n, 0x04) = 0;                                   /* CLB */
         P(n, 0x08) = (uint32_t)pg + 0x400; P(n, 0x0C) = 0;                           /* FB */
-        P(n, 0x14) = 0;                                                              /* sin interrupciones: sondeo */
+        P(n, 0x14) = 0;
         if (port_start(n) != 0) { pmm_free_contig(pg, DMA_FRAMES); return o->err = E_STOP; }
+    }
+    if (!g_av.msi && !bootinfo_has_option("soma.disco_avisa=off") && pci_msi_pon(o->bus, o->slot, o->fn, 70, 0) != 0) {
+        g_av_port = n; g_av.msi = 1;                                                 /* SOMA_1641_DISCO_AVISA: fin de orden (D2H, PIO, DMA, bits) y errores */
+        P(n, 0x10) = 0xFFFFFFFFu; H(0x08) = 0xFFFFFFFFu; P(n, 0x14) = 0xFu | (1u << 30); H(0x04) |= 2u;
     }
     int r = issue(n, 0xEC, 0, 1, 0, 0, 1);                                           /* IDENTIFY DEVICE */
     if (r == 0) {

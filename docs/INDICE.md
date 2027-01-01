@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1153 documentos.
+1154 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1641 | [los discos avisan](PARCHE_1641_DISCO_AVISA.md) |
 | 1640 | [el USB avisa](PARCHE_1640_USB_AVISA.md) |
 | 1639 | [cifrar cuesta menos](PARCHE_1639_CIFRADO_AGIL.md) |
 | 1638 | [las fotos se abren en la mitad de tiempo](PARCHE_1638_FOTOS_SIMD.md) |

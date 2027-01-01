@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix="soma_1640_") as td:
     for n in ("virtio", "usb", "nvme", "sata"):
         with open(r(n), "wb") as f:
             f.truncate(64 << 20)
-    open(r("cmds"), "w").write("\n".join(["@3000", "ps", "@10000", "ps", "echo QUIETO", "@6000", "nvme", "ahci", "irq", "echo FIN_1640"]) + "\n")
+    open(r("cmds"), "w").write("\n".join(["@3000", "ps", "@10000", "ps", "echo QUIETO", "@6000", "nvme", "nvme", "nvme", "ahci", "ahci", "ahci", "ahci", "ahci", "irq", "echo FIN_1640"]) + "\n")
     p = subprocess.Popen(["qemu-system-x86_64", "-machine", "pc", "-m", "1024", "-smp", "2", "-cpu", "max", "-cdrom", ISO, "-boot", "d", "-display", "none", "-no-reboot", "-serial", "file:" + r("serie"),
                           "-drive", "file=%s,format=raw,if=virtio" % r("virtio"), "-fw_cfg", "name=opt/soma/cmds,file=" + r("cmds"), "-monitor", "unix:%s,server,nowait" % r("mon"),
                           "-device", "qemu-xhci,id=x", "-device", "usb-kbd,bus=x.0", "-device", "usb-mouse,bus=x.0", "-drive", "file=%s,format=raw,if=none,id=u" % r("usb"), "-device", "usb-storage,bus=x.0,drive=u",

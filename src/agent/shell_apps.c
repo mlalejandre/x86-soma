@@ -1293,6 +1293,9 @@ static int cmd_irq(const char *args, char *out_buf, uint32_t max_out)
     kprint("  atendidas: reloj "); kprint_dec((uint32_t)idt_irq_count(32)); kprint(", teclado "); kprint_dec((uint32_t)idt_irq_count(33));
     kprint(", trackpad "); kprint_dec((uint32_t)idt_irq_count(44)); kprint(", espurias LAPIC "); kprint_dec((uint32_t)idt_irq_count(255));
     kprint("\n  controlador USB: "); kprint_dec(xhci_avisos()); kprint(" avisos, "); kprint(irq_espera_texto(xhci_avisa_estado()));      /* SOMA_1640_USB_AVISA */
+    {   int nvme_avisa_estado(void); uint32_t nvme_avisos(void); int ahci_avisa_estado(void); uint32_t ahci_avisos(void);               /* SOMA_1641_DISCO_AVISA */
+        if (nvme_avisa_estado() >= 0) { kprint("\n  disco NVMe: "); kprint_dec(nvme_avisos()); kprint(" avisos, "); kprint(irq_espera_texto(nvme_avisa_estado())); }
+        if (ahci_avisa_estado() >= 0) { kprint("\n  disco SATA: "); kprint_dec(ahci_avisos()); kprint(" avisos, "); kprint(irq_espera_texto(ahci_avisa_estado())); } }
     kprint(", EOI LAPIC "); kprint_dec(apic_eoi_count()); kprint("\n  uptime "); kprint_dec((uint32_t)(timer_get_uptime_ms() / 1000)); kprint(" s\n");
     if (ai->active) {
         uint64_t tk = 0, ts = 0; apic_clock_drift(&tk, &ts);

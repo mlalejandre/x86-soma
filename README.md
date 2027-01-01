@@ -964,6 +964,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Las fotos se abren en la mitad de tiempo**: JPEG y PNG con SSE2, y un descompresor más rápido para zip y páginas ([1638](docs/PARCHE_1638_FOTOS_SIMD.md)). <!-- SOMA_1638_FOTOS_SIMD -->
 - **Cifrar cuesta menos**: VPN con AVX2, y TLS y SSH con las instrucciones AES ([1639](docs/PARCHE_1639_CIFRADO_AGIL.md)). <!-- SOMA_1639_CIFRADO_AGIL -->
 - **El USB avisa**: con teclado y ratón USB, de 574 despertares por segundo en reposo a 37 ([1640](docs/PARCHE_1640_USB_AVISA.md)). <!-- SOMA_1640_USB_AVISA -->
+- **Los discos avisan**: con NVMe y SATA el procesador descansa mientras el disco trabaja ([1641](docs/PARCHE_1641_DISCO_AVISA.md)). <!-- SOMA_1641_DISCO_AVISA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

@@ -262,6 +262,8 @@ ISR_NOERR 65      /* SOMA_575_RED_AVISA: la tarjeta de red (MSI) */
 ISR_NOERR 66      /* SOMA_576_SCI_AVISA: el SCI de ACPI por el IOAPIC */
 ISR_NOERR 67      /* SOMA_870_NAVEGADOR_NUCLEOS: un hilo de calculo ha pedido una pagina (IPI al nucleo 0) */
 ISR_NOERR 68      /* SOMA_1640_USB_AVISA: el controlador USB (MSI) */
+ISR_NOERR 69      /* SOMA_1641_DISCO_AVISA: NVMe (MSI) */
+ISR_NOERR 70      /* SOMA_1641_DISCO_AVISA: SATA (MSI) */
 ISR_NOERR 255     /* PARCHE 038: vector espurio del LAPIC (SVR = 0x1FF) */
 
 .extern isr_exception_handler

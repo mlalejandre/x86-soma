@@ -40,6 +40,7 @@ static struct idtr idtr_desc;
 volatile int boot_gate_active = 0;
 
 extern void *isr_stub_table[];
+extern void isr_stub_69(void), isr_stub_70(void); void nvme_irq(void); void ahci_irq(void);   /* SOMA_1641_DISCO_AVISA */
 extern void isr_stub_68(void); void xhci_irq(void);        /* SOMA_1640_USB_AVISA */
 extern void isr_stub_64(void), isr_stub_255(void), isr_stub_65(void), isr_stub_66(void), isr_stub_67(void);
 void acpi_sci_irq(void);                                        /* SOMA_576_SCI_AVISA: acpi_sys.c */
@@ -433,6 +434,8 @@ void isr_exception_handler(struct trap_frame *tf)
     if (tf->vector == 64) { apic_timer_irq(); return; }  /* PARCHE 038: autotest del temporizador del LAPIC */
     if (tf->vector == 65) { netif_irq(); apic_eoi(); return; }   /* SOMA_575_RED_AVISA: llego algo a la tarjeta de red */
     if (tf->vector == 66) { acpi_sci_irq(); apic_eoi(); return; }   /* SOMA_576_SCI_AVISA: evento de ACPI (se atiende en su hilo) */
+    if (tf->vector == 69) { nvme_irq(); apic_eoi(); return; }    /* SOMA_1641_DISCO_AVISA */
+    if (tf->vector == 70) { ahci_irq(); apic_eoi(); return; }
     if (tf->vector == 68) { xhci_irq(); apic_eoi(); return; }    /* SOMA_1640_USB_AVISA: ha llegado algo por USB */
     if (tf->vector == 67) { apic_eoi(); usermode_aviso_hilos(tf->cs); smp_np_despierta(); return; }   /* SOMA_871: y los intermediarios */   /* SOMA_870_NAVEGADOR_NUCLEOS: servir ya la pagina pedida */
     if (tf->vector >= 32 && tf->vector < 48) {
@@ -582,6 +585,8 @@ void idt_init(void)
     idt_set_gate(66,  (uint64_t)isr_stub_66,  0x08, 0x8E);        /* SOMA_576_SCI_AVISA: el SCI */
     idt_set_gate(67,  (uint64_t)isr_stub_67,  0x08, 0x8E);        /* SOMA_870_NAVEGADOR_NUCLEOS: pagina pedida por un hilo de calculo */
     idt_set_gate(68,  (uint64_t)isr_stub_68,  0x08, 0x8E);        /* SOMA_1640_USB_AVISA: el controlador USB */
+    idt_set_gate(69,  (uint64_t)isr_stub_69,  0x08, 0x8E);        /* SOMA_1641_DISCO_AVISA: NVMe */
+    idt_set_gate(70,  (uint64_t)isr_stub_70,  0x08, 0x8E);        /* SOMA_1641_DISCO_AVISA: SATA */
     idt_set_gate(255, (uint64_t)isr_stub_255, 0x08, 0x8E);
 
     /* Blindaje anti-Triple Fault: #DF (8) y #PF (14) conmutan a pila IST1 */

@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1641_DISCO_AVISA -->
+### Los discos avisan (1641)
+
+- NVMe y SATA usan interrupciones: mientras un disco lento trabaja, el procesador baja del 99 % al 9 %, en el mismo tiempo.
+- `irq` enseña si funcionan; `soma.disco_avisa=off` lo quita.
+- Ver [docs/PARCHE_1641_DISCO_AVISA.md](docs/PARCHE_1641_DISCO_AVISA.md).
+
 <!-- SOMA_1640_USB_AVISA -->
 ### El USB avisa (1640)
 
