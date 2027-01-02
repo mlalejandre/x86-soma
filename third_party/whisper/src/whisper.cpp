@@ -4480,6 +4480,14 @@ void whisper_reset_timings(struct whisper_context * ctx) {
     }
 }
 
+// SOMA_1644_BANCO_DICTADO: lo gastado en cada etapa desde whisper_reset_timings (us) y cuantas veces: espectro, codificador, decodificador
+// (el haz y el texto previo incluidos), eleccion de palabras; y las repeticiones con mas temperatura.
+void whisper_soma_tiempos(struct whisper_context * ctx, int64_t us[4], int veces[4]) {
+    const auto * st = ctx->state;
+    us[0] = st->t_mel_us; us[1] = st->t_encode_us; us[2] = st->t_decode_us + st->t_batchd_us + st->t_prompt_us; us[3] = st->t_sample_us;
+    veces[0] = st->n_fail_p + st->n_fail_h; veces[1] = st->n_encode; veces[2] = st->n_decode + st->n_batchd + st->n_prompt; veces[3] = st->n_sample;
+}
+
 static int whisper_has_coreml(void) {
 #ifdef WHISPER_USE_COREML
     return 1;

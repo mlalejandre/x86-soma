@@ -18,7 +18,8 @@
 struct voz_vad_info { int speech_ms; int kept_ms; int regions; float noise; float thr; };
 
 // Recorta el audio (16 kHz mono) a las zonas con voz. Devuelve false si no hay voz.
-static inline bool voz_vad_trim(std::vector<float> & pcm, int rate, voz_vad_info * info = nullptr)
+// pre, post: tramas de 20 ms que se dejan antes y despues de cada zona; gap_max: lo que queda de una pausa larga (SOMA_1644: para medirlos)
+static inline bool voz_vad_trim(std::vector<float> & pcm, int rate, voz_vad_info * info = nullptr, int pre = 10, int post = 15, int gap_max = 20)
 {
     const int fr = rate / 50;                                   // tramas de 20 ms
     const int nf = (int)(pcm.size() / (size_t)fr);
@@ -54,7 +55,6 @@ static inline bool voz_vad_trim(std::vector<float> & pcm, int rate, voz_vad_info
     if (speech * 20 < 250) return false;                         // menos de un cuarto de segundo de voz: nada que reconocer
     // se conserva cada zona de voz con 200 ms antes y 300 ms despues; las pausas entre zonas se dejan en 400 ms como mucho
     std::vector<float> out; out.reserve(pcm.size());
-    const int pre = 10, post = 15, gap_max = 20;
     int last_end = -1;
     auto put = [&](int x0, int x1) { if (x1 > x0) out.insert(out.end(), pcm.begin() + (long)x0 * fr, pcm.begin() + (long)x1 * fr); };
     for (int f = 0; f < nf;) {

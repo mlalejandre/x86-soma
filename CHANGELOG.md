@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1644_BANCO_DICTADO -->
+### Un banco de pruebas para el dictado (1644)
+
+- `tools/banco_dictado.py` mide el dictado con 180 audios, sintéticos y de personas: palabras cambiadas, omitidas e inventadas, y el tiempo de cada etapa.
+- Nuevo `voz mide`: desglosa en el portátil lo que tarda el último dictado y lo guarda en `/voz/medida_dictado.txt`. El dictado funciona igual.
+- Ver [docs/PARCHE_1644_BANCO_DICTADO.md](docs/PARCHE_1644_BANCO_DICTADO.md).
+
 <!-- SOMA_1643_BIOS_ANTIGUA -->
 ### El pendrive arranca también sin UEFI (1643)
 

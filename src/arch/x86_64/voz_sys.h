@@ -9,6 +9,7 @@ int  voz_model(char *path, uint32_t cap, uint64_t *size); /* 0 = hay modelo (rut
 /* Transcribe: user_args = "[-T] [-v] [-l idioma] archivo.wav" (ruta del almacen BIGFS). Con out la salida va ahi; sin out, a la consola.
  * 0 = bien; 1 = el programa fallo o se paro (el motivo va en la salida); <0 = no se pudo lanzar. */
 int  voz_run(const char *user_args, char *out, uint32_t cap, int64_t *code_out);
+int  voz_mide(const char *wav);                          /* SOMA_1644_BANCO_DICTADO: desglose del dictado, en la consola y en /voz/medida_dictado.txt */
 void voz_stop(void);
 int  voz_busy(void);
 int  voz_install(char *msg, uint32_t cap);                /* 0 = modelo copiado a /modelos */

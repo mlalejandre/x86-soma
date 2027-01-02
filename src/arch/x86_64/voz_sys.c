@@ -28,6 +28,7 @@
 #include "unidades.h"      /* SOMA_267_DISCOS: modelos en la unidad MODELOS */
 #include "audio_sys.h"     /* SOMA_330: audio_sys_flush */
 
+#include "idt.h"           /* timer_get_uptime_ms */
 #include "progz.h"
 PROGZ_DECL(voz);                                            /* SOMA_314_PROGZ: voz.elf va comprimido en la imagen */
 
@@ -172,6 +173,7 @@ int voz_ready(const char **why)
 void voz_stop(void) { int i = g_idx; if (i >= 0) { g_stopped = 1; usermode_stop(i); } }
 int voz_busy(void) { return g_idx >= 0; }
 
+static uint32_t g_paso[5];                                 /* SOMA_1644: descomprimir, lanzar, correr, liberar (ms) y MiB usados de la ultima vez */
 /* Lanza voz.elf con "args" y una region de heap_mib MiB bajo demanda; espera a que termine. Un proceso a la vez (cerrojo). */
 static int run_proc(const char *args, uint64_t heap_mib, char *out, uint32_t cap, int64_t *code_out)
 {
@@ -185,7 +187,8 @@ static int run_proc(const char *args, uint64_t heap_mib, char *out, uint32_t cap
     for (uint32_t k = 0; k < r.npages; ++k) r.frames[k] = 0;
     int err = 0;
     int idx = -2;                                            /* SOMA_314_PROGZ: se descomprime, se lanza y se libera */
-    { struct progz pz; if (progz_abre(PROGZ(voz), "voz", &pz) == 0) { idx = usermode_exec_region("voz", pz.elf, pz.len, 30u * 60u * 1000u, args, USER_SYS_DEFAULT, &r, &err); progz_cierra(&pz); } }
+    uint64_t t0 = timer_get_uptime_ms(), t1 = t0, t2 = t0;   /* SOMA_1644_BANCO_DICTADO: cuanto cuesta cada paso del nucleo (voz mide) */
+    { struct progz pz; if (progz_abre(PROGZ(voz), "voz", &pz) == 0) { t1 = timer_get_uptime_ms(); idx = usermode_exec_region("voz", pz.elf, pz.len, 30u * 60u * 1000u, args, USER_SYS_DEFAULT, &r, &err); progz_cierra(&pz); t2 = timer_get_uptime_ms(); } }
     int64_t code = -1;
     if (idx >= 0) {
         int guest = 0;
@@ -200,8 +203,10 @@ static int run_proc(const char *args, uint64_t heap_mib, char *out, uint32_t cap
         if (guest) (void)console_capture_guest(0);
     }
     uint32_t used = r.used;
+    uint64_t t3 = timer_get_uptime_ms();
     for (uint32_t k = 0; k < r.npages; ++k) if (r.frames[k]) pmm_free_frame((uintptr_t)r.frames[k]);
     kfree(r.frames);
+    g_paso[0] = (uint32_t)(t1 - t0); g_paso[1] = (uint32_t)(t2 - t1); g_paso[2] = (uint32_t)(t3 - t2); g_paso[3] = (uint32_t)(timer_get_uptime_ms() - t3); g_paso[4] = used >> 8;
     kmutex_unlock(&lk);
     if (idx < 0) { if (!out) kprint("voz: no se pudo lanzar el proceso (sin procesos libres o memoria)\n"); return -5; }
     if (code_out) *code_out = code;
@@ -248,6 +253,40 @@ int voz_run(const char *user_args, char *out, uint32_t cap, int64_t *code_out)
     sput(args, sizeof args, &p, user_args);
 
     return run_proc(args, heap_mib, out, cap, code_out);
+}
+
+/* SOMA_1644_BANCO_DICTADO: "voz mide [archivo.wav]": el desglose del dictado en este equipo, en la consola y en /voz/medida_dictado.txt. Cada medida se
+ * repite: la primera suele leer el modelo del disco y las siguientes dicen cuanto baila. */
+int voz_mide(const char *wav)
+{
+    static const char *const MODO[][2] = { { "como siempre (todo al soltar Alt)", "-D " } };
+    const uint32_t CAP = 16384; uint32_t p = 0;
+    char *inf = (char *)kmalloc(CAP), *o = (char *)kmalloc(4096);
+    if (!inf || !o) { if (inf) kfree(inf); if (o) kfree(o); kprint("voz mide: sin memoria\n"); return -12; }
+    if (!wav || !*wav) wav = "/voz/dictado.wav";
+    char m[96]; uint64_t sz = 0;
+    sput(inf, CAP, &p, "Medida del dictado\naudio: "); sput(inf, CAP, &p, wav); sput(inf, CAP, &p, "\nmodelo: ");
+    if (voz_model(m, sizeof m, &sz) == 0) { sput(inf, CAP, &p, m); sput(inf, CAP, &p, " ("); sdec(inf, CAP, &p, sz >> 20); sput(inf, CAP, &p, " MiB)"); } else sput(inf, CAP, &p, "ninguno");
+    sput(inf, CAP, &p, "\n"); kprint(inf);
+    for (int k = 0; k < (int)(sizeof MODO / sizeof MODO[0]); ++k) for (int vez = 1; vez <= 3; ++vez) {
+        uint32_t a = p, q = 0; char args[USER_ARGS_MAX]; int64_t code = 0;
+        sput(args, sizeof args, &q, MODO[k][1]); sput(args, sizeof args, &q, wav);
+        int r = voz_run(args, o, 4096, &code);
+        sput(inf, CAP, &p, "\n-- "); sput(inf, CAP, &p, MODO[k][0]); sput(inf, CAP, &p, ", vez "); sdec(inf, CAP, &p, (uint64_t)vez);
+        sput(inf, CAP, &p, "\nnucleo: descomprimir "); sdec(inf, CAP, &p, g_paso[0]); sput(inf, CAP, &p, " ms, lanzar "); sdec(inf, CAP, &p, g_paso[1]);
+        sput(inf, CAP, &p, " ms, programa "); sdec(inf, CAP, &p, g_paso[2]); sput(inf, CAP, &p, " ms, liberar "); sdec(inf, CAP, &p, g_paso[3]); sput(inf, CAP, &p, " ms, memoria ");
+        sdec(inf, CAP, &p, g_paso[4]); sput(inf, CAP, &p, " MiB\n"); sput(inf, CAP, &p, o);
+        kprint(inf + a);
+        if (r < 0) { k = 99; break; }
+    }
+    int e = 0; struct bigfs *fs = bigfs_sys(&e); uint32_t ino; static const char DST[] = "/voz/medida_dictado.txt";
+    if (fs) {
+        if (bigfs_lookup(fs, "/voz", &ino) != (int)BIGFS_T_DIR) (void)bigfs_mkdir(fs, "/voz");
+        if (bigfs_lookup(fs, DST, &ino) >= 0) (void)bigfs_unlink(fs, DST);
+        if (bigfs_create(fs, DST, &ino) >= 0 && bigfs_write(fs, ino, 0, inf, p) == (int64_t)p) { kprint("\nvoz mide: guardado en "); kprint(DST); kprint("\n"); }
+    }
+    kfree(o); kfree(inf);
+    return 0;
 }
 
 /* ---- instalacion del modelo ---- */

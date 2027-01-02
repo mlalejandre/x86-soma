@@ -236,7 +236,7 @@ static int cmd_voz(const char *args, char *out_buf, uint32_t max_out)
             soma_str_put(out_buf, max_out, &pos, "\n");
         } else soma_str_put(out_buf, max_out, &pos, "  modelo: ninguno. Copia ggml-base-q5_1.bin en la carpeta MODELOS del pendrive y ejecuta: voz instalar\n");
         if (!voz_ready(&why) && usermode_avx2_ok() && voz_model(m, sizeof m, 0) == 0) { soma_str_put(out_buf, max_out, &pos, "  "); soma_str_put(out_buf, max_out, &pos, why); soma_str_put(out_buf, max_out, &pos, "\n"); }
-        soma_str_put(out_buf, max_out, &pos, "Uso: voz archivo.wav  |  voz ultima (la ultima grabacion)  |  voz instalar  |  voz modelo rapido|preciso|maximo  |  opciones -T -l idioma -v -b haz");
+        soma_str_put(out_buf, max_out, &pos, "Uso: voz archivo.wav  |  voz ultima (la ultima grabacion)  |  voz instalar  |  voz modelo rapido|preciso|maximo  |  voz mide [archivo.wav] (cuanto tarda cada paso)  |  opciones -T -l idioma -v -b haz");
         return 1;
     }
     if (str_eq(args, "instalar")) {
@@ -244,6 +244,10 @@ static int cmd_voz(const char *args, char *out_buf, uint32_t max_out)
         pos = 0; while (pos < max_out && out_buf[pos]) pos++;
         soma_str_put(out_buf, max_out, &pos, r == 0 ? "\nPrueba: voz ultima" : "");
         return 1;
+    }
+    if (shell_starts_with(args, "mide") && (args[4] == 0 || args[4] == ' ')) {       /* SOMA_1644_BANCO_DICTADO */
+        const char *w = args + 4; while (*w == ' ') w++;
+        (void)voz_mide(w); return 1;
     }
     char a[USER_ARGS_MAX]; uint32_t n = 0;
     const char *rest = args;

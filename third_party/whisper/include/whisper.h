@@ -445,6 +445,7 @@ extern "C" {
     WHISPER_API struct whisper_timings * whisper_get_timings(struct whisper_context * ctx);
     WHISPER_API void whisper_print_timings(struct whisper_context * ctx);
     WHISPER_API void whisper_reset_timings(struct whisper_context * ctx);
+    WHISPER_API void whisper_soma_tiempos(struct whisper_context * ctx, int64_t us[4], int veces[4]);   // SOMA_1644_BANCO_DICTADO
 
     // Print system information
     WHISPER_API const char * whisper_print_system_info(void);
