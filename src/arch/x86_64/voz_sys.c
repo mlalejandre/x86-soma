@@ -28,8 +28,10 @@
 #include "unidades.h"      /* SOMA_267_DISCOS: modelos en la unidad MODELOS */
 #include "audio_sys.h"     /* SOMA_330: audio_sys_flush */
 
+#include "voz_abi.h"       /* SOMA_1647_DICTADO_ADELANTADO */
 #include "idt.h"           /* timer_get_uptime_ms */
 #include "bootfb.h"
+#include "wav.h"
 #include "progz.h"
 PROGZ_DECL(voz);                                            /* SOMA_314_PROGZ: voz.elf va comprimido en la imagen */
 
@@ -267,11 +269,140 @@ int voz_run(const char *user_args, char *out, uint32_t cap, int64_t *code_out)
     return run_proc(args, heap_mib, out, cap, code_out);
 }
 
+/* ===================================================================== SOMA_1647_DICTADO_ADELANTADO: cargar el modelo mientras se habla
+ * Antes, al soltar Alt habia que guardar el audio, descomprimir y lanzar el programa, cargar el modelo (2 s en el T480s con el Preciso) y solo
+ * entonces reconocer. Ahora el programa se lanza a los 350 ms de mantener Alt y todo eso se hace mientras se habla. El audio le llega por una region
+ * compartida (voz_abi.h): los marcos son del nucleo, que escribe en ellos directamente, como el motor de IA (ia_sys.c). El programa no puede tocar
+ * nada mas que su monton y ese buzon, y el nucleo no se fia de lo que lee de el (lleva su propia cuenta de muestras). */
+static struct uregion g_dm, g_db;                             /* el monton y el buzon del dictado en curso (con el cerrojo cogido) */
+static volatile uint32_t g_dn;                                /* muestras copiadas al buzon */
+
+static int previo_on(void) { static int v = -1; if (v < 0) v = !bootinfo_has_option("soma.dictado_previo=off"); return v; }
+
+static void dicta_libera(void)
+{
+    struct uregion *rs[2] = { &g_dm, &g_db };
+    for (int i = 0; i < 2; ++i) {
+        struct uregion *r = rs[i];
+        if (!r->frames) continue;
+        for (uint32_t k = 0; k < r->npages; ++k) if (r->frames[k]) pmm_free_frame((uintptr_t)r->frames[k]);
+        kfree(r->frames); r->frames = 0; r->npages = 0; r->used = 0;
+    }
+    g_dn = 0;
+}
+static uint8_t *dicta_audio(uint32_t off, uint32_t *queda)    /* el byte "off" del audio, en su marco, y lo que queda de pagina */
+{
+    off += VOZ_BUZON_AUDIO; *queda = 4096u - (off & 0xFFFu);
+    return (uint8_t *)(uintptr_t)g_db.frames[off >> 12] + (off & 0xFFFu);
+}
+static void dicta_pasa(void *arg)                             /* cada 30 ms mientras el programa vive: lo grabado, al buzon */
+{
+    struct voz_dictado *d = (struct voz_dictado *)arg;
+    volatile struct voz_buzon *b = (volatile struct voz_buzon *)(uintptr_t)g_db.frames[0];
+    if (d->entregado) return;
+    int fin = d->fin;                                         /* antes de copiar: si ya habia parado, lo que se copie ahora es todo */
+    while (g_dn < VOZ_BUZON_MUESTRAS) {
+        uint32_t q, lleno = g_dn * 2u; uint8_t *p = dicta_audio(lleno, &q);
+        if (q > (VOZ_BUZON_MUESTRAS - g_dn) * 2u) q = (VOZ_BUZON_MUESTRAS - g_dn) * 2u;
+        uint32_t n = d->leer(lleno, p, q) / 2u;
+        if (!n) break;
+        g_dn += n;
+    }
+    __atomic_store_n(&b->muestras, g_dn, __ATOMIC_RELEASE);
+    if (fin) {
+        __atomic_store_n(&b->orden, (uint32_t)VOZ_O_FIN, __ATOMIC_RELEASE);
+        d->entregado = 1;
+        if (d->suelta) d->suelta();
+    }
+}
+
+int voz_dicta(struct voz_dictado *d)
+{
+    char model[160]; uint64_t msize = 0; int want = voz_pref();
+    d->entregado = 0; d->code = -1; if (d->out && d->cap) d->out[0] = 0;
+    /* si no hay modelo o AVX2, o el elegido esta por instalar desde el pendrive, que lo haga (y lo diga) el camino de siempre */
+    if (!previo_on() || !usermode_avx2_ok()) return -2;
+    if (voz_installed(want, model, sizeof model, &msize) != 0 && (voz_on_stick(want, 0, 0, 0) == 0 || voz_model(model, sizeof model, &msize) != 0)) return -2;
+    lock();                                                   /* si SOMA estaba leyendo en voz alta, aqui se espera a que calle (lo para el propio Alt) */
+    if (d->para) { kmutex_unlock(&lk); return -4; }
+    uint64_t heap_mib = 1024 + (msize >> 20) * 6;
+    if (heap_mib > 4096) heap_mib = 4096;
+    const uint64_t RW = VMM_FLAG_PRESENT | VMM_FLAG_USER | VMM_FLAG_WRITABLE | VMM_FLAG_NX;
+    g_dm.va = USER_HEAP_VA; g_dm.npages = (uint32_t)(heap_mib << 8); g_dm.used = 0; g_dm.flags = RW; g_dm.demand = 2;
+    g_db.va = VOZ_BUZON_VA; g_db.npages = VOZ_BUZON_PAGINAS; g_db.used = 0; g_db.flags = RW; g_db.demand = 0;
+    g_dm.frames = (uint64_t *)kmalloc((size_t)g_dm.npages * sizeof(uint64_t));
+    g_db.frames = (uint64_t *)kmalloc((size_t)g_db.npages * sizeof(uint64_t));
+    g_dn = 0;
+    int mal = !g_dm.frames || !g_db.frames;
+    if (g_dm.frames) for (uint32_t k = 0; k < g_dm.npages; ++k) g_dm.frames[k] = 0;
+    if (g_db.frames) for (uint32_t k = 0; k < g_db.npages; ++k) g_db.frames[k] = 0;
+    for (uint32_t k = 0; !mal && k < g_db.npages; ++k) {
+        uintptr_t f = pmm_alloc_frame();
+        if (!f) { mal = 1; break; }
+        uint64_t *z = (uint64_t *)f; for (int q = 0; q < 512; ++q) z[q] = 0;
+        g_db.frames[k] = f; g_db.used++;
+    }
+    int idx = -2, e = 0;
+    if (!mal) {
+        struct voz_buzon *b = (struct voz_buzon *)(uintptr_t)g_db.frames[0];
+        b->magia = VOZ_BUZON_MAGIA; b->monton_mib = (uint32_t)heap_mib;
+        uint32_t p = 0;
+        sput(b->args, sizeof b->args, &p, "--buzon -H "); sdec(b->args, sizeof b->args, &p, heap_mib);
+        sput(b->args, sizeof b->args, &p, " -m "); sput(b->args, sizeof b->args, &p, model);
+        sput(b->args, sizeof b->args, &p, " "); interruptores(b->args, sizeof b->args, &p);
+        struct uexec_spec sp;
+        uint8_t *z = (uint8_t *)&sp; for (size_t i = 0; i < sizeof sp; ++i) z[i] = 0;
+        sp.sysmask = USER_SYS_DEFAULT;
+        sp.regions[0] = &g_dm; sp.regions[1] = &g_db; sp.nregions = 2;
+        sp.reserve_frames = 16384;                            /* como usermode_exec_region: al sistema le quedan siempre 64 MiB */
+        sp.may_thr = 1; sp.nucleo_propio = 1;
+        struct progz pz;
+        if (progz_abre(PROGZ(voz), "voz", &pz) == 0) { idx = usermode_exec_ex("voz", pz.elf, pz.len, 30u * 60u * 1000u, &sp, &e); progz_cierra(&pz); }
+    }
+    if (idx < 0) { dicta_libera(); kmutex_unlock(&lk); return -5; }
+    kprint("voz: el modelo se carga mientras se habla\n");
+    if (d->out) usermode_redirect(idx, d->out, d->cap, "");
+    /* g_idx no se toca: es de voz_run y de la lectura en voz alta, y parar una lectura no debe parar un dictado */
+    d->code = usermode_wait_cancel_cb(idx, &d->para, dicta_pasa, d);
+    return d->code == 0 ? 0 : 1;
+}
+
+int voz_dicta_cierra(const char *path)
+{
+    int r = 0;
+    if (path && g_dn) {
+        int e = 0; struct bigfs *fs = bigfs_sys(&e); uint32_t ino, n = g_dn * 2u;
+        uint8_t *buf = fs ? (uint8_t *)kmalloc(65536) : 0;
+        r = -1;
+        if (buf) {
+            if (bigfs_lookup(fs, "/voz", &ino) != (int)BIGFS_T_DIR) (void)bigfs_mkdir(fs, "/voz");
+            if (bigfs_lookup(fs, path, &ino) >= 0) (void)bigfs_unlink(fs, path);
+            if (bigfs_create(fs, path, &ino) >= 0) {
+                uint8_t hdr[44]; wav_make_header(hdr, 1, VOZ_BUZON_TASA, n);
+                int64_t w = bigfs_write(fs, ino, 0, hdr, 44);
+                uint32_t off = 0;
+                while (w >= 0 && off < n) {
+                    uint32_t m = 0;
+                    while (m < 65536u && off + m < n) { uint32_t q; const uint8_t *s = dicta_audio(off + m, &q); if (q > 65536u - m) q = 65536u - m; if (q > n - off - m) q = n - off - m; for (uint32_t i = 0; i < q; ++i) buf[m + i] = s[i]; m += q; }
+                    w = bigfs_write(fs, ino, 44u + off, buf, m);
+                    if (w != (int64_t)m) { w = -5; break; }
+                    off += m;
+                }
+                if (w < 0) (void)bigfs_unlink(fs, path); else r = 0;
+            }
+            kfree(buf);
+        }
+    }
+    dicta_libera();
+    kmutex_unlock(&lk);
+    return r;
+}
+
 /* SOMA_1644_BANCO_DICTADO: "voz mide [archivo.wav]": el desglose del dictado en este equipo, en la consola y en /voz/medida_dictado.txt. Cada medida se
  * repite: la primera suele leer el modelo del disco y las siguientes dicen cuanto baila. */
 int voz_mide(const char *wav)
 {
-    static const char *const MODO[][2] = { { "como siempre (todo al soltar Alt)", "-D " } };
+    static const char *const MODO[][2] = { { "como siempre (todo al soltar Alt)", "-D " }, { "ensayo del dictado adelantado, al ritmo en que se hablo", "-D -E " } };
     const uint32_t CAP = 16384; uint32_t p = 0;
     char *inf = (char *)kmalloc(CAP), *o = (char *)kmalloc(4096);
     if (!inf || !o) { if (inf) kfree(inf); if (o) kfree(o); kprint("voz mide: sin memoria\n"); return -12; }

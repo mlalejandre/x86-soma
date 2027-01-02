@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1647_DICTADO_ADELANTADO -->
+### El modelo del dictado se carga mientras se habla (1647)
+
+- A los 350 ms de mantener Alt se lanza el programa, que carga el modelo y se calienta mientras se habla. Al soltar solo queda reconocer.
+- El audio llega por memoria; `/voz/dictado.wav` se guarda después de entregar el texto.
+- El modelo no se queda cargado entre dictados. `soma.dictado_previo=off` lo quita.
+- Ver [docs/PARCHE_1647_DICTADO_ADELANTADO.md](docs/PARCHE_1647_DICTADO_ADELANTADO.md).
+
 <!-- SOMA_1646_DICTADO_FIEL -->
 ### Los dictados largos ya no pierden frases (1646)
 

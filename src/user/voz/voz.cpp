@@ -8,6 +8,7 @@
 #include "whisper.h"
 #include "ggml.h"
 #include "voz_filtros.h"   // SOMA_245: contra las alucinaciones
+#include "../../core/voz_abi.h"   // SOMA_1647_DICTADO_ADELANTADO
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,6 +22,7 @@ void voz_heap_init(void * base, size_t size);
 size_t voz_heap_peak(void);
 uint64_t voz_uptime_ms(void);
 void voz_flush(void);
+void voz_duerme(unsigned ms);
 void voz_exit(int code) __attribute__((noreturn));
 extern int voz_quiet_stderr;
 extern int voz_pretouch;
@@ -33,9 +35,10 @@ int voz_map_heap(void * va, unsigned long size);
 #define VOZ_HEAP_VA 0x8040000000ULL                 // USER_BASE + 1 GiB (ver usermode.h del nucleo)
 
 static int g_verbose;
+static bool g_dejado;                // SOMA_1647: se ha dejado un calculo a medias a proposito: whisper lo cuenta como error
 static void log_cb(enum ggml_log_level level, const char * text, void *) {
     if (g_verbose) std::fputs(text, stdout);
-    else if (level == GGML_LOG_LEVEL_ERROR) std::printf("[voz] %s", text);   // sin la marca, el dictado lo escribiria como texto
+    else if (level == GGML_LOG_LEVEL_ERROR && !g_dejado) std::printf("[voz] %s", text);   // sin la marca, el dictado lo escribiria como texto
 }
 
 // ---- WAV -> float 16 kHz mono
@@ -130,6 +133,9 @@ struct voz_opc {
     int pre = 10, post = 15, pausa = 20;   // -G: margenes del recorte, en tramas de 20 ms
     int trozo = 26;                  // -S: SOMA_1646: lo que dure mas de estos segundos (y 3) se parte en las pausas (0 = no se parte)
     bool marcas = false;             // -K: decodifica con marcas de tiempo aunque no se escriban
+    bool buzon = false;              // --buzon: el audio llega por la region compartida con el nucleo
+    bool calienta = true;            // -N: sin calentar
+    bool pausa_ya = false;           // empezar a reconocer en las pausas: lo enciende el parche 1648
 };
 struct voz_res {
     std::string text;
@@ -223,9 +229,11 @@ static bool voz_decodifica(whisper_context * ctx, const voz_opc & o, const whisp
 }
 
 // Un audio ya recortado -> su texto.
-static bool voz_reconoce(whisper_context * ctx, const voz_opc & o, const float * pcm, int n_pcm, voz_res & r) {
+static bool voz_reconoce(whisper_context * ctx, const voz_opc & o, const float * pcm, int n_pcm, voz_res & r, bool (*aborta)(void *) = nullptr, void * arg = nullptr) {
     double secs = (double)n_pcm / WHISPER_SAMPLE_RATE;
     whisper_full_params p = voz_params(o, secs);
+    p.abort_callback = aborta; p.abort_callback_user_data = arg;
+    if (aborta) p.progress_callback = nullptr;
     if (!voz_decodifica(ctx, o, p, pcm, n_pcm, secs, r)) return false;
     // con la ventana de audio recortada whisper entra a veces en bucle: si huele a repeticion, otra vez con la ventana completa
     if (r.susp && p.audio_ctx != 0) {
@@ -300,8 +308,143 @@ static whisper_context * voz_carga(const voz_opc & o) {
     return ctx;
 }
 
+// ---- SOMA_1647_DICTADO_ADELANTADO: el dictado mientras se habla. El nucleo lanza el programa a los 350 ms de mantener Alt: se carga el modelo, se
+// calienta y se espera. Ver src/core/voz_abi.h. Con -E archivo.wav se ensaya sin microfono: el audio "llega" al ritmo en que se dijo (y sirve para
+// medir la espera en el portatil: voz -E /voz/dictado.wav).
+struct voz_micro {
+    voz_buzon * b = nullptr;
+    const int16_t * audio = nullptr;
+    bool ensayo = false; uint32_t total = 0; uint64_t t0 = 0, t_fin = 0;
+    void avanza() {                          // en el ensayo, el reloj hace de microfono
+        if (!ensayo || b->orden) return;
+        uint64_t n = (voz_uptime_ms() - t0) * 16u;
+        b->muestras = n < total ? (uint32_t)n : total;
+        if (n >= total) { b->orden = VOZ_O_FIN; }
+    }
+    uint32_t orden() { avanza(); uint32_t v = __atomic_load_n(&b->orden, __ATOMIC_ACQUIRE); if (v && !t_fin) t_fin = voz_uptime_ms(); return v; }
+    uint32_t muestras() { uint32_t n = __atomic_load_n(&b->muestras, __ATOMIC_ACQUIRE); return n < VOZ_BUZON_MUESTRAS ? n : VOZ_BUZON_MUESTRAS; }
+};
+struct voz_vivo {                            // lo que mira el reconocimiento mientras calcula, por si hay que dejarlo
+    voz_micro * mic; const voz_opc * o;
+    std::vector<float> * todo; size_t ini = 0; const std::vector<float> * x = nullptr;
+    bool prueba = false;                     // adelantado en una pausa: se deja si se vuelve a hablar
+    size_t visto = 0; float thr = 0; int seguidas = 0; bool mirado_fin = false;
+    bool dejado = false;
+};
+static void voz_recoge(voz_micro & m, std::vector<float> & todo) {
+    uint32_t n = m.muestras();
+    for (size_t i = todo.size(); i < n; i++) todo.push_back((float)m.audio[i] / 32768.0f);
+}
+static bool voz_aborta(void * p) {
+    voz_vivo & v = *(voz_vivo *)p;
+    if (v.dejado) return g_dejado = true;
+    uint32_t ord = v.mic->orden();
+    if (ord == VOZ_O_CANCELA) return g_dejado = v.dejado = true;
+    if (!v.prueba) return false;
+    const size_t fr = WHISPER_SAMPLE_RATE / 50, n = v.mic->muestras();
+    for (; !ord && v.visto + fr <= n; v.visto += fr) {       // 60 ms seguidos de voz: sigue hablando
+        double s = 0, m = 0; for (size_t i = 0; i < fr; i++) { double a = v.mic->audio[v.visto + i] / 32768.0; s += a * a; m += a; }
+        m /= (double)fr; s = s / (double)fr - m * m;
+        v.seguidas = (s > 0 ? std::sqrt(s) : 0.0) > v.thr ? v.seguidas + 1 : 0;
+        if (v.seguidas >= 3) return g_dejado = v.dejado = true;
+    }
+    if (ord == VOZ_O_FIN && !v.mirado_fin) {                 // ha soltado Alt: solo se sigue si lo que se esta reconociendo es lo definitivo
+        v.mirado_fin = true;
+        std::vector<float> fin; voz_recoge(*v.mic, *v.todo);
+        if (voz_corte(*v.todo, v.ini, WHISPER_SAMPLE_RATE, v.o->trozo) || !voz_prepara(*v.o, *v.todo, v.ini, v.todo->size(), fin) || fin != *v.x) return g_dejado = v.dejado = true;
+    }
+    return false;
+}
+static void voz_publica(voz_buzon * b, const std::string & t) {
+    size_t n = t.size(), d = n > VOZ_BUZON_PARCIAL - 1 ? n - (VOZ_BUZON_PARCIAL - 1) : 0;   // si no cabe, el final
+    while (d < n && ((unsigned char)t[d] & 0xC0) == 0x80) d++;
+    __atomic_add_fetch(&b->parcial_ver, 1, __ATOMIC_ACQ_REL);
+    std::memcpy(b->parcial, t.data() + d, n - d); b->parcial[n - d] = 0; b->parcial_n = (uint32_t)(n - d);
+    __atomic_add_fetch(&b->parcial_ver, 1, __ATOMIC_ACQ_REL);
+}
+static int voz_en_vivo(const voz_opc & o, voz_micro & m) {
+    uint64_t t0 = voz_uptime_ms();
+    whisper_context * ctx = voz_carga(o);
+    if (!ctx) return 4;
+    uint64_t t1 = voz_uptime_ms(); m.b->ms_carga = (uint32_t)(t1 - t0);
+    // Calentar: la primera pasada reserva y toca la memoria de calculo y crea los hilos. Se paga aqui, con un audio mudo y cortisimo.
+    if (o.calienta && m.orden() == VOZ_O_GRABANDO) {
+        std::vector<float> nada(WHISPER_SAMPLE_RATE / 2, 0.0f);
+        whisper_full_params p = voz_params(o, 0.5);
+        p.audio_ctx = 64; p.max_tokens = 2; p.temperature_inc = 0.0f; p.progress_callback = nullptr;
+        (void)whisper_full(ctx, p, nada.data(), (int)nada.size());
+    }
+    whisper_reset_timings(ctx);
+    uint64_t t2 = voz_uptime_ms(); m.b->ms_caliente = (uint32_t)(t2 - t1);
+    __atomic_store_n(&m.b->estado, (uint32_t)VOZ_E_LISTO, __ATOMIC_RELEASE);
+
+    std::vector<float> todo, x, cand; todo.reserve(m.ensayo ? m.total : VOZ_BUZON_MUESTRAS);
+    voz_suma s; voz_res cand_r; size_t ini = 0; bool hay_cand = false; int adelantados = 0, dejados = 0; bool usado = false;
+    double pico = 0; size_t pico_ini = (size_t)-1, pico_n = 0, mira = 0;   // lo mas alto que se ha oido en este trozo; cuando volver a mirar
+    size_t mira_corte = 0;
+    for (;;) {
+        uint32_t ord = m.orden();                            // antes que las muestras (ver voz_abi.h)
+        voz_recoge(m, todo);
+        if (ord == VOZ_O_CANCELA) { whisper_free(ctx); return 0; }
+        size_t c = 0;
+        if (ord == VOZ_O_FIN || todo.size() >= mira_corte) { c = voz_corte(todo, ini, WHISPER_SAMPLE_RATE, o.trozo); mira_corte = todo.size() + WHISPER_SAMPLE_RATE / 4; }
+        bool cierra = c != 0 || ord == VOZ_O_FIN;
+        voz_vad_info vi{};
+        if (!cierra) {
+            // una pausa: si la voz acabo hace 300 ms o mas y esto no se ha reconocido ya, se empieza sin esperar a que suelte Alt
+            // Mirarlo de verdad (voz_prepara) cuesta: solo si los ultimos 320 ms suenan bastante menos que lo mas alto, y cada 100 ms como mucho.
+            bool ya = false;
+            const size_t fr = WHISPER_SAMPLE_RATE / 50;
+            auto rms = [&](size_t i) { double e = 0, d = 0; for (size_t k = 0; k < fr; k++) { double v = todo[i + k]; e += v * v; d += v; } d /= (double)fr; e = e / (double)fr - d * d; return e > 0 ? std::sqrt(e) : 0.0; };
+            if (o.pausa_ya) {
+                if (pico_ini != ini) { pico_ini = ini; pico = 0; pico_n = ini; mira = 0; }
+                for (; pico_n + fr <= todo.size(); pico_n += fr) pico = std::max(pico, rms(pico_n));
+                const size_t cola = (size_t)(o.post + 1);
+                if (todo.size() >= mira && todo.size() > ini + cola * fr) {
+                    double alto = 0; for (size_t k = 1; k <= cola; k++) alto = std::max(alto, rms(todo.size() - k * fr));
+                    if (alto < pico * 0.5) {
+                        mira = todo.size() + WHISPER_SAMPLE_RATE / 10;
+                        ya = voz_prepara(o, todo, ini, todo.size(), x, &vi) && alto <= (double)vi.thr && !(hay_cand && cand == x);
+                    }
+                }
+            }
+            if (!ya) { voz_duerme(25); continue; }
+        }
+        size_t fin = c ? c : todo.size();
+        if (cierra && !voz_prepara(o, todo, ini, fin, x, &vi)) { s.mudos++; ini = fin; hay_cand = false; if (!c) break; continue; }
+        voz_res r;
+        if (cierra && hay_cand && cand == x) { r = cand_r; usado = true; }
+        else {
+            voz_vivo v; v.mic = &m; v.o = &o; v.todo = &todo; v.ini = ini; v.x = &x; v.prueba = !cierra; v.visto = todo.size(); v.thr = vi.thr;
+            __atomic_store_n(&m.b->estado, (uint32_t)VOZ_E_RECONOCIENDO, __ATOMIC_RELEASE);
+            bool bien = voz_reconoce(ctx, o, x.data(), (int)x.size(), r, voz_aborta, &v);
+            g_dejado = false;
+            if (v.dejado) { dejados++; continue; }
+            if (!bien) { std::printf("[voz] fallo el reconocimiento\n"); whisper_free(ctx); return 5; }
+            if (!cierra) {
+                adelantados++; hay_cand = true; cand.swap(x); cand_r = r;
+                std::string t = s.text, y = r.text; while (!y.empty() && y.back() == '\n') y.pop_back();
+                voz_publica(m.b, t.empty() ? y : t + " " + y);
+                continue;
+            }
+        }
+        s.junta(r, o, (double)x.size() / WHISPER_SAMPLE_RATE); hay_cand = false;
+        voz_publica(m.b, s.text);
+        ini = fin;
+        if (!c) break;
+    }
+    uint64_t t3 = voz_uptime_ms();
+    voz_escribe(o, ctx, s, t3 - m.t_fin);
+    std::printf("[voz] dictado de %.1f s de audio: espera tras soltar %llu ms (modelo %u ms, calentar %u ms; %d trozos, %d adelantados, %d dejados, %s; %d hilos, memoria %zu MiB)\n",
+                (double)todo.size() / WHISPER_SAMPLE_RATE, (unsigned long long)(t3 - m.t_fin), m.b->ms_carga, m.b->ms_caliente, s.trozos, adelantados, dejados,
+                usado ? "ya estaba hecho" : "acabado al soltar", o.threads, voz_heap_peak() >> 20);
+    voz_flush();
+    __atomic_store_n(&m.b->estado, (uint32_t)VOZ_E_HECHO, __ATOMIC_RELEASE);
+    return s.trozos ? 0 : 6;                                 // sin whisper_free: al salir, el nucleo recoge toda la memoria de una vez
+}
+
 int voz_main(int argc, char ** argv) {
-    voz_opc o; const char * wav = nullptr, * lista = nullptr;
+    voz_opc o; const char * wav = nullptr, * lista = nullptr, * ensayo = nullptr;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "-m") && i + 1 < argc) o.model = argv[++i];
         else if (!std::strcmp(argv[i], "-l") && i + 1 < argc) o.lang = argv[++i];
@@ -319,18 +462,33 @@ int voz_main(int argc, char ** argv) {
         else if (!std::strcmp(argv[i], "-M") && i + 1 < argc) o.margen = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "-S") && i + 1 < argc) o.trozo = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "-G") && i + 3 < argc) { o.pre = std::atoi(argv[++i]); o.post = std::atoi(argv[++i]); o.pausa = std::atoi(argv[++i]); }
+        else if (!std::strcmp(argv[i], "-N")) o.calienta = false;
+        else if (!std::strcmp(argv[i], "-E") && i + 1 < argc) ensayo = argv[++i];   // SOMA_1647: ensayo del dictado con una grabacion
+        else if (!std::strcmp(argv[i], "--buzon")) o.buzon = true;               // SOMA_1647: lo lanza el nucleo al mantener Alt
         else if (!std::strcmp(argv[i], "-L") && i + 1 < argc) lista = argv[++i];  // SOMA_1644: muchos audios con el modelo cargado una vez
         else if (!std::strcmp(argv[i], "-b") && i + 1 < argc) o.beam = std::atoi(argv[++i]);   // 1 = voraz (mas rapido)
         else if (!std::strcmp(argv[i], "-p") && i + 1 < argc) { static std::string pr; pr = argv[++i]; for (char & c : pr) if (c == '_') c = ' '; o.prompt = pr.c_str(); }   // palabras_unidas_con_guiones
         else wav = argv[i];
     }
-    if (!wav && !lista) { std::printf("[voz] uso: voz [-m modelo] [-l idioma] [-T] [-C] [-V] [-b haz] [-p palabras_clave] [-v] archivo.wav\n"); return 2; }
+    if (!wav && !lista && !ensayo && !o.buzon) { std::printf("[voz] uso: voz [-m modelo] [-l idioma] [-T] [-C] [-V] [-b haz] [-p palabras_clave] [-v] archivo.wav\n"); return 2; }
     // SOMA_244_HILOS: un hilo por nucleo libre (el principal + los secundarios), hasta 4: con mas, el reparto de whisper no gana
     if (o.threads <= 0) { int f = voz_threads_free(); if (f < 0) f = 0; o.threads = 1 + (f < 3 ? f : 3); }
     if (o.threads > 8) o.threads = 8;
     if (o.threads > 1) voz_pretouch = 1;                  // los hilos secundarios no pueden provocar fallos de pagina
     whisper_log_set(log_cb, nullptr);
     ggml_log_set(log_cb, nullptr);
+
+    if (ensayo || o.buzon) {                               // SOMA_1647_DICTADO_ADELANTADO
+        voz_micro m;
+        if (o.buzon) { m.b = (voz_buzon *)VOZ_BUZON_VA; m.audio = (const int16_t *)(VOZ_BUZON_VA + VOZ_BUZON_AUDIO); return voz_en_vivo(o, m); }
+        std::vector<float> pcm; std::string err; double secs = 0;
+        if (!load_wav(ensayo, pcm, err, secs)) { std::printf("[voz] %s: %s\n", ensayo, err.c_str()); return 3; }
+        if (pcm.size() > VOZ_BUZON_MUESTRAS) pcm.resize(VOZ_BUZON_MUESTRAS);
+        static std::vector<int16_t> a; for (float v : pcm) a.push_back((int16_t)std::lround(v * 32768.0f));
+        m.b = (voz_buzon *)std::calloc(1, sizeof(voz_buzon)); m.audio = a.data(); m.ensayo = true; m.total = (uint32_t)a.size();
+        m.t0 = voz_uptime_ms() - 350;                        // el programa se lanza a los 350 ms de empezar a grabar
+        return voz_en_vivo(o, m);
+    }
 
     uint64_t t0 = voz_uptime_ms();
     std::vector<float> pcm; double secs = 0;
@@ -376,6 +534,7 @@ int voz_main(int argc, char ** argv) {
     return 0;
 }
 
+#ifndef VOZ_PRUEBA                                       // SOMA_1647: tests/test_voz_vivo_1647.cpp pone el suyo
 // ---- arranque: pila propia de 2 MiB (la del proceso es de 64 KiB), constructores globales, argumentos y monton
 extern "C" { uint8_t voz_stack[2u << 20] __attribute__((aligned(64), used)); }
 int habla_main(int argc, char ** argv);              // SOMA_247_HABLA: habla.cpp
@@ -385,6 +544,12 @@ extern "C" [[noreturn]] void voz_cstart(void) {
     static char args[1024];
     static char * argv[48];
     long n = voz_getargs(args, (long)sizeof args - 1);
+    if (n <= 0) {                                          // SOMA_1647_DICTADO_ADELANTADO: sin argumentos: las opciones estan en el buzon
+        const voz_buzon * b = (const voz_buzon *)VOZ_BUZON_VA;
+        if (b->magia != VOZ_BUZON_MAGIA) voz_exit(2);
+        for (n = 0; n + 1 < (long)sizeof b->args && b->args[n]; n++) args[n] = b->args[n];
+        args[n] = 0;
+    }
     int argc = 0; argv[argc++] = (char *)"voz";
     size_t heap_mib = 256;
     if (n > 0) {
@@ -407,3 +572,4 @@ extern "C" [[noreturn]] void voz_cstart(void) {
 extern "C" __attribute__((naked, section(".text._start"))) void _start(void) {
     __asm__ volatile ("lea voz_stack+%c0(%%rip), %%rsp\n\tand $-64, %%rsp\n\tcall voz_cstart\n\tud2" : : "i"(sizeof voz_stack));
 }
+#endif

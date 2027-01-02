@@ -970,6 +970,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Banco del dictado**: mide aciertos y tiempos del reconocimiento de voz; en el portátil, `voz mide` ([1644](docs/PARCHE_1644_BANCO_DICTADO.md)). <!-- SOMA_1644_BANCO_DICTADO -->
 - **Dictado más ágil**: 414 MiB menos que tocar al cargar el modelo y cuentas de cuatro en cuatro, con el mismo texto ([1645](docs/PARCHE_1645_RECONOCER_AGIL.md)). <!-- SOMA_1645_RECONOCER_AGIL -->
 - **Dictado fiel**: los dictados de más de 30 s se parten en las pausas y ya no pierden frases ([1646](docs/PARCHE_1646_DICTADO_FIEL.md)). <!-- SOMA_1646_DICTADO_FIEL -->
+- **Dictado adelantado**: el modelo se carga mientras se mantiene Alt, no al soltarla ([1647](docs/PARCHE_1647_DICTADO_ADELANTADO.md)). <!-- SOMA_1647_DICTADO_ADELANTADO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

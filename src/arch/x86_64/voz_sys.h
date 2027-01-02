@@ -9,6 +9,20 @@ int  voz_model(char *path, uint32_t cap, uint64_t *size); /* 0 = hay modelo (rut
 /* Transcribe: user_args = "[-T] [-v] [-l idioma] archivo.wav" (ruta del almacen BIGFS). Con out la salida va ahi; sin out, a la consola.
  * 0 = bien; 1 = el programa fallo o se paro (el motivo va en la salida); <0 = no se pudo lanzar. */
 int  voz_run(const char *user_args, char *out, uint32_t cap, int64_t *code_out);
+/* SOMA_1647_DICTADO_ADELANTADO: el dictado mientras se habla. voz_dicta lanza el programa y le va pasando lo que se graba: carga el modelo (y se
+ * calienta) antes de soltar Alt. Bloquea hasta que acaba: va en un hilo. 0 = bien; 1 = el programa fallo o se paro; < 0 = no se pudo preparar (o esta
+ * apagado con soma.dictado_previo=off): entonces se hace como siempre, guardando el audio y con voz_run. Si devuelve >= 0 hay que llamar despues a
+ * voz_dicta_cierra, que guarda el audio en "path" (0 = no se guarda) y libera la memoria. */
+struct voz_dictado {
+    volatile int fin;                                     /* lo pone quien graba: el microfono ya ha parado, no hay mas audio */
+    volatile int para;                                    /* lo pone quien graba: cancelado */
+    volatile int entregado;                               /* el programa tiene ya todo el audio */
+    uint32_t (*leer)(uint64_t off, void *dst, uint32_t n);   /* audio de 16 bits, mono, a 16 kHz */
+    void (*suelta)(void);                                 /* se llama una vez, cuando la grabacion ya esta copiada */
+    char *out; uint32_t cap; int64_t code;
+};
+int  voz_dicta(struct voz_dictado *d);
+int  voz_dicta_cierra(const char *path);                  /* 0 = bien; < 0 = no se pudo guardar */
 int  voz_mide(const char *wav);                          /* SOMA_1644_BANCO_DICTADO: desglose del dictado, en la consola y en /voz/medida_dictado.txt */
 void voz_stop(void);
 int  voz_busy(void);

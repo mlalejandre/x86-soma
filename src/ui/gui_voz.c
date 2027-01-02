@@ -34,14 +34,12 @@ static uint32_t her_voz_seq_seen;
 static uint64_t her_voz_press_at;
 static const char *her_voz_block;                /* por que no se puede grabar en esta pulsacion (se dice si se mantiene) */
 
-static void her_voz_thread(void *arg)
+/* de la salida del programa al texto del dictado (estado 3) o al aviso de por que no lo hay */
+static void her_voz_acaba(int r, const char *salida)
 {
-    (void)arg;
-    int64_t code = 0;
-    int r = voz_run(HER_VOZ_PATH, her_voz_out, sizeof her_voz_out, &code);
     uint32_t tp = 0; her_voz_text[0] = 0;
     char info[120]; info[0] = 0;
-    for (const char *l = her_voz_out; *l;) {                  /* "[voz] ..." es informacion; el resto, el texto */
+    for (const char *l = salida; *l;) {                  /* "[voz] ..." es informacion; el resto, el texto */
         const char *e = l; while (*e && *e != '\n') e++;
         int inf = (e - l) >= 5 && l[0] == '[' && l[1] == 'v' && l[2] == 'o' && l[3] == 'z' && l[4] == ']';
         if (inf) {
@@ -61,6 +59,50 @@ static void her_voz_thread(void *arg)
     if (r == 0 && her_voz_text[0]) her_voz_state = 3;
     else { her_voz_say(info[0] ? info : "No se entendio nada: mantén Alt mientras hablas"); her_voz_state = 0; }
 }
+static void her_voz_thread(void *arg)
+{
+    (void)arg;
+    int64_t code = 0;
+    int r = voz_run(HER_VOZ_PATH, her_voz_out, sizeof her_voz_out, &code);
+    her_voz_acaba(r, her_voz_out);
+}
+
+/* SOMA_1647_DICTADO_ADELANTADO: el dictado en curso. A los 350 ms de mantener Alt (ya no es un toque) un hilo lanza el programa de voz, que carga el
+ * modelo mientras se habla y va recibiendo el audio. Cada dictado lleva lo suyo en un bloque propio, que libera su hilo: si se cancela y se empieza
+ * otro enseguida, no se pisan (el segundo espera al cerrojo de la voz). */
+struct her_voz_ses { struct voz_dictado d; char out[8192]; };
+static struct her_voz_ses *her_voz_ses;          /* el que se esta grabando (0 = ninguno, o sin adelantar) */
+static int her_voz_ses_visto;                    /* ya se ha intentado en esta grabacion */
+static int her_voz_guarda(void);
+static void her_voz_ses_thread(void *arg)
+{
+    struct her_voz_ses *s = (struct her_voz_ses *)arg;
+    int r = voz_dicta(&s->d);
+    while (!s->d.fin && !s->d.para) thread_sleep(5);          /* no se pudo adelantar: se espera a que suelte Alt y se hace como siempre */
+    if (s->d.para) { if (r >= 0) (void)voz_dicta_cierra(0); kfree(s); return; }
+    if (r >= 0 && s->d.entregado && s->d.code >= 0) {
+        her_voz_acaba(r, s->out);                             /* primero el texto; el audio se guarda despues */
+        (void)voz_dicta_cierra(HER_VOZ_PATH);
+    } else {
+        int g = 0;
+        if (r >= 0) g = voz_dicta_cierra(s->d.entregado ? HER_VOZ_PATH : 0);
+        if (r < 0 || !s->d.entregado) { g = her_voz_guarda(); micrec_clear(); }
+        if (g == 0) { kprint("[dictado] sin adelantar: como siempre\n"); her_voz_thread(0); }
+        else { her_voz_say(g == -19 ? "No hay almac\303\251n BIGFS para el audio (big format yes)" : "No se pudo guardar el audio del dictado"); her_voz_state = 0; }
+    }
+    kfree(s);
+}
+static void her_voz_adelanta(void)
+{
+    if (her_voz_ses || her_voz_ses_visto) return;
+    her_voz_ses_visto = 1;
+    struct her_voz_ses *s = (struct her_voz_ses *)kmalloc(sizeof *s);
+    if (!s) return;
+    uint8_t *z = (uint8_t *)s; for (uint32_t i = 0; i < sizeof *s; ++i) z[i] = 0;
+    s->d.leer = micrec_read; s->d.suelta = micrec_clear; s->d.out = s->out; s->d.cap = sizeof s->out;
+    if (!thread_create("voz_dictado", her_voz_ses_thread, s)) { kfree(s); return; }
+    her_voz_ses = s;
+}
 
 /* Puede grabarse ahora? 0 = si; si no, el motivo. */
 static const char *her_voz_why_not(void)
@@ -77,22 +119,36 @@ static void her_voz_wait_idle(void)
 }
 static void her_voz_discard(void)
 {
+    if (her_voz_ses) { her_voz_ses->d.para = 1; her_voz_ses = 0; }   /* SOMA_1647: el programa se para y su hilo lo libera todo */
     micrec_stop(); her_voz_wait_idle(); micrec_clear();
     her_voz_state = 0;
+}
+static int her_voz_guarda(void)                  /* lo grabado, a /voz/dictado.wav: 0 = bien, -19 = no hay almacen */
+{
+    int e = 0; struct bigfs *fs = bigfs_sys(&e);
+    if (!fs) return -19;
+    uint32_t ino;
+    if (bigfs_lookup(fs, "/voz", &ino) != (int)BIGFS_T_DIR) (void)bigfs_mkdir(fs, "/voz");
+    if (bigfs_lookup(fs, HER_VOZ_PATH, &ino) >= 0) (void)bigfs_unlink(fs, HER_VOZ_PATH);
+    char used[96];
+    return micrec_save(HER_VOZ_PATH, used, sizeof used) != 0 ? -5 : 0;
 }
 static void her_voz_stop_and_transcribe(void)
 {
     micrec_stop(); her_voz_wait_idle();
     struct micrec_info in; micrec_info(&in);
-    if (in.ms < 400) { micrec_clear(); her_voz_state = 0; her_voz_say("Demasiado corto: mantén Alt pulsada mientras hablas"); return; }
-    int e = 0; struct bigfs *fs = bigfs_sys(&e);
-    if (!fs) { micrec_clear(); her_voz_state = 0; her_voz_say("No hay almac\303\251n BIGFS para el audio (big format yes)"); return; }
-    uint32_t ino;
-    if (bigfs_lookup(fs, "/voz", &ino) != (int)BIGFS_T_DIR) (void)bigfs_mkdir(fs, "/voz");
-    if (bigfs_lookup(fs, HER_VOZ_PATH, &ino) >= 0) (void)bigfs_unlink(fs, HER_VOZ_PATH);
-    char used[96];
-    int r = micrec_save(HER_VOZ_PATH, used, sizeof used);
+    if (in.ms < 400) {
+        if (her_voz_ses) { her_voz_ses->d.para = 1; her_voz_ses = 0; }
+        micrec_clear(); her_voz_state = 0; her_voz_say("Demasiado corto: mantén Alt pulsada mientras hablas"); return;
+    }
+    if (her_voz_ses) {                           /* SOMA_1647: el programa ya esta en marcha: solo falta decirle que no hay mas */
+        her_voz_state = 2; her_voz_t0 = timer_get_uptime_ms();
+        her_voz_ses->d.fin = 1; her_voz_ses = 0;
+        return;
+    }
+    int r = her_voz_guarda();
     micrec_clear();
+    if (r == -19) { her_voz_state = 0; her_voz_say("No hay almac\303\251n BIGFS para el audio (big format yes)"); return; }
     if (r != 0) { her_voz_state = 0; her_voz_say("No se pudo guardar el audio del dictado"); return; }
     her_voz_state = 2; her_voz_t0 = timer_get_uptime_ms();
     if (!thread_create("voz_dictado", her_voz_thread, 0)) { her_voz_state = 0; her_voz_say("No se pudo transcribir (sin hilos)"); }
@@ -148,7 +204,7 @@ static int her_voz_tick_ptt(void)
         her_voz_block = her_voz_state == 1 ? 0 : her_voz_why_not();   /* SOMA_1026: grabando ya por el boton, Alt lo acaba al soltar */
         if (voz_speak_state()) voz_speak_stop();       /* SOMA_250_TTS: Alt calla al orbe (y el microfono no se oye a si mismo) */
         if (!her_voz_block && her_voz_state != 1) {
-            if (micrec_record(16000) == 0) { her_voz_state = 1; her_voz_t0 = now; her_voz_msg[0] = 0; }
+            if (micrec_record(16000) == 0) { her_voz_state = 1; her_voz_t0 = now; her_voz_msg[0] = 0; her_voz_ses = 0; her_voz_ses_visto = 0; }
             else her_voz_block = "No se pudo empezar a grabar";
         }
     }
@@ -174,6 +230,7 @@ static int her_voz_tick_ptt(void)
             her_voz_say("M\303\241ximo 2 minutos por dictado: lo grabado se est\303\241 transcribiendo");
         }
     }
+    if (her_voz_state == 1 && (!her_voz_press_live || now - her_voz_press_at >= HER_VOZ_TAP_MS)) her_voz_adelanta();   /* SOMA_1647: ya es un dictado */
     if (her_voz_state == 3) { her_voz_state = 0; her_voz_type_text(); }
     {   /* SOMA_247_HABLA: la lectura en voz alta empezo o termino: repintar (el boton de Notas cambia) y avisar si fallo */
         static uint32_t sp_seen;
@@ -364,7 +421,7 @@ int gui_dictado_alterna(void)                                    /* 1 = grabando
     const char *w = her_voz_why_not(); if (w) { her_voz_say(w); return 0; }
     if (voz_speak_state()) voz_speak_stop();
     if (micrec_record(16000) != 0) { her_voz_say("No se pudo empezar a grabar"); return 0; }
-    her_voz_state = 1; her_voz_t0 = timer_get_uptime_ms(); her_voz_msg[0] = 0; her_voz_press_live = 0; her_voz_boton = 1;
+    her_voz_state = 1; her_voz_t0 = timer_get_uptime_ms(); her_voz_msg[0] = 0; her_voz_press_live = 0; her_voz_boton = 1; her_voz_ses = 0; her_voz_ses_visto = 0;
     return 1;
 #else
     clip_toast_ms("El dictado solo est\303\241 en los equipos x86_64", 4000); return 0;

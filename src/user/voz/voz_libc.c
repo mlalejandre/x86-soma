@@ -17,6 +17,7 @@
 #define SYS_EXIT 0
 #define SYS_WRITE 1
 #define SYS_YIELD 2
+#define SYS_SLEEP 3
 #define SYS_OPEN 5
 #define SYS_READ 6
 #define SYS_SEEK 7
@@ -49,6 +50,7 @@ static long sc3(long nr, long a, long b, long c)
     case SYS_EXIT: return lx(231, a, 0, 0);
     case SYS_WRITE: return lx(1, 1, a, b);
     case SYS_YIELD: return 0;
+    case SYS_SLEEP: { long ts[2] = { a / 1000, a % 1000 * 1000000 }; return lx(35, (long)ts, 0, 0); }
     case SYS_OPEN: { char p[512]; const char *pre = "voz_raiz"; long i = 0; while (pre[i]) { p[i] = pre[i]; i++; }
         for (long k = 0; k < b && i < 510; ++k) p[i++] = ((const char *)a)[k];
         p[i] = 0;
@@ -105,6 +107,7 @@ long voz_audio_close(long wait) { (void)wait; if (a_fd >= 0) { a_hdr(); lx(3, a_
 
 void voz_exit(int code) __attribute__((noreturn));
 void voz_exit(int code) { sc3(SYS_EXIT, code, 0, 0); for (;;) { } }
+void voz_duerme(unsigned ms) { sc3(SYS_SLEEP, (long)ms, 0, 0); }                 /* SOMA_1647_DICTADO_ADELANTADO */
 uint64_t voz_uptime_ms(void) { return (uint64_t)sc3(SYS_UPTIME_MS, 0, 0, 0); }
 
 /* ------------------------------------------------------------------ cadenas y memoria basica */
