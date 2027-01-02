@@ -13,6 +13,9 @@
 #include "bigfs.h"
 #include "bigfs_glue.h"
 #define HER_VOZ_PATH "/voz/dictado.wav"
+#if defined(__x86_64__)
+#include "bootfb.h"                  /* SOMA_1649: bootinfo_has_option */
+#endif
 #define HER_VOZ_TAP_MS   350u        /* soltar antes de esto (sin otra tecla) = toque: abre el orbe */
 #define HER_VOZ_MAX_MS   120000u     /* 2 min como maximo por dictado */
 static volatile int her_voz_state;               /* 0 nada, 1 grabando, 2 transcribiendo, 3 texto listo para escribir */
@@ -185,6 +188,49 @@ void her_voz_simula(const char *t)
 #endif
 }
 
+/* SOMA_1649_TEXTO_VIVO: lo que ya se ha reconocido, encima de la tarjeta del dictado: dos renglones, los ultimos. Solo es para verlo: lo que se
+ * escribe en la aplicacion sigue siendo el texto final, al soltar Alt. Se apaga con soma.dictado_vivo=off. */
+#define VZV_ANCHO 470
+static char vzv_txt[2][160]; static int vzv_hay;
+#if defined(__x86_64__)
+static int vzv_parte(const char *t, int32_t ancho)           /* el final de t en dos renglones como mucho, sin partir palabras */
+{
+    uint32_t n = 0; while (t[n]) n++;
+    vzv_txt[0][0] = vzv_txt[1][0] = 0;
+    uint32_t fin = n;
+    for (int r = 1; r >= 0 && fin; --r) {
+        uint32_t ini = fin; char b[160];
+        for (uint32_t p = fin; p-- > 0;) {                    /* palabra a palabra hacia atras, mientras quepa */
+            if (p && t[p - 1] != ' ') continue;
+            uint32_t l = fin - p; if (l + 5 >= sizeof b) break;
+            uint32_t k = 0; if (p && r == 0) { b[k++] = '\342'; b[k++] = '\200'; b[k++] = '\246'; b[k++] = ' '; }   /* puntos suspensivos: hay mas antes */
+            for (uint32_t i = 0; i < l; ++i) b[k++] = t[p + i];
+            b[k] = 0;
+            if (si_text_w(b, 14, 0) > ancho) break;
+            for (uint32_t i = 0; i <= k; ++i) vzv_txt[r][i] = b[i];
+            ini = p;
+        }
+        if (ini == fin) break;
+        fin = ini; while (fin && t[fin - 1] == ' ') fin--;
+    }
+    if (!vzv_txt[0][0]) { for (uint32_t i = 0; i < sizeof vzv_txt[0]; ++i) vzv_txt[0][i] = vzv_txt[1][i]; vzv_txt[1][0] = 0; }   /* uno solo: arriba */
+    return vzv_txt[0][0] != 0;
+}
+static int vzv_mira(int kind)                                 /* 1 = ha aparecido o cambiado: volver a pintar la tarjeta */
+{
+    static int on = -1; static uint64_t u;
+    if (on < 0) on = !bootinfo_has_option("soma.dictado_vivo=off");
+    if (!on || (kind != 1 && kind != 2)) { vzv_hay = 0; return 0; }
+    uint64_t now = timer_get_uptime_ms();
+    if (now - u < 120u) return 0;
+    u = now;
+    static char t[400];
+    if (!voz_dicta_parcial(t, sizeof t)) return 0;
+    vzv_hay = vzv_parte(t, VZV_ANCHO - 44);
+    return 1;
+}
+#endif
+
 /* En cada vuelta del bucle del escritorio. 0 = nada; 1 = la pastilla cambio (basta fb_present); 2 = hay que repintar todo. */
 static int her_voz_tick_ptt(void)
 {
@@ -247,6 +293,7 @@ static int her_voz_tick_ptt(void)
     /* que se ve: 1 grabando (solo pasado el toque, para no parpadear al abrir el orbe), 2 transcribiendo, 3 aviso */
     int kind = (her_voz_state == 1 && (!her_voz_press_live || now - her_voz_press_at >= HER_VOZ_TAP_MS)) ? 1
              : her_voz_state == 2 ? 2 : her_voz_msg[0] ? 3 : 0;
+    (void)vzv_mira(kind);                         /* SOMA_1649 */
     if (kind != her_voz_shown_kind) {
         int was = her_voz_shown_kind; her_voz_shown_kind = kind; her_voz_last_present = now;
         return was ? 2 : 1;                       /* cambia el tamano o desaparece: repintar lo que hay debajo */
@@ -277,6 +324,9 @@ static int her_voz_tick(void)
         int kind = t < 4000u ? 1 : t < 6500u ? 2 : 0, was = her_voz_shown_kind;
         her_voz_shown_kind = kind;
         if (!kind) { her_voz_demo_t0 = 0; return was ? 2 : 0; }
+#if defined(__x86_64__)
+        vzv_hay = t > 1500u && !bootinfo_has_option("soma.dictado_vivo=off") && vzv_parte(t < 3000u ? "Esto es una prueba." : "Esto es una prueba. Mientras hablas, aqu\303\255 se ve lo que SOMA va entendiendo; al soltar Alt, lo escribe donde est\303\251 el cursor.", VZV_ANCHO - 44);   /* SOMA_1649 */
+#endif
         if (was != kind) return was ? 2 : 1;
         static uint64_t u; if (now - u >= 33u) { u = now; return 1; }
         return 0;
@@ -399,6 +449,14 @@ void voz_ptt_overlay_draw(void)
         if (a1 > a0) fb_fill_rrect_aa(bx + a0, by, a1 - a0, 6, 3, 0xFF60A5FAu);
     }
     fb_damage(px - 4, py - 4, pw + 8, ph + 8);
+    if (vzv_hay) {                                            /* SOMA_1649_TEXTO_VIVO */
+        int32_t h = 56, y = py - h - 8;
+        fb_fill_rrect_aa(px, y, pw, h, 16, 0xF00F1624u);
+        fb_stroke_rrect_aa(px, y, pw, h, 16, (0x50u << 24) | (borde & 0xFFFFFFu));
+        if (vzv_txt[1][0]) { si_text(px + 22, y + 6, 22, vzv_txt[0], 14, 0x00CBD5E1u, 0); si_text(px + 22, y + 28, 22, vzv_txt[1], 14, 0x00FFFFFFu, 0); }
+        else si_text(px + 22, y, h, vzv_txt[0], 14, 0x00FFFFFFu, 0);
+        fb_damage(px - 2, y - 2, pw + 4, h + 4);
+    }
 }
 
 /* SOMA_1026_PANEL: el dictado con un boton, para quien no sabe lo de mantener Alt: un clic empieza a grabar y otro acaba; el texto entra por el

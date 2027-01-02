@@ -368,6 +368,24 @@ int voz_dicta(struct voz_dictado *d)
     return d->code == 0 ? 0 : 1;
 }
 
+/* SOMA_1649_TEXTO_VIVO. El nucleo es cooperativo: mientras se copia, nadie libera el buzon; el programa si puede estar escribiendo (parcial_ver impar o
+ * distinto al acabar): entonces no vale y se vuelve a mirar en la vuelta siguiente. Lo que llega es texto de un proceso aislado: sin controles. */
+uint32_t voz_dicta_parcial(char *o, uint32_t cap)
+{
+    if (!o || !cap) return 0;
+    o[0] = 0;
+    if (!g_db.frames || g_db.npages != VOZ_BUZON_PAGINAS || !g_db.frames[0]) return 0;
+    const volatile struct voz_buzon *b = (const volatile struct voz_buzon *)(uintptr_t)g_db.frames[0];
+    uint32_t v = __atomic_load_n(&b->parcial_ver, __ATOMIC_ACQUIRE), n = b->parcial_n;
+    if ((v & 1u) || n == 0 || n >= VOZ_BUZON_PARCIAL) return 0;
+    uint32_t d = n > cap - 1 ? n - (cap - 1) : 0, k = 0;
+    while (d < n && d && ((uint8_t)b->parcial[d] & 0xC0u) == 0x80u) d++;             /* sin empezar a mitad de una letra con tilde */
+    for (; d < n && k + 1 < cap; ++d) { char c = b->parcial[d]; o[k++] = (uint8_t)c < 32 || c == 127 ? ' ' : c; }
+    o[k] = 0;
+    if (__atomic_load_n(&b->parcial_ver, __ATOMIC_ACQUIRE) != v) { o[0] = 0; return 0; }
+    return k;
+}
+
 int voz_dicta_cierra(const char *path)
 {
     int r = 0;

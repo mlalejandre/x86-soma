@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1161 documentos.
+1162 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1649 | [se ve lo que SOMA va entendiendo](PARCHE_1649_TEXTO_VIVO.md) |
 | 1648 | [el dictado empieza a reconocer en cada pausa](PARCHE_1648_DICTADO_PAUSA.md) |
 | 1647 | [el modelo del dictado se carga mientras se habla](PARCHE_1647_DICTADO_ADELANTADO.md) |
 | 1646 | [los dictados largos ya no pierden frases](PARCHE_1646_DICTADO_FIEL.md) |
