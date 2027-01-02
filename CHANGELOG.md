@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1648_DICTADO_PAUSA -->
+### El dictado empieza en la pausa (1648)
+
+- Al callar 0,3 s se empieza a reconocer sin esperar a que se suelte Alt. Si se sigue hablando, se descarta.
+- El texto es el mismo: lo adelantado solo vale si es exactamente el audio final.
+- `soma.dictado_pausa=off` lo quita.
+- Ver [docs/PARCHE_1648_DICTADO_PAUSA.md](docs/PARCHE_1648_DICTADO_PAUSA.md).
+
 <!-- SOMA_1647_DICTADO_ADELANTADO -->
 ### El modelo del dictado se carga mientras se habla (1647)
 

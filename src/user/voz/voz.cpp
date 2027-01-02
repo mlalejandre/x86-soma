@@ -135,7 +135,7 @@ struct voz_opc {
     bool marcas = false;             // -K: decodifica con marcas de tiempo aunque no se escriban
     bool buzon = false;              // --buzon: el audio llega por la region compartida con el nucleo
     bool calienta = true;            // -N: sin calentar
-    bool pausa_ya = false;           // empezar a reconocer en las pausas: lo enciende el parche 1648
+    bool pausa_ya = true;            // -P: sin empezar en las pausas
 };
 struct voz_res {
     std::string text;
@@ -463,6 +463,7 @@ int voz_main(int argc, char ** argv) {
         else if (!std::strcmp(argv[i], "-S") && i + 1 < argc) o.trozo = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "-G") && i + 3 < argc) { o.pre = std::atoi(argv[++i]); o.post = std::atoi(argv[++i]); o.pausa = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "-N")) o.calienta = false;
+        else if (!std::strcmp(argv[i], "-P")) o.pausa_ya = false;
         else if (!std::strcmp(argv[i], "-E") && i + 1 < argc) ensayo = argv[++i];   // SOMA_1647: ensayo del dictado con una grabacion
         else if (!std::strcmp(argv[i], "--buzon")) o.buzon = true;               // SOMA_1647: lo lanza el nucleo al mantener Alt
         else if (!std::strcmp(argv[i], "-L") && i + 1 < argc) lista = argv[++i];  // SOMA_1644: muchos audios con el modelo cargado una vez
