@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1650_MICRO_SIN_HUECOS -->
+### El micrófono no pierde trozos si el sistema se atasca (1650)
+
+- La captura guarda 5,4 s sin recoger (eran 0,68) y al parar recoge lo que quede. Antes, un atasco de más de 0,6 s se comía un trozo del dictado sin avisar.
+- Si aun así falta algo, SOMA lo dice al escribir el texto.
+- `voz mide` dice si la voz llegó bien, saturada, muy baja o con mucho ruido.
+- Ver [docs/PARCHE_1650_MICRO_SIN_HUECOS.md](docs/PARCHE_1650_MICRO_SIN_HUECOS.md).
+
 <!-- SOMA_1649_TEXTO_VIVO -->
 ### Se ve lo que SOMA va entendiendo (1649)
 

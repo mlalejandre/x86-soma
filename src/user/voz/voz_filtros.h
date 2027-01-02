@@ -130,6 +130,26 @@ static inline size_t voz_corte(const std::vector<float> & pcm, size_t ini, int r
     return 0;
 }
 
+// SOMA_1650_MICRO_SIN_HUECOS: como ha llegado la voz, para saber si el microfono es el problema (voz mide). En dB respecto al maximo; la voz, la media de
+// las tramas que suenan; el ruido, el 10 % mas bajo; saturado, el % de muestras en el tope.
+struct voz_senal { double voz, ruido, saturado; };
+static inline voz_senal voz_mide_senal(const std::vector<float> & pcm, int rate)
+{
+    voz_senal r{ -99, -99, 0 }; const size_t fr = (size_t)(rate / 50), nf = pcm.size() / fr;
+    if (nf < 5) return r;
+    std::vector<double> e(nf); size_t sat = 0;
+    for (size_t f = 0; f < nf; f++) {
+        double s = 0, m = 0; for (size_t i = 0; i < fr; i++) { const float v = pcm[f * fr + i]; s += (double)v * v; m += v; if (v > 0.999f || v < -0.999f) sat++; }
+        m /= (double)fr; s = s / (double)fr - m * m; e[f] = s > 0 ? s : 0;
+    }
+    std::vector<double> o = e; std::sort(o.begin(), o.end());
+    const double ruido = o[nf / 10], alto = o[nf - 1 - nf / 20]; double s = 0; size_t n = 0;
+    for (double x : e) if (x > alto * 0.05) { s += x; n++; }
+    auto db = [](double x) { return x > 1e-10 ? 10 * std::log10(x) : -99.0; };
+    r.voz = db(n ? s / (double)n : 0); r.ruido = db(ruido); r.saturado = 100.0 * (double)sat / (double)(nf * fr);
+    return r;
+}
+
 // minusculas, sin acentos ni signos: para comparar frases
 static inline std::string voz_norm(const std::string & s)
 {

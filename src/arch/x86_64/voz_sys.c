@@ -417,6 +417,9 @@ int voz_dicta_cierra(const char *path)
     return r;
 }
 
+static uint32_t g_nota[3];
+void voz_mic_nota(uint32_t ms, uint32_t perdidas, uint32_t saturadas) { g_nota[0] = ms; g_nota[1] = perdidas; g_nota[2] = saturadas; }   /* SOMA_1650 */
+
 /* SOMA_1644_BANCO_DICTADO: "voz mide [archivo.wav]": el desglose del dictado en este equipo, en la consola y en /voz/medida_dictado.txt. Cada medida se
  * repite: la primera suele leer el modelo del disco y las siguientes dicen cuanto baila. */
 int voz_mide(const char *wav)
@@ -429,7 +432,12 @@ int voz_mide(const char *wav)
     char m[96]; uint64_t sz = 0;
     sput(inf, CAP, &p, "Medida del dictado\naudio: "); sput(inf, CAP, &p, wav); sput(inf, CAP, &p, "\nmodelo: ");
     if (voz_model(m, sizeof m, &sz) == 0) { sput(inf, CAP, &p, m); sput(inf, CAP, &p, " ("); sdec(inf, CAP, &p, sz >> 20); sput(inf, CAP, &p, " MiB)"); } else sput(inf, CAP, &p, "ninguno");
-    sput(inf, CAP, &p, "\n"); kprint(inf);
+    sput(inf, CAP, &p, "\n");
+    if (g_nota[0]) {                                                                 /* SOMA_1650 */
+        sput(inf, CAP, &p, "ultimo dictado desde que se encendio: "); sdec(inf, CAP, &p, g_nota[0]); sput(inf, CAP, &p, " ms grabados, "); sdec(inf, CAP, &p, g_nota[1]);
+        sput(inf, CAP, &p, " trozos de audio perdidos, "); sdec(inf, CAP, &p, g_nota[2]); sput(inf, CAP, &p, " muestras saturadas\n");
+    }
+    kprint(inf);
     for (int k = 0; k < (int)(sizeof MODO / sizeof MODO[0]); ++k) for (int vez = 1; vez <= 3; ++vez) {
         uint32_t a = p, q = 0; char args[USER_ARGS_MAX]; int64_t code = 0;
         sput(args, sizeof args, &q, MODO[k][1]); sput(args, sizeof args, &q, wav);

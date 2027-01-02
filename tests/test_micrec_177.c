@@ -31,7 +31,10 @@ void kfree(void *p) { free(p); }
 void kprint(const char *s) { (void)s; }
 
 /* ---- hda simulado ---- */
-static uint8_t ring[128 * 1024]; static uint32_t fpos; static int running, cur_src, gain = 66, start_fail;
+#ifndef ANILLO
+#define ANILLO (128 * 1024)
+#endif
+static uint8_t ring[ANILLO]; static uint32_t fpos; static int running, cur_src, gain = 66, start_fail;
 const uint8_t *hda_cap_ring(uint32_t *b) { if (b) *b = sizeof ring; return ring; }
 uint32_t hda_cap_pos(void) { return fpos; }
 int hda_cap_start(uint32_t r) { (void)r; if (start_fail) return -3; running = 1; fpos = 0; return 0; }

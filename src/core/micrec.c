@@ -147,6 +147,7 @@ static void proc_block(const int16_t *raw, uint32_t frames, int recording)
     if (lv > g_hold) g_hold = lv;
 }
 
+static int apurando;                            /* SOMA_1650_MICRO_SIN_HUECOS: se esta recogiendo lo ultimo, ya con la parada pedida */
 static void pump(uint32_t rate, int recording)
 {
     uint32_t rb = 0; const uint8_t *ring = hda_cap_ring(&rb);
@@ -180,7 +181,7 @@ static void pump(uint32_t rate, int recording)
             if (dec_ph >= HW_RATE) { dec_ph -= HW_RATE; dec[2 * m] = (int16_t)(dec_l / dec_c); dec[2 * m + 1] = (int16_t)(dec_r / dec_c); m++; dec_l = dec_r = dec_c = 0; }
         }
         if (m) proc_block(dec, m, recording);
-        if (want_mode == MR_IDLE) break;
+        if (want_mode == MR_IDLE && !apurando) break;
     }
 }
 
@@ -258,6 +259,7 @@ static void eng_apply(void)
     if (w == cur_mode) return;
     int prev = cur_mode;
     if (prev == MR_REC || prev == MR_MON) {
+        if (prev == MR_REC) { apurando = 1; pump(rec_rate, 1); apurando = 0; }   /* lo que queda en el anillo: antes se tiraba */
         hda_cap_stop();
         if (prev == MR_REC) { unsaved = rec_bytes > 0; print_summary("mic: grabacion"); }
         else print_summary("mic: nivel");

@@ -973,6 +973,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Dictado adelantado**: el modelo se carga mientras se mantiene Alt, no al soltarla ([1647](docs/PARCHE_1647_DICTADO_ADELANTADO.md)). <!-- SOMA_1647_DICTADO_ADELANTADO -->
 - **El dictado empieza en la pausa**: callar un momento antes de soltar Alt deja el texto hecho ([1648](docs/PARCHE_1648_DICTADO_PAUSA.md)). <!-- SOMA_1648_DICTADO_PAUSA -->
 - **Texto en vivo**: mientras se dicta se ve lo que SOMA va entendiendo ([1649](docs/PARCHE_1649_TEXTO_VIVO.md)). <!-- SOMA_1649_TEXTO_VIVO -->
+- **Micrófono sin huecos**: un atasco del sistema ya no se come trozos de lo que se graba, y `voz mide` dice cómo llegó la voz ([1650](docs/PARCHE_1650_MICRO_SIN_HUECOS.md)). <!-- SOMA_1650_MICRO_SIN_HUECOS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

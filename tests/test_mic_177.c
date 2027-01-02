@@ -89,7 +89,7 @@ int sim_codec(uint8_t codec, uint32_t verb, uint32_t *resp)
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FALLO: %s (linea %d)\n", m, __LINE__); fails++; } } while (0)
 
-static uint8_t fake_mmio[0x4000], fake_ring[RING_BYTES], fake_bdl[4096];
+static uint8_t fake_mmio[0x4000], fake_ring[CRING_MAX], fake_bdl[4096];   /* SOMA_1650: 1 MiB */
 
 int main(void)
 {
@@ -129,18 +129,25 @@ int main(void)
 
     /* flujo de captura con un MMIO de memoria */
     mmio = fake_mmio; ready = 1; csd_base = 0x80;
-    cring = fake_ring; cring_phys = (uintptr_t)fake_ring; cbdl = fake_bdl; cbdl_phys = (uintptr_t)fake_bdl;
+    cring = fake_ring; cring_phys = (uintptr_t)fake_ring; cring_bytes = CRING_MAX; cbdl = fake_bdl; cbdl_phys = (uintptr_t)fake_bdl;
     cand_sel = 0;
     CHECK(hda_mic_ready(), "micrófono listo");
     CHECK(hda_cap_start(7) != 0, "frecuencia no valida rechazada");
     CHECK(hda_cap_start(16000) == 0 && cap_running, "captura a 16 kHz iniciada");
     CHECK(alc[0x08].fmt == 0x0211 && alc[0x08].strm == 0x20, "ADC: formato 16 kHz/16 bits/estereo y flujo 2 canal 0");
     CHECK(*(uint16_t *)(fake_mmio + 0x80 + SD_FMT) == 0x0211, "descriptor de flujo: formato");
-    CHECK(*(uint32_t *)(fake_mmio + 0x80 + SD_CBL) == RING_BYTES && *(uint16_t *)(fake_mmio + 0x80 + SD_LVI) == 7, "descriptor: anillo de 128 KiB y 8 entradas");
+    CHECK(*(uint32_t *)(fake_mmio + 0x80 + SD_CBL) == CRING_MAX && *(uint16_t *)(fake_mmio + 0x80 + SD_LVI) == 63, "descriptor: anillo de 1 MiB y 64 entradas");   /* SOMA_1650 */
     CHECK((fake_mmio[0x80 + SD_CTL] & 2) && (fake_mmio[0x80 + SD_CTL + 2] >> 4) == CAP_TAG, "flujo en marcha con su etiqueta");
     CHECK(alc[0x12].ctl == 0x20, "pin interno encendido al capturar");
     uint32_t *e = (uint32_t *)fake_bdl;
-    CHECK(e[2] == BDL_ENTRY && e[16 / 4 * 7 + 2] == BDL_ENTRY, "lista de descriptores (8 x 16 KiB)");
+    { int mal = 0; for (uint32_t k = 0; k < 64; ++k) { uint64_t d = e[4 * k] | (uint64_t)e[4 * k + 1] << 32; if (d != (uint64_t)cring_phys + k * (uint64_t)BDL_ENTRY || e[4 * k + 2] != BDL_ENTRY) mal++; }
+      CHECK(!mal, "lista de descriptores (64 x 16 KiB, seguidos)"); }
+    {   /* sin 1 MiB seguido libre, el anillo de antes */
+        hda_cap_stop(); cring_bytes = RING_BYTES; CHECK(hda_cap_start(16000) == 0, "captura con el anillo de reserva");
+        uint32_t b = 0; (void)hda_cap_ring(&b);
+        CHECK(b == RING_BYTES && *(uint32_t *)(fake_mmio + 0x80 + SD_CBL) == RING_BYTES && *(uint16_t *)(fake_mmio + 0x80 + SD_LVI) == 7, "anillo de 128 KiB y 8 entradas");
+        hda_cap_stop(); cring_bytes = CRING_MAX; CHECK(hda_cap_start(16000) == 0, "y otra vez el grande");
+    }
     CHECK(hda_mic_select(1) == 0 && cap_running && alc[0x12].ctl == 0 && alc[0x19].ctl == (0x20 | 4), "cambiar de fuente en caliente: apaga una y enciende otra");
     CHECK(alc[0x09].fmt == 0 && alc[0x09].strm == 0 && alc[0x08].strm == 0x20, "el otro ADC (0x09) no se toca; el 0x08 sigue con su flujo");
     hda_cap_stop();

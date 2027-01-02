@@ -61,6 +61,7 @@
 #define PTE_PCD (1ULL << 4)
 
 #define RING_BYTES   (128 * 1024)
+#define CRING_MAX    (1024 * 1024)               /* SOMA_1650_MICRO_SIN_HUECOS: el de captura: 5,4 s a 48 kHz (eran 0,68) */
 #define BDL_ENTRY    (16 * 1024)                 /* 8 entradas de 16 KiB */
 #define STREAM_TAG   1
 #define MAXPATH      8
@@ -423,7 +424,7 @@ static struct in_path cand[MAXCAND];
 static int ncand, cand_sel = -1;
 static int mic_gain_pct = 66;
 static uint32_t csd_base;
-static uint8_t *cring; static uintptr_t cring_phys;
+static uint8_t *cring; static uintptr_t cring_phys; static uint32_t cring_bytes;
 static uint8_t *cbdl; static uintptr_t cbdl_phys;
 static int cap_running;
 static uint32_t cap_rate_cur;
@@ -604,8 +605,8 @@ int hda_cap_start(uint32_t rate)
     if (hda_format_for_rate(rate, &fmt) != 0) return -2;
     if (cap_running) hda_cap_stop();
     if (cap_stream_reset() != 0) return -3;
-    for (uint32_t i = 0; i < RING_BYTES; ++i) cring[i] = 0;
-    const uint32_t nent = RING_BYTES / BDL_ENTRY;
+    for (uint32_t i = 0; i < cring_bytes / 8u; ++i) ((volatile uint64_t *)cring)[i] = 0;
+    const uint32_t nent = cring_bytes / BDL_ENTRY;
     for (uint32_t e = 0; e < nent; ++e) {
         uint32_t *d = (uint32_t *)(cbdl + e * 16);
         uintptr_t a = cring_phys + (uintptr_t)e * BDL_ENTRY;
@@ -613,7 +614,7 @@ int hda_cap_start(uint32_t rate)
     }
     __asm__ volatile ("mfence" ::: "memory");
     wr32(csd_base + SD_BDPL, (uint32_t)cbdl_phys); wr32(csd_base + SD_BDPU, (uint32_t)((uint64_t)cbdl_phys >> 32));
-    wr32(csd_base + SD_CBL, RING_BYTES);
+    wr32(csd_base + SD_CBL, cring_bytes);
     wr16(csd_base + SD_LVI, (uint16_t)(nent - 1));
     wr16(csd_base + SD_FMT, fmt);
     wr8(csd_base + SD_CTL + 2, (uint8_t)(CAP_TAG << 4));
@@ -634,8 +635,8 @@ void hda_cap_stop(void)
     if (cand_sel >= 0) { codec_cmd(V12(cand[cand_sel].adc, 0x706, 0), 0); in_path_off(&cand[cand_sel]); }   /* pin apagado: sin captura no hay microfono activo */
     cap_running = 0;
 }
-uint32_t hda_cap_pos(void) { return csd_base ? rd32(csd_base + SD_LPIB) % RING_BYTES : 0; }
-const uint8_t *hda_cap_ring(uint32_t *bytes) { if (bytes) *bytes = RING_BYTES; return cring; }
+uint32_t hda_cap_pos(void) { return csd_base ? rd32(csd_base + SD_LPIB) % cring_bytes : 0; }
+const uint8_t *hda_cap_ring(uint32_t *bytes) { if (bytes) *bytes = cring_bytes; return cring; }
 int hda_cap_running(void) { return cap_running; }
 
 /* volcado para diagnostico: todos los widgets del grupo de audio activo */
@@ -828,8 +829,12 @@ int hda_init(void)
     ring = (uint8_t *)ring_phys; bdl = (uint8_t *)bdl_phys;
     for (uint32_t i = 0; i < RING_BYTES; ++i) ring[i] = 0;
     if (ncand && csd_base) {                                           /* SOMA_177_T480S: anillo de captura (si falta memoria, solo se pierde el microfono) */
-        cring_phys = pmm_alloc_contig(RING_BYTES / 4096); cbdl_phys = pmm_alloc_frame();
-        if (cring_phys && cbdl_phys) { cring = (uint8_t *)cring_phys; cbdl = (uint8_t *)cbdl_phys; for (uint32_t i = 0; i < RING_BYTES; ++i) cring[i] = 0; }
+        /* SOMA_1650_MICRO_SIN_HUECOS: lo grabado espera en el anillo hasta que el hilo de la grabadora lo recoge. Si algo ocupaba el nucleo 0 mas de
+         * 0,6 s, el trozo se perdia. Con poca memoria seguida, el de antes. */
+        cring_bytes = CRING_MAX; cring_phys = pmm_alloc_contig(CRING_MAX / 4096);
+        if (!cring_phys) { cring_bytes = RING_BYTES; cring_phys = pmm_alloc_contig(RING_BYTES / 4096); }
+        cbdl_phys = pmm_alloc_frame();
+        if (cring_phys && cbdl_phys) { cring = (uint8_t *)cring_phys; cbdl = (uint8_t *)cbdl_phys; for (uint32_t i = 0; i < cring_bytes; ++i) cring[i] = 0; }
         else { cring = 0; kprint("hda: sin memoria para la captura\n"); }
     }
     hw_ops.ctx = 0; hw_ops.ring = ring; hw_ops.ring_bytes = RING_BYTES;

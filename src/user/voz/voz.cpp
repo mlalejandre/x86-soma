@@ -297,6 +297,11 @@ static int voz_entero(whisper_context * ctx, const voz_opc & o, const std::vecto
         ini = fin;
     }
     voz_escribe(o, ctx, s, voz_uptime_ms() - t0);
+    if (o.detalle) {                                       // SOMA_1650_MICRO_SIN_HUECOS. Los limites salen del banco (docs/DICTADO_MEDIDAS.md)
+        const voz_senal m = voz_mide_senal(pcm, WHISPER_SAMPLE_RATE);
+        std::printf("[voz] # microfono: voz %.0f dB, ruido %.0f dB, saturado %.1f %%: %s\n", m.voz, m.ruido, m.saturado,
+                    m.saturado > 3 ? "satura, baja la ganancia en Ajustes" : m.voz < -42 ? "llega muy bajo, sube la ganancia en Ajustes" : m.voz - m.ruido < 10 ? "mucho ruido de fondo" : "bien");
+    }
     return s.trozos ? 0 : 6;
 }
 

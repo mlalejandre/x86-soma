@@ -75,6 +75,7 @@ static void her_voz_thread(void *arg)
  * otro enseguida, no se pisan (el segundo espera al cerrojo de la voz). */
 struct her_voz_ses { struct voz_dictado d; char out[8192]; };
 static struct her_voz_ses *her_voz_ses;          /* el que se esta grabando (0 = ninguno, o sin adelantar) */
+static int her_voz_huecos;                       /* SOMA_1650: al microfono se le ha perdido un trozo en este dictado: se avisa al escribirlo */
 static int her_voz_ses_visto;                    /* ya se ha intentado en esta grabacion */
 static int her_voz_guarda(void);
 static void her_voz_ses_thread(void *arg)
@@ -140,6 +141,7 @@ static void her_voz_stop_and_transcribe(void)
 {
     micrec_stop(); her_voz_wait_idle();
     struct micrec_info in; micrec_info(&in);
+    voz_mic_nota(in.ms, in.overruns, in.clipped); her_voz_huecos = in.overruns != 0;   /* SOMA_1650_MICRO_SIN_HUECOS */
     if (in.ms < 400) {
         if (her_voz_ses) { her_voz_ses->d.para = 1; her_voz_ses = 0; }
         micrec_clear(); her_voz_state = 0; her_voz_say("Demasiado corto: mantén Alt pulsada mientras hablas"); return;
@@ -277,7 +279,10 @@ static int her_voz_tick_ptt(void)
         }
     }
     if (her_voz_state == 1 && (!her_voz_press_live || now - her_voz_press_at >= HER_VOZ_TAP_MS)) her_voz_adelanta();   /* SOMA_1647: ya es un dictado */
-    if (her_voz_state == 3) { her_voz_state = 0; her_voz_type_text(); }
+    if (her_voz_state == 3) {
+        her_voz_state = 0; her_voz_type_text();
+        if (her_voz_huecos) { her_voz_huecos = 0; her_voz_say("El micr\303\263fono perdi\303\263 un trozo de audio: repasa el texto"); }
+    }
     {   /* SOMA_247_HABLA: la lectura en voz alta empezo o termino: repintar (el boton de Notas cambia) y avisar si fallo */
         static uint32_t sp_seen;
         uint32_t v = voz_speak_ver();

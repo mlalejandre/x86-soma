@@ -50,6 +50,23 @@ Cada prueba cambia una sola cosa. Las 50 locuciones de referencia son de persona
 | Micrófono: paso de 48 a 16 kHz | filtro bueno en vez de promediar de tres en tres | 7,4 % → 7,3 % | Sin diferencia (30 textos sintéticos). No se toca |
 | Soltar Alt antes de tiempo | quitar los últimos 120 ms de voz | sin diferencia clara | No hace falta seguir grabando al soltar |
 
+## Defectos de la captura (1650)
+
+Veinte grabaciones (16 de personas y 4 sintéticas) estropeadas a propósito, para saber cuáles hacen daño y a qué se parecen sus errores.
+
+| Defecto | Error | Omitidas |
+|---|---:|---:|
+| Ninguno | 4,8 % | 0,6 % |
+| Saturada al doble (0,6 % de muestras en el tope) | 4,8 % | 0,6 % |
+| Saturada al cuádruple (6,5 %) | 5,5 % | 0,6 % |
+| Saturada diez veces (23 %) | 8,0 % | 0,8 % |
+| Muy baja, con pocos bits | 5,3 % | 0,6 % |
+| Cortes de 5 ms cada 85 ms | 5,0 % | 0,6 % |
+| Cortes de 5 ms cada 30 ms | 6,1 % | 1,1 % |
+| Falta un trozo de 650 ms | 13,9 % | 6,7 % |
+| Faltan seis trozos de 150 ms | 19,1 % | 4,8 % |
+| Faltan tres trozos de 650 ms | 31,5 % | 20,8 % |
+
 ## Tiempos
 
 Milisegundos entre soltar Alt y tener el texto, mediana de dos medidas, un solo hilo. En Linux el modelo se carga en 0,1 s porque ya está en memoria; en el T480s eran 2 s, que ahora caen mientras se habla.
