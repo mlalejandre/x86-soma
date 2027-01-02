@@ -360,11 +360,11 @@ static bool voz_aborta(void * p) {
     }
     return false;
 }
-static void voz_publica(voz_buzon * b, const std::string & t) {
+static void voz_publica(voz_buzon * b, const std::string & t, size_t seguro) {
     size_t n = t.size(), d = n > VOZ_BUZON_PARCIAL - 1 ? n - (VOZ_BUZON_PARCIAL - 1) : 0;   // si no cabe, el final
     while (d < n && ((unsigned char)t[d] & 0xC0) == 0x80) d++;
     __atomic_add_fetch(&b->parcial_ver, 1, __ATOMIC_ACQ_REL);
-    std::memcpy(b->parcial, t.data() + d, n - d); b->parcial[n - d] = 0; b->parcial_n = (uint32_t)(n - d);
+    std::memcpy(b->parcial, t.data() + d, n - d); b->parcial[n - d] = 0; b->parcial_n = (uint32_t)(n - d); b->parcial_desde = (uint32_t)d; b->seguro = (uint32_t)seguro;
     __atomic_add_fetch(&b->parcial_ver, 1, __ATOMIC_ACQ_REL);
 }
 static int voz_en_vivo(const voz_opc & o, voz_micro & m) {
@@ -429,12 +429,12 @@ static int voz_en_vivo(const voz_opc & o, voz_micro & m) {
             if (!cierra) {
                 adelantados++; hay_cand = true; cand.swap(x); cand_r = r;
                 std::string t = s.text, y = r.text; while (!y.empty() && y.back() == '\n') y.pop_back();
-                voz_publica(m.b, t.empty() ? y : t + " " + y);
+                voz_publica(m.b, t.empty() ? y : t + " " + y, t.size());
                 continue;
             }
         }
         s.junta(r, o, (double)x.size() / WHISPER_SAMPLE_RATE); hay_cand = false;
-        voz_publica(m.b, s.text);
+        voz_publica(m.b, s.text, s.text.size());
         ini = fin;
         if (!c) break;
     }

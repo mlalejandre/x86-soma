@@ -27,6 +27,8 @@ struct voz_buzon {
     volatile uint32_t estado;
     volatile uint32_t ms_carga, ms_caliente;                /* lo que tardo en cargar el modelo y en calentarse */
     volatile uint32_t parcial_ver, parcial_n;               /* texto reconocido hasta ahora: parcial_ver impar = se esta escribiendo */
+    volatile uint32_t parcial_desde;                        /* SOMA_1651_ESCRIBE_ANTES: por que octeto del texto completo empieza parcial */
+    volatile uint32_t seguro;                               /* octetos del texto completo que ya no van a cambiar (trozos cerrados) */
     char     parcial[VOZ_BUZON_PARCIAL];
 };
 #endif

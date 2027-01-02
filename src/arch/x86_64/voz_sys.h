@@ -23,6 +23,7 @@ struct voz_dictado {
 };
 int  voz_dicta(struct voz_dictado *d);
 int  voz_dicta_cierra(const char *path);                  /* 0 = bien; < 0 = no se pudo guardar */
+uint32_t voz_dicta_seguro(uint32_t desde, char *o, uint32_t cap);   /* SOMA_1651_ESCRIBE_ANTES: lo que ya no va a cambiar, a partir del octeto "desde" */
 uint32_t voz_dicta_parcial(char *o, uint32_t cap);        /* SOMA_1649_TEXTO_VIVO: lo reconocido hasta ahora (su final, si no cabe); 0 = aun nada */
 void voz_mic_nota(uint32_t ms, uint32_t perdidas, uint32_t saturadas);   /* SOMA_1650_MICRO_SIN_HUECOS: como fue la ultima grabacion del dictado (para voz mide) */
 int  voz_mide(const char *wav);                          /* SOMA_1644_BANCO_DICTADO: desglose del dictado, en la consola y en /voz/medida_dictado.txt */

@@ -386,6 +386,21 @@ uint32_t voz_dicta_parcial(char *o, uint32_t cap)
     return k;
 }
 
+/* SOMA_1651_ESCRIBE_ANTES: los trozos cerrados de un dictado largo, a partir del octeto "desde" del texto. 0 = nada nuevo. Mismas precauciones. */
+uint32_t voz_dicta_seguro(uint32_t desde, char *o, uint32_t cap)
+{
+    if (!o || !cap) return 0;
+    o[0] = 0;
+    if (!g_db.frames || g_db.npages != VOZ_BUZON_PAGINAS || !g_db.frames[0]) return 0;
+    const volatile struct voz_buzon *b = (const volatile struct voz_buzon *)(uintptr_t)g_db.frames[0];
+    uint32_t v = __atomic_load_n(&b->parcial_ver, __ATOMIC_ACQUIRE), n = b->parcial_n, d0 = b->parcial_desde, s = b->seguro, k = 0;
+    if ((v & 1u) || n >= VOZ_BUZON_PARCIAL || d0 > 65536u || s > d0 + n || desde < d0 || s <= desde || s - desde + 1 > cap) return 0;
+    for (uint32_t i = desde - d0; i < s - d0; ++i) { char c = b->parcial[i]; o[k++] = (uint8_t)c < 32 || c == 127 ? ' ' : c; }
+    o[k] = 0;
+    if (__atomic_load_n(&b->parcial_ver, __ATOMIC_ACQUIRE) != v) { o[0] = 0; return 0; }
+    return k;
+}
+
 int voz_dicta_cierra(const char *path)
 {
     int r = 0;

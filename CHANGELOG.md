@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1651_ESCRIBE_ANTES -->
+### Escribir los dictados largos sin esperar al final (apagado) (1651)
+
+- Con `soma.dictado_escribe=on`, en un dictado de más de 29 s cada trozo terminado se escribe sin soltar Alt. Solo lo que ya no puede cambiar, y no en el panel ni en la Terminal.
+- Apagado de serie: con esto, Esc ya no borra lo escrito.
+- Ver [docs/PARCHE_1651_ESCRIBE_ANTES.md](docs/PARCHE_1651_ESCRIBE_ANTES.md).
+
 <!-- SOMA_1650_MICRO_SIN_HUECOS -->
 ### El micrófono no pierde trozos si el sistema se atasca (1650)
 

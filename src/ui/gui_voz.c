@@ -159,6 +159,27 @@ static void her_voz_stop_and_transcribe(void)
     if (!thread_create("voz_dictado", her_voz_thread, 0)) { her_voz_state = 0; her_voz_say("No se pudo transcribir (sin hilos)"); }
 }
 
+/* SOMA_1651_ESCRIBE_ANTES (apagado; soma.dictado_escribe=on lo enciende): en un dictado de mas de 29 s, cada trozo cerrado se escribe en la aplicacion
+ * sin esperar a que se suelte Alt. Solo lo que ya no puede cambiar, y solo mientras el foco siga donde se empezo. Al orbe y a la Terminal no: alli el
+ * dictado entero es UNA peticion o UNA orden. Lo malo, y por eso va apagado: Esc ya no lo borra. */
+static int hz_modal_abierta; extern volatile int gui_bloqueo_activo;   /* se definen mas abajo en gui.c */
+static uint32_t her_voz_escrito;                 /* octetos del texto de este dictado que ya estan escritos */
+static enum app_mode her_voz_escribe_app;
+static void her_voz_escribe_seguro(void)
+{
+    static int on = -1; static uint64_t u;
+    if (on < 0) on = bootinfo_has_option("soma.dictado_escribe=on");
+    uint64_t now = timer_get_uptime_ms();
+    if (!on || (her_voz_state != 1 && her_voz_state != 2) || now - u < 120u) return;
+    u = now;
+    if (current_app == APP_DESKTOP || current_app == APP_TERMINAL_SHELL || agent_global_focus || hzp_abierto || hz_modal_abierta || gui_bloqueo_activo || gui_emulador_delante()) return;
+    if (her_voz_escrito && current_app != her_voz_escribe_app) return;
+    static char t[2048];
+    if (!voz_dicta_seguro(her_voz_escrito, t, sizeof t)) return;
+    her_voz_escribe_app = current_app;
+    her_voz_escrito += console_inject_text(t);
+}
+
 /* El texto entra por el teclado: lo recibe quien tenga el foco, como si se hubiera escrito. */
 static void her_voz_type_text(void)
 {
@@ -170,6 +191,12 @@ static void her_voz_type_text(void)
         if (envia) (void)console_inject_text("\n");
         else if (t[0] && veces < 3) { veces++; her_voz_say("Intro lo env\303\255a (o di \"intro\" al final del dictado)"); }
         return;
+    }
+    if (her_voz_escrito) {                                                    /* SOMA_1651: lo que falta */
+        uint32_t k = 0; while (k < her_voz_escrito && her_voz_text[k]) k++;
+        uint32_t i = 0; while ((her_voz_text[i] = her_voz_text[k + i]) != 0) i++;
+        her_voz_escrito = 0;
+        if (!her_voz_text[0]) return;
     }
     uint32_t n = 0; while (her_voz_text[n]) n++;
     if (orb) while (n && her_voz_text[n - 1] == '.') her_voz_text[--n] = 0;     /* al orbe, sin el punto final (como 244) */
@@ -184,6 +211,7 @@ void her_voz_simula(const char *t)
 {
 #if defined(__x86_64__)
     uint32_t i = 0; while (t && t[i] && i + 1 < sizeof her_voz_text) { her_voz_text[i] = t[i]; i++; } her_voz_text[i] = 0;
+    her_voz_escrito = 0;
     if (i) her_voz_state = 3;
 #else
     (void)t;
@@ -252,7 +280,7 @@ static int her_voz_tick_ptt(void)
         her_voz_block = her_voz_state == 1 ? 0 : her_voz_why_not();   /* SOMA_1026: grabando ya por el boton, Alt lo acaba al soltar */
         if (voz_speak_state()) voz_speak_stop();       /* SOMA_250_TTS: Alt calla al orbe (y el microfono no se oye a si mismo) */
         if (!her_voz_block && her_voz_state != 1) {
-            if (micrec_record(16000) == 0) { her_voz_state = 1; her_voz_t0 = now; her_voz_msg[0] = 0; her_voz_ses = 0; her_voz_ses_visto = 0; }
+            if (micrec_record(16000) == 0) { her_voz_state = 1; her_voz_t0 = now; her_voz_msg[0] = 0; her_voz_ses = 0; her_voz_ses_visto = 0; her_voz_escrito = 0; }
             else her_voz_block = "No se pudo empezar a grabar";
         }
     }
@@ -298,6 +326,7 @@ static int her_voz_tick_ptt(void)
     /* que se ve: 1 grabando (solo pasado el toque, para no parpadear al abrir el orbe), 2 transcribiendo, 3 aviso */
     int kind = (her_voz_state == 1 && (!her_voz_press_live || now - her_voz_press_at >= HER_VOZ_TAP_MS)) ? 1
              : her_voz_state == 2 ? 2 : her_voz_msg[0] ? 3 : 0;
+    her_voz_escribe_seguro();                     /* SOMA_1651 */
     (void)vzv_mira(kind);                         /* SOMA_1649 */
     if (kind != her_voz_shown_kind) {
         int was = her_voz_shown_kind; her_voz_shown_kind = kind; her_voz_last_present = now;
@@ -343,7 +372,7 @@ static int her_voz_tick(void)
 static int her_voz_escape(void)
 {
 #if defined(__x86_64__)
-    if (her_voz_state == 1) { her_voz_press_live = 0; her_voz_discard(); her_voz_say("Dictado cancelado"); return 1; }
+    if (her_voz_state == 1) { her_voz_press_live = 0; her_voz_discard(); her_voz_say(her_voz_escrito ? "Dictado cancelado: se queda lo que ya estaba escrito" : "Dictado cancelado"); her_voz_escrito = 0; return 1; }
 #endif
     return 0;
 }
@@ -484,7 +513,7 @@ int gui_dictado_alterna(void)                                    /* 1 = grabando
     const char *w = her_voz_why_not(); if (w) { her_voz_say(w); return 0; }
     if (voz_speak_state()) voz_speak_stop();
     if (micrec_record(16000) != 0) { her_voz_say("No se pudo empezar a grabar"); return 0; }
-    her_voz_state = 1; her_voz_t0 = timer_get_uptime_ms(); her_voz_msg[0] = 0; her_voz_press_live = 0; her_voz_boton = 1; her_voz_ses = 0; her_voz_ses_visto = 0;
+    her_voz_state = 1; her_voz_t0 = timer_get_uptime_ms(); her_voz_msg[0] = 0; her_voz_press_live = 0; her_voz_boton = 1; her_voz_ses = 0; her_voz_ses_visto = 0; her_voz_escrito = 0;
     return 1;
 #else
     clip_toast_ms("El dictado solo est\303\241 en los equipos x86_64", 4000); return 0;

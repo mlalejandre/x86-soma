@@ -7,6 +7,7 @@
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; std::printf("FALLO (linea %d): ", __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
+static voz_buzon buzon; static std::vector<std::string> seguros;   // SOMA_1651: lo que en cada momento "ya no va a cambiar"
 static uint64_t reloj = 1000; static int tarda = 900, cargar = 2000, pasadas, completas; static std::string texto;
 extern "C" {
 int voz_quiet_stderr, voz_pretouch, ggml_soma_de_cuatro = 1;
@@ -23,7 +24,7 @@ void whisper_free(whisper_context *) { } void whisper_reset_timings(whisper_cont
 void whisper_soma_tiempos(whisper_context *, int64_t us[4], int v[4]) { for (int i = 0; i < 4; i++) { us[i] = 0; v[i] = 0; } }
 int whisper_full(whisper_context *, whisper_full_params p, const float * x, int n) {
     uint64_t h = 1469598103934665603ull; for (int i = 0; i < n; i++) { uint32_t u; std::memcpy(&u, x + i, 4); h = (h ^ u) * 1099511628211ull; }
-    pasadas++;
+    pasadas++; if (buzon.seguro && !buzon.parcial_desde) seguros.push_back(std::string(buzon.parcial).substr(0, buzon.seguro));
     for (int t = 0; t < tarda; t += 10) { reloj += 10; if (p.abort_callback && p.abort_callback(p.abort_callback_user_data)) return -6; }
     completas++; texto = "h" + std::to_string(h); return 0;
 }
@@ -45,7 +46,6 @@ static std::string entero(const std::vector<int16_t> & a, const voz_opc & o) {
     voz_suma s; (void)voz_entero((whisper_context *)&texto, o, x, s); return s.text;
 }
 struct res { std::string text; uint64_t espera; int codigo; };
-static voz_buzon buzon;
 static res vivo(const std::vector<int16_t> & a, const voz_opc & o, uint64_t cancela = 0) {
     std::memset((void *)&buzon, 0, sizeof buzon);
     voz_micro m; m.b = &buzon; m.audio = a.data(); m.ensayo = true; m.total = (uint32_t)a.size(); m.t0 = reloj - 350;
@@ -56,17 +56,19 @@ static res vivo(const std::vector<int16_t> & a, const voz_opc & o, uint64_t canc
 int main() {
     FILE * nada = std::freopen("/dev/null", "w", stdout);          // lo que escribe el programa no interesa aqui
     voz_opc o; o.threads = 1; o.pausa_ya = true; voz_opc sin = o; sin.pausa_ya = false;
-    int distintos = 0, n = 0; std::string malos;
+    int distintos = 0, n = 0, nseg = 0, malseg = 0; std::string malos;
     for (int k = 0; k < 48; k++) {                                // dictados al azar: de 1 a 70 s, con pausas de 0,1 a 2 s y acabando callado o no
         sem = 1000u + (unsigned)k * 77u; std::vector<int16_t> a;
         suena(a, 0.1 + (azar() + 0.5) * 0.4, 0);
         const int tr = 1 + (int)((azar() + 0.5) * (k % 3 == 0 ? 14 : 4));
         for (int i = 0; i < tr; i++) { suena(a, 0.6 + (azar() + 0.5) * 5, 0.2); if (i + 1 < tr || k % 2) suena(a, 0.1 + (azar() + 0.5) * 1.9, 0); }
         tarda = 50 + (k * 37) % 3000; cargar = (k * 911) % 5000; o.trozo = sin.trozo = k % 4 == 0 ? 14 : 26;
-        const std::string e = entero(a, o), v = vivo(a, o).text, w = vivo(a, sin).text;
+        const std::string e = entero(a, o), v = (seguros.clear(), vivo(a, o).text), w = vivo(a, sin).text;
+        for (auto & q : seguros) { nseg++; if (e.compare(0, q.size(), q)) malseg++; }
         n++; if (e != v || e != w || e.empty()) { distintos++; malos += " " + std::to_string(k); }
     }
     CHECK(distintos == 0, "%d de %d dictados con otro texto:%s", distintos, n, malos.c_str());
+    CHECK(nseg > 20 && malseg == 0, "lo dado por seguro cambio despues %d veces de %d", malseg, nseg);
     o.trozo = sin.trozo = 26; tarda = 900; cargar = 1000;
     {   // 4 s de voz y 1,5 s callado antes de soltar: con la pausa ya esta hecho
         std::vector<int16_t> a; suena(a, 0.3, 0); suena(a, 4, 0.2); suena(a, 1.5, 0);
