@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1158 documentos.
+1159 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1646 | [los dictados largos ya no pierden frases](PARCHE_1646_DICTADO_FIEL.md) |
 | 1645 | [el dictado carga y reconoce con menos trabajo](PARCHE_1645_RECONOCER_AGIL.md) |
 | 1644 | [un banco de pruebas para el dictado](PARCHE_1644_BANCO_DICTADO.md) |
 | 1643 | [el pendrive arranca también sin UEFI](PARCHE_1643_BIOS_ANTIGUA.md) |

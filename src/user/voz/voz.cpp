@@ -124,9 +124,11 @@ struct voz_opc {
     bool short_ctx = true;           // -C: ventana completa de 30 s en el codificador
     bool use_vad = true;             // -V: sin recortar silencios
     bool filtros = true;             // -F: sin los filtros de texto (245 y 249)
+    bool fiel = true;                // -W: como antes del parche 1646 (una frase de subtitulos tira el tramo entero)
     bool detalle = false;            // -D: una linea "#" con los tiempos de cada etapa y la confianza
     int margen = 192;                // -M: posiciones (20 ms) que se le dan de mas al codificador con la ventana recortada
     int pre = 10, post = 15, pausa = 20;   // -G: margenes del recorte, en tramas de 20 ms
+    int trozo = 26;                  // -S: SOMA_1646: lo que dure mas de estos segundos (y 3) se parte en las pausas (0 = no se parte)
     bool marcas = false;             // -K: decodifica con marcas de tiempo aunque no se escriban
 };
 struct voz_res {
@@ -189,12 +191,12 @@ static bool voz_decodifica(whisper_context * ctx, const voz_opc & o, const whisp
         float pavg = pn ? (float)(psum / pn) : 0.0f;
         const char * crudo = whisper_full_get_segment_text(ctx, i);
         std::string t = voz_strip_annotations(crudo);
-        if (o.filtros) t = voz_collapse_repeats(t);
+        if (o.filtros) t = voz_collapse_repeats(o.fiel ? voz_quita_coletillas(t) : t);
         const char * why = nullptr; bool weak = false;
         if (t.empty()) why = "vacio o solo anotaciones";
         else if (!o.filtros) why = nullptr;
         else if (nsp > 0.6f && pavg < 0.5f) why = "sin voz";
-        else if (voz_is_stock_phrase(t, &weak)) why = "frase tipica de subtitulos";
+        else if (voz_is_stock_phrase(t, &weak) && (!o.fiel || pavg < 0.5f)) why = "frase tipica de subtitulos";
         else if (weak && (nsp > 0.3f || pavg < 0.55f)) why = "frase corta dudosa";
         else if (pavg < 0.3f) why = "confianza muy baja";
         if (why) { r.dropped++; if (g_verbose) std::printf("[voz] descartado (%s; no-voz %.2f, confianza %.2f): %s\n", why, nsp, pavg, t.c_str()); continue; }
@@ -278,7 +280,7 @@ static int voz_entero(whisper_context * ctx, const voz_opc & o, const std::vecto
     uint64_t t0 = voz_uptime_ms();
     whisper_reset_timings(ctx);
     for (size_t ini = 0; ini < pcm.size();) {
-        size_t fin = pcm.size();
+        size_t c = o.no_ts ? voz_corte(pcm, ini, WHISPER_SAMPLE_RATE, o.trozo) : 0, fin = c ? c : pcm.size();
         std::vector<float> x; voz_res r;
         if (voz_prepara(o, pcm, ini, fin, x)) {
             if (!voz_reconoce(ctx, o, x.data(), (int)x.size(), r)) { std::printf("[voz] fallo el reconocimiento\n"); return 5; }
@@ -310,10 +312,12 @@ int voz_main(int argc, char ** argv) {
         else if (!std::strcmp(argv[i], "-C")) o.short_ctx = false;
         else if (!std::strcmp(argv[i], "-V")) o.use_vad = false;                 // sin recortar silencios
         else if (!std::strcmp(argv[i], "-F")) o.filtros = false;                 // SOMA_1644: sin filtros de texto
+        else if (!std::strcmp(argv[i], "-W")) o.fiel = false;
         else if (!std::strcmp(argv[i], "-X")) ggml_soma_de_cuatro = 0;
         else if (!std::strcmp(argv[i], "-D")) o.detalle = true;
         else if (!std::strcmp(argv[i], "-K")) o.marcas = true;
         else if (!std::strcmp(argv[i], "-M") && i + 1 < argc) o.margen = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "-S") && i + 1 < argc) o.trozo = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "-G") && i + 3 < argc) { o.pre = std::atoi(argv[++i]); o.post = std::atoi(argv[++i]); o.pausa = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "-L") && i + 1 < argc) lista = argv[++i];  // SOMA_1644: muchos audios con el modelo cargado una vez
         else if (!std::strcmp(argv[i], "-b") && i + 1 < argc) o.beam = std::atoi(argv[++i]);   // 1 = voraz (mas rapido)

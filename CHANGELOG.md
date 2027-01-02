@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1646_DICTADO_FIEL -->
+### Los dictados largos ya no pierden frases (1646)
+
+- En grabaciones reales de más de 30 s se perdía una de cada cuatro palabras. Ahora se parten en las pausas: de un 28,8 % de error a un 6,4 %.
+- Decir «gracias por ver» o «suscríbete» ya no borra el dictado entero.
+- Con mucho ruido de fondo, o con la señal desplazada, se reconoce lo que haya en vez de decir que no se oye ninguna voz.
+- `soma.dictado_trozos=off` y `soma.dictado_fiel=off` vuelven a lo de antes.
+- Ver [docs/PARCHE_1646_DICTADO_FIEL.md](docs/PARCHE_1646_DICTADO_FIEL.md).
+
 <!-- SOMA_1645_RECONOCER_AGIL -->
 ### El dictado trabaja menos para lo mismo (1645)
 

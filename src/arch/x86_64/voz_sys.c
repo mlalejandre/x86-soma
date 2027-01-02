@@ -180,6 +180,8 @@ static void interruptores(char *o, uint32_t cap, uint32_t *p)
 {
     static const char *const I[][2] = {
         { "soma.dictado_agil=off", "-X " },       /* SOMA_1645: el producto de cuatro en cuatro */
+        { "soma.dictado_trozos=off", "-S 0 " },   /* SOMA_1646: cortar los dictados largos en las pausas */
+        { "soma.dictado_fiel=off", "-W " },       /* SOMA_1646: las frases de subtitulos, de una en una */
     };
     for (unsigned i = 0; i < sizeof I / sizeof I[0]; ++i) if (bootinfo_has_option(I[i][0])) sput(o, cap, p, I[i][1]);
 }

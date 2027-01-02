@@ -26,8 +26,10 @@ static inline bool voz_vad_trim(std::vector<float> & pcm, int rate, voz_vad_info
     if (nf < 5) return false;
     std::vector<float> e((size_t)nf);
     for (int f = 0; f < nf; f++) {
-        double s = 0; for (int i = 0; i < fr; i++) { float v = pcm[(size_t)f * fr + i]; s += (double)v * v; }
-        e[(size_t)f] = (float)std::sqrt(s / fr);
+        // SOMA_1646_DICTADO_FIEL: la energia se mide sin el nivel continuo de la trama: una grabacion con la senal desplazada parecia todo ruido
+        double s = 0, m = 0; for (int i = 0; i < fr; i++) { float v = pcm[(size_t)f * fr + i]; s += (double)v * v; m += v; }
+        m /= fr; s = s / fr - m * m;
+        e[(size_t)f] = s > 0 ? (float)std::sqrt(s) : 0.0f;
     }
     std::vector<float> srt = e; std::sort(srt.begin(), srt.end());
     float noise = srt[(size_t)(nf / 10)];                       // el 10 % mas bajo: el ruido de fondo
@@ -52,7 +54,16 @@ static inline bool voz_vad_trim(std::vector<float> & pcm, int rate, voz_vad_info
     int speech = 0, regions = 0;
     for (int f = 0; f < nf; f++) { if (sp[(size_t)f]) { speech++; if (f == 0 || !sp[(size_t)f - 1]) regions++; } }
     if (info) { info->speech_ms = speech * 20; info->regions = regions; info->noise = noise; info->thr = thr; info->kept_ms = 0; }
-    if (speech * 20 < 250) return false;                         // menos de un cuarto de segundo de voz: nada que reconocer
+    if (speech * 20 < 250) {                                     // menos de un cuarto de segundo de voz: nada que reconocer
+        // SOMA_1646_DICTADO_FIEL: salvo que haya tanto ruido de fondo que la voz no llegue al triple (un ventilador, la calle): si el sonido sube y baja
+        // como al hablar, se reconoce entero, sin recortar, y whisper dice si hay palabras. Un ruido seguido no varia: sigue siendo "sin voz".
+        if (noise > 0.004f && loud > noise * 2.4f) {
+            int alto = 0; const float med = noise + (loud - noise) * 0.4f;
+            for (int f = 0; f < nf; f++) alto += e[(size_t)f] > med;
+            if (alto * 20 >= 400) { if (info) { info->speech_ms = alto * 20; info->regions = 1; info->kept_ms = nf * 20; info->thr = med; } return true; }
+        }
+        return false;
+    }
     // se conserva cada zona de voz con 200 ms antes y 300 ms despues; las pausas entre zonas se dejan en 400 ms como mucho
     std::vector<float> out; out.reserve(pcm.size());
     int last_end = -1;
@@ -73,6 +84,50 @@ static inline bool voz_vad_trim(std::vector<float> & pcm, int rate, voz_vad_info
     if (info) info->kept_ms = (int)(out.size() * 1000 / (size_t)rate);
     pcm.swap(out);
     return true;
+}
+
+// SOMA_1646_DICTADO_FIEL: por donde se corta un dictado largo. whisper trabaja con ventanas de 30 s y, sin marcas de tiempo, las cortaba a los
+// 30 s justos, en mitad de una palabra. Aqui se corta siempre en una pausa: entre la mitad y el final de los primeros max_s segundos, el hueco mas
+// largo (a igualdad, el mas tardio); si no hay ninguno de 120 ms, el punto con menos energia.
+// Los segundos se cuentan como los vera whisper, sin lo que sobra de las pausas largas (voz_vad_trim deja unos 900 ms de cada una): un dictado de 20 s
+// de voz con muchas pausas no se parte aunque haya durado 40.
+// Devuelve la muestra del corte, o 0 si desde "ini" no hay mas de max_s + 3 segundos (y asi el ultimo trozo nunca se queda en nada). Mira de segundo
+// en segundo y se queda con el primer tramo que pasa de ahi: el corte sale igual con el dictado entero que mientras se esta grabando.
+static inline size_t voz_corte(const std::vector<float> & pcm, size_t ini, int rate, int max_s)
+{
+    const size_t fr = (size_t)(rate / 50), maxf = (size_t)max_s * 50, hace = maxf + 150, pausa = 45;
+    if (max_s < 4 || pcm.size() < ini + hace * fr + 1) return 0;
+    const size_t hay = (pcm.size() - ini - 1) / fr;
+    std::vector<float> e(hay), srt;
+    for (size_t f = 0; f < hay; f++) {
+        double s = 0, m = 0; for (size_t i = 0; i < fr; i++) { float x = pcm[ini + f * fr + i]; s += (double)x * x; m += x; }
+        m /= (double)fr; s = s / (double)fr - m * m; e[f] = s > 0 ? (float)std::sqrt(s) : 0.0f;
+    }
+    for (size_t nf = hace; nf <= hay; nf += 50) {
+        srt.assign(e.begin(), e.begin() + (long)nf); std::sort(srt.begin(), srt.end());
+        const float noise = srt[nf / 10], loud = srt[nf - 1 - nf / 20], thr = std::max(noise * 2.0f, noise + (loud - noise) * 0.06f);
+        size_t util = 0, seguidas = 0, a = 0, b = 0;             // a, b: donde se llega a la mitad y al final de lo que cabe en un trozo
+        for (size_t f = 0; f < nf; f++) {
+            seguidas = e[f] <= thr ? seguidas + 1 : 0;
+            if (seguidas <= pausa) util++;
+            if (!a && util >= maxf / 2) a = f;
+            if (!b && util >= maxf) b = f;
+        }
+        if (util < hace) continue;
+        size_t corte = 0, mejor = 0;
+        for (size_t f = a; f < b;) {
+            if (e[f] > thr) { f++; continue; }
+            size_t g = f; while (g < b && e[g] <= thr) g++;
+            if (g - f >= mejor && g - f >= 6) { mejor = g - f; corte = (f + g) / 2; }
+            f = g;
+        }
+        if (!corte) {
+            double low = 1e30;
+            for (size_t f = a + 2; f + 3 < b; f++) { double s = 0; for (size_t k = f - 2; k <= f + 2; k++) s += e[k]; if (s <= low) { low = s; corte = f; } }
+        }
+        return ini + corte * fr;
+    }
+    return 0;
 }
 
 // minusculas, sin acentos ni signos: para comparar frases
@@ -114,6 +169,36 @@ static inline bool voz_is_stock_phrase(const std::string & text, bool * weak = n
         "musica", "aplausos", "risas", "silencio", "fin", "si", "no", "eh", "mmm", "ah", "oh", "bueno", "vale", "ok", "you" };
     for (const char * k : weak_eq) if (n == k) { if (weak) *weak = true; return false; }
     return false;
+}
+
+// SOMA_1646_DICTADO_FIEL: las frases de subtitulos se quitan DE UNA EN UNA. El parche 245 tiraba el tramo entero en cuanto aparecia una, y sin marcas
+// de tiempo el tramo es el dictado completo: "Gracias por ver el informe tan rapido..." se perdia entero. Una frase (hasta un punto, ! o ?) se quita si
+// habla de subtitulos (nadie dicta eso) o si es, palabra por palabra, una despedida de video.
+static inline bool voz_es_coletilla(const std::string & frase)
+{
+    const std::string n = voz_norm(frase);
+    static const char * const siempre[] = { "amara org", "subtitulos realizados por", "subtitulos por la comunidad", "subtitulos hechos por", "transcripcion y subtitulos", "subtitulado por la comunidad" };
+    for (const char * k : siempre) if ((" " + n + " ").find(std::string(" ") + k) != std::string::npos) return true;
+    static const char * const justa[] = { "gracias por ver", "gracias por ver el video", "gracias por ver este video", "gracias por ver el video hasta el final", "gracias por mirar", "gracias por mirar el video",
+        "muchas gracias por ver el video", "suscribete", "suscribete al canal", "suscribete a mi canal", "suscribete a nuestro canal", "no olvides suscribirte", "no olvides suscribirte al canal", "dale like", "dale a like",
+        "activa la campanita", "suscribete y activa la campanita", "suscribete al canal y activa la campanita", "nos vemos en el proximo video", "nos vemos en el siguiente video", "hasta el proximo video",
+        "thanks for watching", "thank you for watching", "please subscribe" };
+    for (const char * k : justa) if (n == k) return true;
+    return false;
+}
+static inline std::string voz_quita_coletillas(const std::string & t)
+{
+    std::string o; size_t i = 0;
+    while (i < t.size()) {
+        size_t j = i;
+        while (j < t.size() && !((t[j] == '.' || t[j] == '!' || t[j] == '?') && (j + 1 == t.size() || t[j + 1] == ' '))) j++;   // "amara.org" no acaba en "amara."
+        while (j < t.size() && (t[j] == '.' || t[j] == '!' || t[j] == '?')) j++;
+        std::string f = t.substr(i, j - i);
+        if (!voz_es_coletilla(f)) o += f;
+        i = j;
+    }
+    size_t a = 0; while (a < o.size() && o[a] == ' ') a++;
+    return o.substr(a);
 }
 
 // Quita anotaciones: [ ... ], ( ... ), * ... *, notas musicales; y espacios sobrantes.
