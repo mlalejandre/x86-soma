@@ -24,6 +24,7 @@ void voz_flush(void);
 void voz_exit(int code) __attribute__((noreturn));
 extern int voz_quiet_stderr;
 extern int voz_pretouch;
+extern int ggml_soma_de_cuatro;          // SOMA_1645: ggml-cpu.c
 int voz_threads_free(void);
 long voz_getargs(char * buf, long n);
 int voz_map_heap(void * va, unsigned long size);
@@ -309,6 +310,7 @@ int voz_main(int argc, char ** argv) {
         else if (!std::strcmp(argv[i], "-C")) o.short_ctx = false;
         else if (!std::strcmp(argv[i], "-V")) o.use_vad = false;                 // sin recortar silencios
         else if (!std::strcmp(argv[i], "-F")) o.filtros = false;                 // SOMA_1644: sin filtros de texto
+        else if (!std::strcmp(argv[i], "-X")) ggml_soma_de_cuatro = 0;
         else if (!std::strcmp(argv[i], "-D")) o.detalle = true;
         else if (!std::strcmp(argv[i], "-K")) o.marcas = true;
         else if (!std::strcmp(argv[i], "-M") && i + 1 < argc) o.margen = std::atoi(argv[++i]);

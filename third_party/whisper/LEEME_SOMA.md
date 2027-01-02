@@ -17,6 +17,10 @@ El programa de SOMA que lo usa está en `src/user/voz/` (`voz.elf`, proceso de r
   - sin el volcado de depuración `log_mel_spectrogram.json`.
 - `ggml/src/ggml-backend-reg-soma.cpp` sustituye a `ggml-backend-reg.cpp`: solo el backend de CPU, sin `dlopen` ni
   `std::filesystem`. No se incluyen `ggml-backend-dl.h` ni `ggml.cpp` (el manejador de `std::terminate`).
+- Dictado (parches 1644 y 1645): `whisper_soma_tiempos()` da lo que tarda cada etapa; `state->logits` reserva sitio para 16 palabras y no
+  para 448; en `ggml-backend.cpp`, con un solo motor de cálculo las tablas de particiones son para 16 y no para 4096; y en
+  `ggml-cpu.c`/`arch/x86/quants.c`, el producto `q5_1` se hace de cuatro en cuatro columnas (`ggml_vec_dot_q5_1_q8_1_x4`), con el
+  mismo resultado bit a bit (`tests/test_voz_q51_1645.c`).
 - Los trozos opcionales que no se compilan (backend "meta", multiplicación "tiled", ANEForge de Apple) tienen funciones
   vacías en `src/user/voz/voz_cxx.cpp`.
 

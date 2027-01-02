@@ -3583,7 +3583,11 @@ struct whisper_state * whisper_init_state(whisper_context * ctx) {
         WHISPER_LOG_INFO("%s: ANEForge encoder loaded\n", __func__);
     }
 
+#ifdef GGML_SOMA
+    state->logits.reserve(ctx->vocab.n_vocab * 16);   // SOMA_1645_RECONOCER_AGIL: eran 93 MB (448 palabras de golpe); se piden 4 o 5 y, si hacen falta mas, crece
+#else
     state->logits.reserve(ctx->vocab.n_vocab * ctx->model.hparams.n_text_ctx);
+#endif
 
     state->batch = whisper_batch_init(ctx->model.hparams.n_text_ctx, WHISPER_MAX_DECODERS);
 

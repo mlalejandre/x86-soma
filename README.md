@@ -968,6 +968,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Ahorro a prueba**: `ahorro mide` compara en el T480s seis mejoras de consumo, apagadas de serie ([1642](docs/PARCHE_1642_AHORRO_A_PRUEBA.md)). <!-- SOMA_1642_AHORRO_A_PRUEBA -->
 - **Arranque sin UEFI**: el mismo pendrive arranca también en equipos con BIOS antigua ([1643](docs/PARCHE_1643_BIOS_ANTIGUA.md)). <!-- SOMA_1643_BIOS_ANTIGUA -->
 - **Banco del dictado**: mide aciertos y tiempos del reconocimiento de voz; en el portátil, `voz mide` ([1644](docs/PARCHE_1644_BANCO_DICTADO.md)). <!-- SOMA_1644_BANCO_DICTADO -->
+- **Dictado más ágil**: 414 MiB menos que tocar al cargar el modelo y cuentas de cuatro en cuatro, con el mismo texto ([1645](docs/PARCHE_1645_RECONOCER_AGIL.md)). <!-- SOMA_1645_RECONOCER_AGIL -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1645_RECONOCER_AGIL -->
+### El dictado trabaja menos para lo mismo (1645)
+
+- El programa de voz pedía 414 MiB que no usaba, y SOMA los reservaba y borraba en cada dictado. Ya no.
+- La cuenta más repetida del reconocimiento se hace de cuatro en cuatro, con el resultado idéntico bit a bit.
+- `soma.dictado_agil=off` vuelve a la cuenta de antes.
+- Ver [docs/PARCHE_1645_RECONOCER_AGIL.md](docs/PARCHE_1645_RECONOCER_AGIL.md).
+
 <!-- SOMA_1644_BANCO_DICTADO -->
 ### Un banco de pruebas para el dictado (1644)
 

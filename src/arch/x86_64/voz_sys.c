@@ -29,6 +29,7 @@
 #include "audio_sys.h"     /* SOMA_330: audio_sys_flush */
 
 #include "idt.h"           /* timer_get_uptime_ms */
+#include "bootfb.h"
 #include "progz.h"
 PROGZ_DECL(voz);                                            /* SOMA_314_PROGZ: voz.elf va comprimido en la imagen */
 
@@ -174,6 +175,14 @@ void voz_stop(void) { int i = g_idx; if (i >= 0) { g_stopped = 1; usermode_stop(
 int voz_busy(void) { return g_idx >= 0; }
 
 static uint32_t g_paso[5];                                 /* SOMA_1644: descomprimir, lanzar, correr, liberar (ms) y MiB usados de la ultima vez */
+/* los interruptores de arranque del dictado que se hayan puesto, como opciones del programa (sin ninguno no se anade nada) */
+static void interruptores(char *o, uint32_t cap, uint32_t *p)
+{
+    static const char *const I[][2] = {
+        { "soma.dictado_agil=off", "-X " },       /* SOMA_1645: el producto de cuatro en cuatro */
+    };
+    for (unsigned i = 0; i < sizeof I / sizeof I[0]; ++i) if (bootinfo_has_option(I[i][0])) sput(o, cap, p, I[i][1]);
+}
 /* Lanza voz.elf con "args" y una region de heap_mib MiB bajo demanda; espera a que termine. Un proceso a la vez (cerrojo). */
 static int run_proc(const char *args, uint64_t heap_mib, char *out, uint32_t cap, int64_t *code_out)
 {
@@ -249,6 +258,7 @@ int voz_run(const char *user_args, char *out, uint32_t cap, int64_t *code_out)
     sput(args, sizeof args, &p, "-H "); sdec(args, sizeof args, &p, heap_mib);
     sput(args, sizeof args, &p, " -m "); sput(args, sizeof args, &p, model);
     sput(args, sizeof args, &p, " ");
+    interruptores(args, sizeof args, &p);
     if (p + slen(user_args) + 1 >= sizeof args) { if (!out) kprint("voz: la ruta del audio es demasiado larga\n"); return -3; }
     sput(args, sizeof args, &p, user_args);
 

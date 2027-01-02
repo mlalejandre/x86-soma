@@ -2329,7 +2329,14 @@ ggml_backend_sched_t ggml_backend_sched_new(
     sched->hv_tensor_copies        = (ggml_tensor **) malloc(sched->hash_set.size * sched->n_backends * sched->n_copies * sizeof(struct ggml_tensor *));
     sched->hv_tensor_requires_copy = (bool *) malloc(sched->hash_set.size * sizeof(sched->hv_tensor_requires_copy[0]));
 
+#ifdef GGML_SOMA
+    // SOMA_1645_RECONOCER_AGIL: con un solo motor de calculo (el procesador) el grafo nunca se parte. Las tablas para 4096 particiones eran
+    // 83 MB por planificador (y whisper crea cuatro): en Linux no cuestan nada hasta que se usan, pero en SOMA cada pagina se reserva y
+    // se pone a cero al pedirla (voz_pretouch).
+    const size_t ggml_sched_max_splits = n_backends == 1 ? 16 : graph_size;
+#else
     const size_t ggml_sched_max_splits = graph_size; // at most there is one split for each node in the graph
+#endif
     const size_t nodes_size = graph_size + ggml_sched_max_splits*GGML_SCHED_MAX_SPLIT_INPUTS*2;
     sched->node_backend_ids = (int *) calloc(nodes_size, sizeof(sched->node_backend_ids[0]));
     sched->leaf_backend_ids = (int *) calloc(nodes_size, sizeof(sched->leaf_backend_ids[0]));

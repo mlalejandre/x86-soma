@@ -1171,6 +1171,7 @@ void ggml_set_f32_nd(const struct ggml_tensor * tensor, int i0, int i1, int i2, 
 
 // ggml_compute_forward_mul_mat
 
+int ggml_soma_de_cuatro = 1;   // SOMA_1645_RECONOCER_AGIL: 0 = como el original (voz -X, soma.dictado_agil=off)
 static void ggml_compute_forward_mul_mat_one_chunk(
     const struct ggml_compute_params * params,
     struct ggml_tensor * dst,
@@ -1220,7 +1221,27 @@ static void ggml_compute_forward_mul_mat_one_chunk(
 
     for (int64_t iir1 = ir1_start; iir1 < ir1_end; iir1 += blck_1) {
         for (int64_t iir0 = ir0_start; iir0 < ir0_end; iir0 += blck_0) {
-            for (int64_t ir1 = iir1; ir1 < iir1 + blck_1 && ir1 < ir1_end; ir1 += num_rows_per_vec_dot) {
+            int64_t soma_col = iir1;
+#if defined(__AVX2__) && defined(__FMA__)
+            // SOMA_1645_RECONOCER_AGIL: q5_1 de cuatro en cuatro columnas (mismo resultado, ver ggml_vec_dot_q5_1_q8_1_x4)
+            if (type == GGML_TYPE_Q5_1 && ggml_soma_de_cuatro) {
+                for (; soma_col + 4 <= iir1 + blck_1 && soma_col + 4 <= ir1_end; soma_col += 4) {
+                    const int64_t i13 = soma_col / (ne12 * ne1), i12 = (soma_col - i13 * ne12 * ne1) / ne1;
+                    const int64_t i11 = soma_col - i13 * ne12 * ne1 - i12 * ne1;
+                    if (i11 + 4 > ne1) break;                     // las cuatro tienen que ser de la misma matriz
+                    const char * src0_row = (const char *)src0->data + (i12 / r2) * nb02 + (i13 / r3) * nb03;
+                    const char * src1_col = (const char *)wdata + (src1_cont || src1->type != vec_dot_type
+                        ? (i11 + i12 * ne11 + i13 * ne12 * ne11) * row_size : (i11 * nb11 + i12 * nb12 + i13 * nb13));
+                    char * dst_col = (char *)dst->data + (i11 * nb1 + i12 * nb2 + i13 * nb3);
+                    for (int64_t ir0 = iir0; ir0 < iir0 + blck_0 && ir0 < ir0_end; ++ir0) {
+                        float r[4];
+                        ggml_vec_dot_q5_1_q8_1_x4(ne00, r, src0_row + ir0 * nb01, src1_col, src1_col_stride);
+                        for (int k = 0; k < 4; ++k) ((float *)(dst_col + k * nb1))[ir0] = r[k];
+                    }
+                }
+            }
+#endif
+            for (int64_t ir1 = soma_col; ir1 < iir1 + blck_1 && ir1 < ir1_end; ir1 += num_rows_per_vec_dot) {
                 const int64_t i13 = (ir1 / (ne12 * ne1));
                 const int64_t i12 = (ir1 - i13 * ne12 * ne1) / ne1;
                 const int64_t i11 = (ir1 - i13 * ne12 * ne1 - i12 * ne1);

@@ -1283,6 +1283,35 @@ void ggml_vec_dot_q5_0_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const voi
 #endif
 }
 
+// SOMA_1645_RECONOCER_AGIL: una fila del modelo (q5_1) por CUATRO columnas a la vez. Desempaquetar los 5 bits de la fila es la mitad del
+// trabajo de cada producto y aqui se hace una sola vez para las cuatro. Cada columna lleva su acumulador y hace las mismas operaciones y en
+// el mismo orden que ggml_vec_dot_q5_1_q8_1: el resultado es identico bit a bit (tests/test_voz_q51_1645.c).
+#if defined(__AVX2__) && defined(__FMA__)
+void ggml_vec_dot_q5_1_q8_1_x4(int n, float * GGML_RESTRICT s, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, size_t by) {
+    const int nb = n / QK8_1;
+    const block_q5_1 * GGML_RESTRICT x = vx;
+    const block_q8_1 * GGML_RESTRICT y0 = vy;
+    const block_q8_1 * GGML_RESTRICT y1 = (const void *)((const char *)vy + by);
+    const block_q8_1 * GGML_RESTRICT y2 = (const void *)((const char *)vy + by * 2);
+    const block_q8_1 * GGML_RESTRICT y3 = (const void *)((const char *)vy + by * 3);
+    __m256 a0 = _mm256_setzero_ps(), a1 = a0, a2 = a0, a3 = a0;
+    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+    for (int ib = 0; ib < nb; ++ib) {
+        const __m256 dx = _mm256_set1_ps(GGML_CPU_FP16_TO_FP32(x[ib].d));
+        const float  mx = GGML_CPU_FP16_TO_FP32(x[ib].m);
+        __m256i qx = bytes_from_nibbles_32(x[ib].qs);
+        qx = _mm256_or_si256(qx, _mm256_and_si256(bytes_from_bits_32(x[ib].qh), _mm256_set1_epi8(0x10)));
+#define SOMA_COL(k) \
+        s##k += mx * GGML_CPU_FP16_TO_FP32(y##k[ib].s); \
+        a##k = _mm256_fmadd_ps(mul_sum_us8_pairs_float(qx, _mm256_loadu_si256((const __m256i *)y##k[ib].qs)), \
+                               _mm256_mul_ps(dx, _mm256_set1_ps(GGML_CPU_FP16_TO_FP32(y##k[ib].d))), a##k);
+        SOMA_COL(0) SOMA_COL(1) SOMA_COL(2) SOMA_COL(3)
+#undef SOMA_COL
+    }
+    s[0] = hsum_float_8(a0) + s0; s[1] = hsum_float_8(a1) + s1; s[2] = hsum_float_8(a2) + s2; s[3] = hsum_float_8(a3) + s3;
+}
+#endif
+
 void ggml_vec_dot_q5_1_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
     const int qk = QK8_1;
     const int nb = n / qk;
